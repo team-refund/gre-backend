@@ -13,6 +13,7 @@ import tools.jackson.databind.JsonNode;
 final class GmailThreadBody {
   private GmailThreadBody() {}
 
+  /** 일반 텍스트 본문을 우선 읽고, HTML만 있으면 텍스트로 변환합니다. */
   static String readText(JsonNode payload) {
     var text = findBody(payload, "text/plain");
     if (text != null) {
@@ -22,6 +23,7 @@ final class GmailThreadBody {
     return html == null ? null : Jsoup.parse(html).text().replace("\u0000", "");
   }
 
+  /** 첨부파일을 건너뛰고 지정한 MIME 유형의 본문을 재귀적으로 찾아 디코딩합니다. */
   private static String findBody(JsonNode part, String mimeType) {
     var filename = part.path("filename").asString("");
     if (!filename.isBlank()) {
@@ -46,6 +48,7 @@ final class GmailThreadBody {
     return null;
   }
 
+  /** Content-Type 헤더의 문자셋을 읽고, 값이 없거나 잘못됐으면 UTF-8을 사용합니다. */
   private static Charset charset(JsonNode part) {
     var header = GmailThreadService.header(part, "Content-Type");
     if (header != null) {

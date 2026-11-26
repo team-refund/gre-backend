@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class CaseEmailStorageService {
   private final CaseEmailDao caseEmailDao;
 
+  /** 사건 소유권과 Gmail 연결을 다시 확인한 뒤 스레드와 새 메시지를 함께 저장합니다. */
   @Transactional
   public CaseEmailSaveResult save(
       long caseId,

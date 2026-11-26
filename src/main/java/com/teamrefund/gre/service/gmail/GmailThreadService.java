@@ -53,6 +53,7 @@ public class GmailThreadService {
     this.gmailClient = gmailClient;
   }
 
+  /** 판매자와 주고받은 Gmail 스레드 요약과 다음 페이지 토큰을 조회합니다. */
   public GmailThreadSearchResult search(String loginId, String merchantEmail, String pageToken) {
     var email = validateMerchantEmail(merchantEmail);
     if (pageToken != null && pageToken.length() > MAX_PAGE_TOKEN_LENGTH) {
@@ -70,6 +71,7 @@ public class GmailThreadService {
         List.copyOf(threads), page.path("nextPageToken").asString(null));
   }
 
+  /** 사건 소유권과 판매자 주소를 확인하고 선택한 스레드와 메시지를 사건에 연결합니다. */
   public CaseEmailSaveResult save(
       String loginId, long caseId, String merchantEmail, String gmailThreadId) {
     var email = validateMerchantEmail(merchantEmail);
@@ -89,6 +91,7 @@ public class GmailThreadService {
     return storageService.save(caseId, connection, gmailThreadId, messages);
   }
 
+  /** 검색어와 페이지 토큰을 사용해 Gmail 스레드 목록 한 페이지를 가져옵니다. */
   private JsonNode fetchThreadPage(String accessToken, String query, String pageToken) {
     return callGmail(
         () ->
@@ -113,6 +116,7 @@ public class GmailThreadService {
                 .body(JsonNode.class));
   }
 
+  /** 스레드 ID로 본문을 포함한 Gmail 스레드 상세 정보를 가져옵니다. */
   private JsonNode fetchThread(String accessToken, String gmailThreadId) {
     return callGmail(
         () ->
@@ -129,6 +133,7 @@ public class GmailThreadService {
                 .body(JsonNode.class));
   }
 
+  /** 임시 초안을 제외하고 메일 방향을 분류하며 판매자가 참여했는지 확인합니다. */
   private List<GmailThreadMessage> readMessages(
       JsonNode thread, String merchantEmail, String ownEmail) {
     var messages = new ArrayList<GmailThreadMessage>();
@@ -166,6 +171,7 @@ public class GmailThreadService {
     return List.copyOf(messages);
   }
 
+  /** To, Cc, Bcc 헤더의 수신자 주소를 모읍니다. */
   private List<String> getRecipients(JsonNode payload) {
     var recipients = new ArrayList<>(addresses(payload, "To"));
     recipients.addAll(addresses(payload, "Cc"));
@@ -173,6 +179,7 @@ public class GmailThreadService {
     return recipients;
   }
 
+  /** 제목을 읽고 DB 컬럼 길이에 맞게 유니코드 문자 단위로 자릅니다. */
   private String getSubject(JsonNode payload) {
     var subject = header(payload, "Subject");
     if (subject == null || subject.codePointCount(0, subject.length()) <= MAX_SUBJECT_LENGTH) {
@@ -181,6 +188,7 @@ public class GmailThreadService {
     return subject.substring(0, subject.offsetByCodePoints(0, MAX_SUBJECT_LENGTH));
   }
 
+  /** 지정한 헤더에서 이메일 주소를 파싱합니다. */
   private List<String> addresses(JsonNode payload, String name) {
     var value = header(payload, name);
     if (value == null || value.isBlank()) {
@@ -196,6 +204,7 @@ public class GmailThreadService {
     }
   }
 
+  /** MIME 헤더 이름을 대소문자 구분 없이 찾아 값을 반환합니다. */
   static String header(JsonNode payload, String name) {
     for (var header : payload.path("headers")) {
       if (name.equalsIgnoreCase(header.path("name").asString(null))) {
@@ -205,6 +214,7 @@ public class GmailThreadService {
     return null;
   }
 
+  /** Gmail 메시지에 지정한 라벨이 붙어 있는지 확인합니다. */
   private boolean hasLabel(JsonNode message, String label) {
     for (var value : message.path("labelIds")) {
       if (label.equals(value.asString(null))) {
@@ -214,6 +224,7 @@ public class GmailThreadService {
     return false;
   }
 
+  /** Gmail 검색에 사용할 판매자 이메일의 형식을 검증하고 정규화합니다. */
   private String validateMerchantEmail(String email) {
     if (email == null || email.length() > 254) {
       throw new BusinessException(ErrorCode.INVALID_REQUEST);
@@ -230,6 +241,7 @@ public class GmailThreadService {
     return normalized;
   }
 
+  /** Gmail 응답에 비어 있지 않은 필수 문자열 필드가 있는지 확인합니다. */
   private String requiredString(JsonNode node, String field) {
     var value = node.path(field).asString(null);
     if (value == null || value.isBlank()) {
@@ -238,6 +250,7 @@ public class GmailThreadService {
     return value;
   }
 
+  /** Gmail 호출 결과를 검증하고 API 오류를 공통 업무 예외로 변환합니다. */
   private JsonNode callGmail(Supplier<JsonNode> request) {
     try {
       var result = request.get();
