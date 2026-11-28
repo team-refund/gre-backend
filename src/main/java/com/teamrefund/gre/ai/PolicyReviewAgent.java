@@ -86,7 +86,7 @@ public class PolicyReviewAgent {
   }
 
   public PolicyRagResponse reviewPolicy(String caseAnalysis, String platform) {
-    List<Document> documents = new ArrayList<>();
+    List<Document> chunks = new ArrayList<>();
     List<String> queries = new ArrayList<>();
     var response =
         chatClient
@@ -94,7 +94,7 @@ public class PolicyReviewAgent {
             .tools(policySearchTool)
             .toolContext(
                 Map.of(
-                    PolicySearchTool.DOCUMENTS, documents,
+                    PolicySearchTool.CHUNKS, chunks,
                     PolicySearchTool.QUERIES, queries,
                     PolicySearchTool.PLATFORM, platform))
             .system(REVIEW_PROMPT)
@@ -104,7 +104,7 @@ public class PolicyReviewAgent {
     if (queries.isEmpty()) {
       throw new BusinessException(ErrorCode.POLICY_REVIEW_FAILED);
     }
-    if (documents.isEmpty()) {
+    if (chunks.isEmpty()) {
       return new PolicyRagResponse(
           SearchStatus.POLICY_NOT_FOUND,
           "검색된 정책·안내문이 없어 판매자에게 교환·환불을 요구할 정책 근거를 찾지 못했습니다.",
@@ -116,15 +116,15 @@ public class PolicyReviewAgent {
 
     List<Double> similarityScores = new ArrayList<>();
     List<Clause> clauses = new ArrayList<>();
-    Set<String> retrievedIds = new HashSet<>();
-    for (Document document : documents) {
-      retrievedIds.add(document.getId());
-      similarityScores.add(document.getScore());
-      var metadata = document.getMetadata();
+    Set<String> retrievedChunkIds = new HashSet<>();
+    for (Document chunk : chunks) {
+      retrievedChunkIds.add(chunk.getId());
+      similarityScores.add(chunk.getScore());
+      var metadata = chunk.getMetadata();
       Clause clause = new Clause();
-      clause.setChunkId(document.getId());
+      clause.setChunkId(chunk.getId());
       clause.setPolicyName((String) metadata.get("policyTitle"));
-      clause.setOriginalTextEn(document.getText());
+      clause.setOriginalTextEn(chunk.getText());
       clause.setOfficialUrl((String) metadata.get("sourceUrl"));
       clauses.add(clause);
     }
@@ -133,18 +133,21 @@ public class PolicyReviewAgent {
     if (modelResponse == null
         || modelResponse.getSearchStatus() == null
         || modelResponse.getReviews() == null
-        || modelResponse.getReviews().size() != documents.size()) {
+        || modelResponse.getReviews().size() != chunks.size()) {
       throw new BusinessException(ErrorCode.POLICY_REVIEW_FAILED);
     }
 
     List<Review> reviews = modelResponse.getReviews();
-    // 검색 조항을 한 번씩 검토했는지 확인한다. 제거에 실패하면 중복 또는 미검색 조항이다.
+    Set<String> reviewedChunkIds = new HashSet<>();
     for (Review review : reviews) {
-      if (review == null
-          || review.getApplicability() == null
-          || !retrievedIds.remove(review.getChunkId())) {
+      if (review == null || review.getApplicability() == null) {
         throw new BusinessException(ErrorCode.POLICY_REVIEW_FAILED);
       }
+      reviewedChunkIds.add(review.getChunkId());
+    }
+
+    if (!reviewedChunkIds.equals(retrievedChunkIds)) {
+      throw new BusinessException(ErrorCode.POLICY_REVIEW_FAILED);
     }
     return new PolicyRagResponse(
         modelResponse.getSearchStatus(),

@@ -2,8 +2,10 @@ package com.teamrefund.gre.tool;
 
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.tool.annotation.Tool;
@@ -16,7 +18,7 @@ import org.springframework.util.StringUtils;
 
 @Component
 public class PolicySearchTool {
-  public static final String DOCUMENTS = "policyDocuments";
+  public static final String CHUNKS = "policyChunks";
   public static final String QUERIES = "policyQueries";
   public static final String PLATFORM = "policyPlatform";
   private static final int MAX_SEARCHES = 3;
@@ -56,20 +58,25 @@ public class PolicySearchTool {
             .similarityThreshold(similarityThreshold)
             .topK(topK)
             .build();
-    List<Document> documents = vectorStore.similaritySearch(searchRequest);
-    List<Document> retrieved = (List<Document>) context.getContext().get(DOCUMENTS);
-    for (Document document : documents) {
-      if (retrieved.stream().noneMatch(existing -> existing.getId().equals(document.getId()))) {
-        retrieved.add(document);
+    List<Document> chunks = vectorStore.similaritySearch(searchRequest);
+    List<Document> accumulatedChunks = (List<Document>) context.getContext().get(CHUNKS);
+    Set<String> accumulatedChunkIds = new HashSet<>();
+    for (Document accumulatedChunk : accumulatedChunks) {
+      accumulatedChunkIds.add(accumulatedChunk.getId());
+    }
+    for (Document chunk : chunks) {
+      boolean isNewChunk = accumulatedChunkIds.add(chunk.getId());
+      if (isNewChunk) {
+        accumulatedChunks.add(chunk);
       }
     }
-    return documents.stream()
+    return chunks.stream()
         .map(
-            document ->
+            chunk ->
                 Map.<String, Object>of(
-                    "chunkId", document.getId(),
-                    "text", document.getText(),
-                    "metadata", document.getMetadata()))
+                    "chunkId", chunk.getId(),
+                    "text", chunk.getText(),
+                    "metadata", chunk.getMetadata()))
         .toList();
   }
 }
