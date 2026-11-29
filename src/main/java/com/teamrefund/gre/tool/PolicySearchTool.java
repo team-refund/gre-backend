@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.tool.annotation.Tool;
@@ -17,11 +18,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 @Component
+@Slf4j
 public class PolicySearchTool {
   public static final String CHUNKS = "policyChunks";
   public static final String QUERIES = "policyQueries";
   public static final String PLATFORM = "policyPlatform";
-  private static final int MAX_SEARCHES = 3;
 
   private final VectorStore vectorStore;
   private final double similarityThreshold;
@@ -36,17 +37,19 @@ public class PolicySearchTool {
     this.topK = topK;
   }
 
-  @Tool(description = "공식 정책을 벡터 검색합니다. 정책 요건을 찾을 검색어를 입력하세요. 최대 3회 호출할 수 있습니다.")
+  @Tool(description = "공식 정책을 한 번 벡터 검색합니다. 핵심 정책 쟁점을 담은 검색어를 입력하세요.")
   @SuppressWarnings("unchecked")
   public List<Map<String, Object>> searchPolicy(String query, ToolContext context) {
     if (!StringUtils.hasText(query)) {
       throw new BusinessException(ErrorCode.POLICY_SEARCH_FAILED);
     }
     List<String> queries = (List<String>) context.getContext().get(QUERIES);
-    if (queries.size() >= MAX_SEARCHES) {
-      throw new BusinessException(ErrorCode.POLICY_SEARCH_FAILED);
+    if (!queries.isEmpty()) {
+      log.warn("추가 정책 벡터 검색 요청을 건너뜁니다");
+      return List.of();
     }
     queries.add(query);
+    log.info("정책 벡터 검색 시작. attempt={}", queries.size());
 
     SearchRequest searchRequest =
         SearchRequest.builder()
@@ -60,6 +63,7 @@ public class PolicySearchTool {
             .build();
     List<Document> chunks = vectorStore.similaritySearch(searchRequest);
     List<Document> accumulatedChunks = (List<Document>) context.getContext().get(CHUNKS);
+    int previousChunkCount = accumulatedChunks.size();
     Set<String> accumulatedChunkIds = new HashSet<>();
     for (Document accumulatedChunk : accumulatedChunks) {
       accumulatedChunkIds.add(accumulatedChunk.getId());
@@ -70,7 +74,13 @@ public class PolicySearchTool {
         accumulatedChunks.add(chunk);
       }
     }
-    return chunks.stream()
+    log.info(
+        "정책 벡터 검색 완료. attempt={}, matchedCount={}, newCount={}, uniqueCount={}",
+        queries.size(),
+        chunks.size(),
+        accumulatedChunks.size() - previousChunkCount,
+        accumulatedChunks.size());
+    return accumulatedChunks.subList(previousChunkCount, accumulatedChunks.size()).stream()
         .map(
             chunk ->
                 Map.<String, Object>of(

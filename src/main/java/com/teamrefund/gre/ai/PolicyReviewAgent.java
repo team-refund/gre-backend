@@ -15,16 +15,19 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import lombok.Value;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.document.Document;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
+@Slf4j
 public class PolicyReviewAgent {
   private static final String REVIEW_PROMPT =
       """
-      반드시 searchPolicy 도구를 호출해 공식 정책을 검색한 후 JSON을 작성하세요. 필요하면 검색어를 바꾸어 최대 3회 검색하세요. 도구 결과의 모든 고유 chunkId를 검토하세요. 검색된 공식 정책과 확인된 거래 사실만으로 JSON을 작성하세요. 설명은 한국어로 작성하고 정책의 요건과 예외를 반영하세요.
+      반드시 searchPolicy 도구를 한 번 호출해 공식 정책을 검색한 후 JSON을 작성하세요. 도구 결과의 모든 고유 chunkId를 검토하세요. 검색된 공식 정책과 확인된 거래 사실만으로 JSON을 작성하세요. 설명은 한국어로 작성하고 정책의 요건과 예외를 반영하세요.
 
       입력은 사건정리 AI가 구조화한 사건 정보입니다.
       검색어에는 정책 판단에 영향을 주는 핵심 맥락을 구체적으로 반영하세요.
@@ -36,7 +39,7 @@ public class PolicyReviewAgent {
       이름·이메일·주문번호처럼 정책 검색에 도움이 되지 않는 식별정보는 검색어에서 제외하세요.
       확인된 사실과 미확인 사항을 구분하고, 미확인 조건을 충족한 것으로 검색어에 넣지 마세요.
       사건정리 AI가 검색어를 제공했다면 이를 우선 사용하고, 핵심 맥락이 빠졌을 때만 입력에 근거해 보완하세요.
-      쟁점이 여러 개라면 첫 검색에 핵심 상황을 반영하고, 추가 검색은 누락된 쟁점을 구체적으로 다루세요.
+      쟁점이 여러 개라면 판단에 필요한 핵심 쟁점을 하나의 검색어에 반영하세요.
       예를 들어 입력에서 반품 배송 완료 후 10일 경과와 판매자의 환불 약속이 확인된다면,
       "반품 상품의 판매자 수령 완료 후 10일 동안 약속한 환불이 처리되지 않은 경우 판매자의 환불 기한과 구매자 보호 신청 요건·절차"처럼 작성하세요.
       예시의 사실을 실제 사건에 추가하지 마세요.
@@ -72,20 +75,33 @@ public class PolicyReviewAgent {
     this.objectMapper = objectMapper;
   }
 
-  // 상위 실행 계층에서 호출하며, 저장이 완료된 결과 ID를 반환한다.
   public Long reviewAndSave(String caseAnalysis, String platform) {
+    return reviewAndSaveResult(caseAnalysis, platform).getId();
+  }
+
+  public SavedReview reviewAndSaveResult(String caseAnalysis, String platform) {
     PolicyRagResponse response = reviewPolicy(caseAnalysis, platform);
     PolicyRagResult result = new PolicyRagResult();
     result.setClauses(objectMapper.writeValueAsString(response.getClauses()));
     result.setReviews(objectMapper.writeValueAsString(response.getReviews()));
     result.setEvidenceGaps(response.getEvidenceGaps());
+
+    log.info("RAG 결과 DB 저장 시작");
     if (policyRagResultDao.insert(result) != 1 || result.getId() == null) {
       throw new BusinessException(ErrorCode.POLICY_RESULT_SAVE_FAILED);
     }
-    return result.getId();
+    log.info("RAG 결과 DB 저장 완료. policyRagResultId={}", result.getId());
+    return new SavedReview(result.getId(), response);
+  }
+
+  @Value
+  public static class SavedReview {
+    Long id;
+    PolicyRagResponse review;
   }
 
   public PolicyRagResponse reviewPolicy(String caseAnalysis, String platform) {
+    log.info("RAG 에이전트 실행 시작");
     List<Document> chunks = new ArrayList<>();
     List<String> queries = new ArrayList<>();
     var response =
@@ -102,9 +118,11 @@ public class PolicyReviewAgent {
             .call()
             .responseEntity(PolicyRagModelResponse.class);
     if (queries.isEmpty()) {
+      log.warn("RAG 검토 응답 검증 실패. reason=SEARCH_NOT_CALLED");
       throw new BusinessException(ErrorCode.POLICY_REVIEW_FAILED);
     }
     if (chunks.isEmpty()) {
+      log.info("RAG 검토 완료. searchStatus={}", SearchStatus.POLICY_NOT_FOUND);
       return new PolicyRagResponse(
           SearchStatus.POLICY_NOT_FOUND,
           "검색된 정책·안내문이 없어 판매자에게 교환·환불을 요구할 정책 근거를 찾지 못했습니다.",
@@ -134,6 +152,14 @@ public class PolicyReviewAgent {
         || modelResponse.getSearchStatus() == null
         || modelResponse.getReviews() == null
         || modelResponse.getReviews().size() != chunks.size()) {
+      log.warn(
+          "RAG 검토 응답 검증 실패. reason=RESPONSE_SHAPE, hasResponse={}, hasStatus={}, expectedReviews={}, actualReviews={}",
+          modelResponse != null,
+          modelResponse != null && modelResponse.getSearchStatus() != null,
+          chunks.size(),
+          modelResponse == null || modelResponse.getReviews() == null
+              ? null
+              : modelResponse.getReviews().size());
       throw new BusinessException(ErrorCode.POLICY_REVIEW_FAILED);
     }
 
@@ -141,14 +167,26 @@ public class PolicyReviewAgent {
     Set<String> reviewedChunkIds = new HashSet<>();
     for (Review review : reviews) {
       if (review == null || review.getApplicability() == null) {
+        log.warn("RAG 검토 응답 검증 실패. reason=MISSING_REVIEW_OR_APPLICABILITY");
         throw new BusinessException(ErrorCode.POLICY_REVIEW_FAILED);
       }
       reviewedChunkIds.add(review.getChunkId());
     }
 
     if (!reviewedChunkIds.equals(retrievedChunkIds)) {
+      long matchedChunkCount =
+          retrievedChunkIds.stream().filter(reviewedChunkIds::contains).count();
+      log.warn(
+          "RAG 검토 응답 검증 실패. reason=CHUNK_ID_MISMATCH, expectedIds={}, actualUniqueIds={}, matchedIds={}",
+          retrievedChunkIds.size(),
+          reviewedChunkIds.size(),
+          matchedChunkCount);
       throw new BusinessException(ErrorCode.POLICY_REVIEW_FAILED);
     }
+    log.info(
+        "RAG 검토 완료. searchStatus={}, reviewCount={}",
+        modelResponse.getSearchStatus(),
+        reviews.size());
     return new PolicyRagResponse(
         modelResponse.getSearchStatus(),
         modelResponse.getSearchNote(),
