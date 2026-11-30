@@ -2,6 +2,14 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.teamrefund.gre.dao.cases.CaseInteractionDao">
+    <select id="findAnsweredByCaseId" resultMap="caseInteractionResultMap">
+        SELECT id, case_id, run_id, interaction_type, prompt, options, response,
+               case_interactions_status, created_at, responded_at
+        FROM case_interactions
+        WHERE case_id = #{caseId} AND case_interactions_status = 'ANSWERED'
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
     <resultMap id="caseInteractionResultMap" type="com.teamrefund.gre.entity.cases.CaseInteraction">
         <id property="id" column="id"/>
         <result property="caseId" column="case_id"/>
