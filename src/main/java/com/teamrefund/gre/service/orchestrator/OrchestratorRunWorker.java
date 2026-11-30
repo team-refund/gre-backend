@@ -23,6 +23,7 @@ public class OrchestratorRunWorker {
   private final OrchestratorContextService contexts;
   private final OrchestratorCompletionService completion;
   private final OrchestratorStateService states;
+  private final OrchestratorValidationService validation;
   private final JsonMapper jsonMapper;
 
   public void execute(long runId) {
@@ -44,6 +45,7 @@ public class OrchestratorRunWorker {
       var state =
           new OrchestratorState(
               runId, run.getTriggerType(), contexts.load(run.getCaseId()), List.of());
+      validation.validateState(state);
       var result =
           engine.execute(
               state,
@@ -54,7 +56,7 @@ public class OrchestratorRunWorker {
                 runs.updateProgress(runId, jsonMapper.writeValueAsString(snapshot));
                 events.publish(runId);
               });
-      if (result == null || result.resultData() == null) {
+      if (result == null || result.getResultData() == null) {
         throw new IllegalStateException("Missing execution result");
       }
       completion.complete(runId, result, states.getSteps(runId));

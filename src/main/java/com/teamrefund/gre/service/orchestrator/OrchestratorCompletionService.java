@@ -32,10 +32,10 @@ public class OrchestratorCompletionService {
 
   @Transactional
   public void complete(long runId, OrchestratorEngine.Result result, List<AgentStepResult> steps) {
-    if (result == null || result.resultData() == null) {
+    if (result == null || result.getResultData() == null) {
       throw new IllegalArgumentException("Missing orchestrator result");
     }
-    var parsedResult = json.readTree(result.resultData());
+    var parsedResult = json.readTree(result.getResultData());
     if (parsedResult == null || parsedResult.isNull()) {
       throw new IllegalArgumentException("Missing result data");
     }
@@ -58,19 +58,23 @@ public class OrchestratorCompletionService {
     if (Set.of("CLOSED", "RESOLVED").contains(refundCase.getCasesStatus())) {
       throw new IllegalStateException("Case is no longer active");
     }
-    if (REQUEST_USER_INFO.equals(result.nextAction())) {
-      validateQuestions(result.requiredInformation());
-      saveQuestions(run.getCaseId(), runId, result.requiredInformation());
+    var requiredInformation =
+        result.getRequiredInformation() == null
+            ? List.<RequiredInformation>of()
+            : result.getRequiredInformation();
+    if (REQUEST_USER_INFO.equals(result.getNextAction())) {
+      validateQuestions(requiredInformation);
+      saveQuestions(run.getCaseId(), runId, requiredInformation);
       requestUserInformation(refundCase);
-    } else if (!result.requiredInformation().isEmpty()) {
+    } else if (!requiredInformation.isEmpty()) {
       throw new IllegalArgumentException("Questions require REQUEST_USER_INFO");
     }
     var snapshot =
         Map.of(
             "steps", steps,
             "result", parsedResult,
-            "requiredInformation", result.requiredInformation());
-    if (runs.markCompleted(runId, result.nextAction(), json.writeValueAsString(snapshot)) != 1) {
+            "requiredInformation", requiredInformation);
+    if (runs.markCompleted(runId, result.getNextAction(), json.writeValueAsString(snapshot)) != 1) {
       throw new IllegalStateException("Run was not completed");
     }
   }

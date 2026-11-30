@@ -22,6 +22,18 @@ class CaseContextTest {
   }
 
   private CaseContext toContext(Case refundCase) {
-    return CaseContext.fromCase(refundCase, null, List.of(), List.of(), List.of());
+    return new CaseContext(
+        refundCase.getId(),
+        refundCase.getCasesStatus(),
+        refundCase.getCaseType(),
+        refundCase.getMerchantName(),
+        refundCase.getPurchaseSite(),
+        refundCase.getOrderNumber(),
+        refundCase.getPurchaseDate(),
+        refundCase.getPaymentAmount(),
+        null,
+        List.of(),
+        List.of(),
+        List.of());
   }
 }

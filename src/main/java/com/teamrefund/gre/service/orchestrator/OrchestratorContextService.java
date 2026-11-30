@@ -55,6 +55,18 @@ public class OrchestratorContextService {
                         Long.toString(item.getId()),
                         false))
             .toList();
-    return CaseContext.fromCase(refundCase, requirement, answeredFacts, evidenceIds, messageIds);
+    return new CaseContext(
+        refundCase.getId(),
+        refundCase.getCasesStatus(),
+        refundCase.getCaseType(),
+        refundCase.getMerchantName(),
+        refundCase.getPurchaseSite(),
+        refundCase.getOrderNumber(),
+        refundCase.getPurchaseDate(),
+        refundCase.getPaymentAmount(),
+        requirement,
+        answeredFacts,
+        evidenceIds,
+        messageIds);
   }
 }
