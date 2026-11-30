@@ -9,13 +9,12 @@
         <result property="evidenceGaps" column="evidence_gaps"/>
     </resultMap>
 
-    <!-- 원문 목록과 검토 목록을 JSON 배열로 저장한다. -->
     <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         INSERT INTO policy_rag_results (clauses, reviews, evidence_gaps)
         VALUES (
             CAST(#{clauses,jdbcType=VARCHAR} AS jsonb),
             CAST(#{reviews,jdbcType=VARCHAR} AS jsonb),
-            #{evidenceGaps}
+            #{evidenceGaps,jdbcType=VARCHAR}
         )
     </insert>
 

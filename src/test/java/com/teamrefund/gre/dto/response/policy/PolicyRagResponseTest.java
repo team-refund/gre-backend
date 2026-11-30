@@ -36,5 +36,16 @@ class PolicyRagResponseTest {
     var storedReviews = mapper.readTree(mapper.writeValueAsString(response.getReviews()));
     assertEquals("chunk-1", storedReviews.get(0).path("chunkId").asString());
     assertEquals("UNCERTAIN", storedReviews.get(0).path("applicability").asString());
+
+    var testJson =
+        mapper.readTree(mapper.writeValueAsString(new PolicyRagTestResponse(42L, response)));
+    assertEquals(42L, testJson.path("policyRagResultId").asLong());
+    assertEquals("EVIDENCE_SUFFICIENT", testJson.path("searchStatus").asString());
+    assertEquals("정책 검색 완료", testJson.path("searchNote").asString());
+    assertEquals(storedReviews, testJson.path("reviews"));
+    assertEquals(0.8, testJson.path("similarityScores").get(0).asDouble());
+    var unsavedJson =
+        mapper.readTree(mapper.writeValueAsString(new PolicyRagTestResponse(null, response)));
+    assertFalse(unsavedJson.has("policyRagResultId"));
   }
 }
