@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 public class TestLoginService {
   private final UserDao userDao;
 
+  /** 활성 계정인지 확인하고 개발용 로그인 세션에 넣을 인증 객체를 만듭니다. */
   public Authentication createAuthentication(String loginId) {
     if (!userDao.existsActiveUser(loginId)) {
       throw new BusinessException(ErrorCode.FORBIDDEN);
