@@ -34,5 +34,5 @@ public interface QuestionPostDao {
 
   // 답변(comment) 채택할 때
   int updateCommentcheckedQuestionPost(
-      @Param("postId") Long postId, @Param("checkedCommentid") int checkedCommentid);
+      @Param("postId") Long postId, @Param("checkedCommentid") Integer checkedCommentid);
 }

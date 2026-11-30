@@ -64,4 +64,21 @@
         FROM community_comments
         WHERE id = #{commentId}
     </select>
+    <delete id="deleteComentsByPostDelete">
+        DELETE FROM community_comments WHERE
+        <choose>
+            <when test='boardType == "free"'>free_post_id = #{postId}</when>
+            <when test='boardType == "questions"'>question_post_id = #{postId}</when>
+            <when test='boardType == "disputes"'>dispute_post_id = #{postId}</when>
+            <otherwise>FALSE</otherwise>
+        </choose>
+    </delete>
+    <update id="clearAcceptedComments">
+        UPDATE question_posts SET checked_commentid = NULL
+        WHERE id = #{postId} AND #{boardType} = 'questions'
+    </update>
+    <update id="clearAcceptedComment">
+        UPDATE question_posts SET checked_commentid = NULL
+        WHERE checked_commentid = #{commentId}
+    </update>
 </mapper>

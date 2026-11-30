@@ -76,20 +76,22 @@
     <update id="updateQuestionPostQEustionStatus">
         UPDATE question_posts
         SET question_posts_question_status = #{questionStatus},
+            resolved_at = CASE WHEN #{questionStatus} = 'RESOLVED'
+                               THEN COALESCE(resolved_at, CURRENT_TIMESTAMP) ELSE NULL END,
             updated_at = CURRENT_TIMESTAMP
         WHERE id = #{postId}
     </update>
 
     <update id="updateCommentcheckedQuestionPost">
         UPDATE question_posts
-        SET checked_commentid = #{checkedCommentid},
+        SET checked_commentid = #{checkedCommentid, jdbcType=INTEGER},
             updated_at = CURRENT_TIMESTAMP
         WHERE id = #{postId}
-          AND EXISTS (
+          AND (#{checkedCommentid, jdbcType=INTEGER} IS NULL OR EXISTS (
               SELECT 1
               FROM community_comments
-              WHERE id = #{checkedCommentid}
+              WHERE id = #{checkedCommentid, jdbcType=INTEGER}
                 AND question_post_id = #{postId}
-          )
+          ))
     </update>
 </mapper>

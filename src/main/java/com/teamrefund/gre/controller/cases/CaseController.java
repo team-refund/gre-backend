@@ -86,7 +86,7 @@ public class CaseController {
         item.getPurchaseSite(),
         item.getOrderNumber(),
         item.getPurchaseDate(),
-        item.getPaymentAmount(),
+        java.math.BigDecimal.valueOf(item.getPaymentAmount()),
         item.getCreatedAt(),
         item.getUpdatedAt(),
         item.getResolvedAt(),
