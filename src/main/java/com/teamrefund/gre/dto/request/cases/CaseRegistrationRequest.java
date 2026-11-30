@@ -1,5 +1,6 @@
 package com.teamrefund.gre.dto.request.cases;
 
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Email;
@@ -35,7 +36,8 @@ public class CaseRegistrationRequest {
 
   @NotNull
   @DecimalMin("1")
-  @Digits(integer = 13, fraction = 2)
+  @DecimalMax("2147483647")
+  @Digits(integer = 10, fraction = 0)
   private BigDecimal paymentAmount;
 
   @NotBlank
