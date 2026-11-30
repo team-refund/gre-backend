@@ -31,7 +31,10 @@ public enum ErrorCode {
   GMAIL_THREAD_MERCHANT_MISMATCH(HttpStatus.BAD_REQUEST, "사업자 이메일이 스레드의 송수신 내역에 없습니다."),
   INVALID_CASE_STATE(HttpStatus.CONFLICT, "현재 상태에서는 이메일 초안을 변경하거나 발송할 수 없습니다."),
   EMAIL_SEND_FAILED(HttpStatus.BAD_GATEWAY, "Gmail에서 이메일 발송을 거절했습니다."),
-  EMAIL_SEND_UNCONFIRMED(HttpStatus.BAD_GATEWAY, "이메일 발송 결과를 확인할 수 없습니다.");
+  EMAIL_SEND_UNCONFIRMED(HttpStatus.BAD_GATEWAY, "이메일 발송 결과를 확인할 수 없습니다."),
+  POLICY_SEARCH_FAILED(HttpStatus.BAD_GATEWAY, "정책 검색을 완료하지 못했습니다."),
+  POLICY_REVIEW_FAILED(HttpStatus.BAD_GATEWAY, "정책 검토 결과를 확인하지 못했습니다."),
+  POLICY_RESULT_SAVE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "정책 검토 결과를 저장하지 못했습니다.");
   private final HttpStatus status;
   private final String message;
 }
