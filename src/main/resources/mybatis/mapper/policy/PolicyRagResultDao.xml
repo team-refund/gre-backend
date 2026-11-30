@@ -9,17 +9,18 @@
     </resultMap>
 
     <sql id="reviewResultColumns">
-        result.id,
-        COALESCE(result.review_result, jsonb_build_object(
-            'clauses', result.clauses,
-            'reviews', result.reviews,
-            'evidenceGaps', result.evidence_gaps
-        )) AS review_result
+        result.id, result.review_result
     </sql>
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
-        INSERT INTO policy_rag_results (review_result)
-        VALUES (#{reviewResult,jdbcType=OTHER,typeHandler=com.teamrefund.gre.dao.policy.PolicyReviewResultTypeHandler})
+        WITH generated AS (
+            SELECT nextval(pg_get_serial_sequence('policy_rag_results', 'id')) AS id
+        )
+        INSERT INTO policy_rag_results (id, review_result)
+        SELECT id, jsonb_set(
+            CAST(#{reviewResult,jdbcType=OTHER,typeHandler=com.teamrefund.gre.dao.policy.PolicyReviewResultTypeHandler} AS jsonb),
+            '{policyRagResultId}', to_jsonb(id))
+        FROM generated
     </insert>
 
     <select id="findById" resultMap="policyRagResult">

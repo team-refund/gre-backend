@@ -1,14 +1,13 @@
 package com.teamrefund.gre.entity.policy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
-class PolicyReviewResultTest {
+class StoredPolicyReviewTest {
   @Test
-  void readsExistingResultsAndOmitsTestFieldsWhenWritten() {
+  void preservesFullReviewWhenWritten() {
     var mapper = JsonMapper.builder().build();
     var result =
         mapper.readValue(
@@ -26,17 +25,17 @@ class PolicyReviewResultTest {
               "evidenceGaps": "return deadline"
             }
             """,
-            PolicyReviewResult.class);
+            StoredPolicyReview.class);
 
     var review = result.getReviews().getFirst();
     assertEquals("chunk-1", review.getChunkId());
     assertEquals("return request status", review.getMissingInformation());
 
     var json = mapper.readTree(mapper.writeValueAsString(result));
-    assertFalse(json.has("searchStatus"));
-    assertFalse(json.has("searchNote"));
-    assertFalse(json.path("reviews").get(0).has("applicability"));
-    assertFalse(json.path("reviews").get(0).has("reason"));
+    assertEquals("EVIDENCE_SUFFICIENT", json.path("searchStatus").asString());
+    assertEquals("test summary", json.path("searchNote").asString());
+    assertEquals("UNCERTAIN", json.path("reviews").get(0).path("applicability").asString());
+    assertEquals("test rationale", json.path("reviews").get(0).path("reason").asString());
     assertEquals("return deadline", json.path("evidenceGaps").asString());
   }
 }

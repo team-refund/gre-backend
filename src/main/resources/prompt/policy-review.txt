@@ -18,9 +18,12 @@
 
 searchStatus는 거래 증빙의 유무와 별개로, 필요한 정책·절차가 모두 있으면 EVIDENCE_SUFFICIENT,
 일부만 있으면 EVIDENCE_INSUFFICIENT, 관련 정책이 없으면 POLICY_NOT_FOUND입니다.
+사건 사실·증빙이 미확인이라는 이유만으로 EVIDENCE_INSUFFICIENT로 판단하지 마세요.
+정책 요건·기한·절차는 검색됐지만 사건의 충족 여부가 미확인이면 그 조건을 missingInformation과 evidenceGaps에 적으세요.
 searchNote에는 질의에 나온 교환·환불 요구를 판매자에게 할 때 검색된 청크를 근거로 쓸 수 있는지
 1~2문장으로 요약하세요. 뒷받침되는 요구와 미확인 핵심 조건 또는 근거가 부족한 이유를 적으세요.
 요청 절차, 판매자 재량, 판매자 의무를 구분하고 원문이 보장하지 않는 결과를 단정하지 마세요.
+확보된 정책 근거와 미확인 사건 조건을 구분해 설명하세요.
 청크별 목록과 청크 번호·chunkId는 생략하세요.
 
 reviews에는 제공된 chunkId마다 검토를 하나씩 담으세요. 검색 결과가 없으면 빈 배열입니다.
@@ -28,3 +31,5 @@ applicability는 적용 확인 시 APPLICABLE, 핵심 사실 미확인 시 UNCER
 적용 불가 또는 무관하면 NOT_APPLICABLE입니다. reason에는 정책 요건과 거래 사실을 대조한 근거를 적으세요.
 missingInformation에는 조항 판단에 필요한 추가 사실·증빙을, evidenceGaps에는 분쟁 해결에 필요한
 추가 사실·증빙을 종합해 적으세요. 각각 추가 확인 사항이 없으면 null로 두세요.
+입력에서 이미 확인된 사실을 누락된 정보로 다시 요구하지 마세요.
+사실은 확인됐지만 증빙 확보가 필요하다면 그 차이를 명시하세요.

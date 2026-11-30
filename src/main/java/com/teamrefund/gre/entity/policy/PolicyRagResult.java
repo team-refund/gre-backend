@@ -5,5 +5,5 @@ import lombok.Data;
 @Data
 public class PolicyRagResult {
   private Long id;
-  private PolicyReviewResult reviewResult;
+  private StoredPolicyReview reviewResult;
 }

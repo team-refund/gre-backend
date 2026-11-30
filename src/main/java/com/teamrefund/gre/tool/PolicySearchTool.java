@@ -2,11 +2,11 @@ package com.teamrefund.gre.tool;
 
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.document.Document;
@@ -38,20 +38,23 @@ public class PolicySearchTool {
     this.topK = topK;
   }
 
+  // ==================== 검색 진입점 · 입력 확인 → 검색 → 결과 전달 ====================
+
   @Tool(description = "공식 정책을 한 번 벡터 검색합니다. 핵심 정책 쟁점을 담은 검색어를 입력하세요.")
   @SuppressWarnings("unchecked")
-  public List<Map<String, Object>> searchPolicy(String query, ToolContext context) {
+  public List<Map<String, Object>> searchPolicy(String query, ToolContext toolContext) {
+    // 검색어 기록은 실행당 한 번의 검색을 제한한다. 성공 여부는 별도로 기록한다.
     if (!StringUtils.hasText(query)) {
       throw new BusinessException(ErrorCode.POLICY_SEARCH_FAILED);
     }
-    List<String> queries = (List<String>) context.getContext().get(QUERIES);
-    if (!queries.isEmpty()) {
+    List<String> searchQueries = (List<String>) toolContext.getContext().get(QUERIES);
+    if (!searchQueries.isEmpty()) {
       log.warn("추가 정책 벡터 검색 요청을 건너뜁니다");
       return List.of();
     }
-    queries.add(query);
-    log.info("정책 벡터 검색 시작. attempt={}", queries.size());
+    searchQueries.add(query);
 
+    log.info("정책 벡터 검색 시작. attempt={}", searchQueries.size());
     SearchRequest searchRequest =
         SearchRequest.builder()
             .query(query)
@@ -59,35 +62,37 @@ public class PolicySearchTool {
             .similarityThreshold(similarityThreshold)
             .topK(topK)
             .build();
-    List<Document> chunks = vectorStore.similaritySearch(searchRequest);
-    List<Document> accumulatedChunks = (List<Document>) context.getContext().get(CHUNKS);
-    int previousChunkCount = accumulatedChunks.size();
-    Set<String> accumulatedChunkIds = new HashSet<>();
-    for (Document accumulatedChunk : accumulatedChunks) {
-      accumulatedChunkIds.add(accumulatedChunk.getId());
+    List<Document> matchedChunks = vectorStore.similaritySearch(searchRequest);
+
+    // 새 고유 청크를 에이전트가 검증할 목록과 모델에 전달할 응답에 함께 담는다.
+    List<Document> retrievedChunks = (List<Document>) toolContext.getContext().get(CHUNKS);
+    Set<String> retrievedChunkIds = new HashSet<>();
+    for (Document chunk : retrievedChunks) {
+      retrievedChunkIds.add(chunk.getId());
     }
-    for (Document chunk : chunks) {
-      boolean isNewChunk = accumulatedChunkIds.add(chunk.getId());
-      if (isNewChunk) {
-        accumulatedChunks.add(chunk);
+
+    List<Map<String, Object>> toolResults = new ArrayList<>();
+    for (Document chunk : matchedChunks) {
+      if (retrievedChunkIds.add(chunk.getId())) {
+        retrievedChunks.add(chunk);
+        toolResults.add(
+            Map.of(
+                "chunkId", chunk.getId(),
+                "text", chunk.getText(),
+                "metadata", chunk.getMetadata()));
       }
     }
+
+    // 결과가 0건이어도 정상 반환했을 때만 완료로 표시한다.
+    PolicySearchState searchCompleted =
+        (PolicySearchState) toolContext.getContext().get(SEARCH_COMPLETED);
+    searchCompleted.setCompleted(true);
     log.info(
         "정책 벡터 검색 완료. attempt={}, matchedCount={}, newCount={}, uniqueCount={}",
-        queries.size(),
-        chunks.size(),
-        accumulatedChunks.size() - previousChunkCount,
-        accumulatedChunks.size());
-    var toolResults =
-        accumulatedChunks.subList(previousChunkCount, accumulatedChunks.size()).stream()
-            .map(
-                chunk ->
-                    Map.<String, Object>of(
-                        "chunkId", chunk.getId(),
-                        "text", chunk.getText(),
-                        "metadata", chunk.getMetadata()))
-            .toList();
-    ((AtomicBoolean) context.getContext().get(SEARCH_COMPLETED)).set(true);
+        searchQueries.size(),
+        matchedChunks.size(),
+        toolResults.size(),
+        retrievedChunks.size());
     return toolResults;
   }
 }
