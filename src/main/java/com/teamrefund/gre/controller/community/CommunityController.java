@@ -17,9 +17,10 @@ import com.teamrefund.gre.entity.community.QuestionPost;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.community.CommunityService;
-import jakarta.validation.Valid;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -41,15 +42,15 @@ public class CommunityController {
   private final CommunityService communityService;
 
   @GetMapping("/me")
-  public ResponseEntity<java.util.Map<String, Long>> getCurrentUser(Authentication authentication) {
+  public ResponseEntity<Map<String, Long>> getCurrentUser(Authentication authentication) {
     long userId = communityService.getUserId(authentication.getName());
-    return ResponseEntity.ok(java.util.Map.of("userId", userId));
+    return ResponseEntity.ok(Map.of("userId", userId));
   }
 
   // 게시판별 최신 게시글을 미리 조회
   @GetMapping("/preview")
-  public ResponseEntity<java.util.Map<String, List<PostSummaryResponse>>> getPreview() {
-    java.util.Map<String, List<PostSummaryResponse>> preview = new java.util.LinkedHashMap<>();
+  public ResponseEntity<Map<String, List<PostSummaryResponse>>> getPreview() {
+    Map<String, List<PostSummaryResponse>> preview = new LinkedHashMap<>();
     List<PostSummaryResponse> free = new ArrayList<>();
     for (FreePost post : communityService.latestFreePosts()) {
       PostSummaryResponse summary = new PostSummaryResponse();
@@ -61,6 +62,7 @@ public class CommunityController {
       free.add(summary);
     }
     preview.put("free", free);
+
     List<PostSummaryResponse> questions = new ArrayList<>();
     for (QuestionPost post : communityService.latestQuestionPosts()) {
       PostSummaryResponse summary = new PostSummaryResponse();
@@ -73,6 +75,7 @@ public class CommunityController {
       questions.add(summary);
     }
     preview.put("questions", questions);
+
     List<PostSummaryResponse> disputes = new ArrayList<>();
     for (DisputePost post : communityService.latestDisputePosts()) {
       PostSummaryResponse summary = new PostSummaryResponse();
@@ -84,6 +87,7 @@ public class CommunityController {
       disputes.add(summary);
     }
     preview.put("disputes", disputes);
+
     return ResponseEntity.ok(preview);
   }
 
@@ -152,7 +156,7 @@ public class CommunityController {
   @PostMapping("/{boardType}/posts")
   public ResponseEntity<?> createPost(
       @PathVariable("boardType") String boardType,
-      @Valid @RequestBody PostRequest request,
+      @RequestBody PostRequest request,
       Authentication authentication) {
     long userId = communityService.getUserId(authentication.getName());
     long savedId = 0;
@@ -249,7 +253,7 @@ public class CommunityController {
   public ResponseEntity<?> updatePost(
       @PathVariable("boardType") String boardType,
       @PathVariable("postId") Long postId,
-      @Valid @RequestBody PostRequest request,
+      @RequestBody PostRequest request,
       Authentication authentication) {
     long userId = communityService.getUserId(authentication.getName());
     long savedId = 0;
@@ -319,7 +323,7 @@ public class CommunityController {
   @PutMapping("/questions/posts/{postId}/status")
   public ResponseEntity<?> updateQuestionStatus(
       @PathVariable("postId") Long postId,
-      @Valid @RequestBody QuestionStatusRequest request,
+      @RequestBody QuestionStatusRequest request,
       Authentication authentication) {
     communityService.updateQuestionStatus(
         postId,
@@ -339,7 +343,7 @@ public class CommunityController {
       CommentResponse response = new CommentResponse();
       response.setCommentId(comment.getId());
       response.setPostId(postId);
-      response.setBoardType(boardType.toUpperCase(java.util.Locale.ROOT));
+      response.setBoardType(boardType.toUpperCase());
       response.setAuthorId(comment.getUserId());
       response.setContent(comment.getContent());
       response.setCreatedAt(comment.getCreatedAt());
@@ -354,7 +358,7 @@ public class CommunityController {
   public ResponseEntity<CommentResponse> createComment(
       @PathVariable("boardType") String boardType,
       @PathVariable("postId") Long postId,
-      @Valid @RequestBody CommentRequest request,
+      @RequestBody CommentRequest request,
       Authentication authentication) {
     CommunityComment comment = new CommunityComment();
     comment.setUserId(communityService.getUserId(authentication.getName()));
@@ -376,7 +380,7 @@ public class CommunityController {
     CommentResponse response = new CommentResponse();
     response.setCommentId(saved.getId());
     response.setPostId(postId);
-    response.setBoardType(boardType.toUpperCase(java.util.Locale.ROOT));
+    response.setBoardType(boardType.toUpperCase());
     response.setAuthorId(saved.getUserId());
     response.setContent(saved.getContent());
     response.setCreatedAt(saved.getCreatedAt());
@@ -388,7 +392,7 @@ public class CommunityController {
   @PutMapping("/comments/{commentId}")
   public ResponseEntity<Void> updateComment(
       @PathVariable("commentId") Long commentId,
-      @Valid @RequestBody CommentRequest request,
+      @RequestBody CommentRequest request,
       Authentication authentication) {
     communityService.updateComment(
         commentId, communityService.getUserId(authentication.getName()), request.getContent());

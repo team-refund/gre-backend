@@ -44,6 +44,9 @@
         DELETE FROM community_comments
         WHERE id = #{commentId}
           AND user_id = #{userId}
+          AND NOT EXISTS (
+              SELECT 1 FROM question_posts WHERE checked_commentid = #{commentId}
+          )
     </delete>
 
     <select id="findPageByPost" resultMap="result">

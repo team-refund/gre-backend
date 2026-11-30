@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.teamrefund.gre.dao.community.*;
+import com.teamrefund.gre.entity.community.CommunityComment;
 import com.teamrefund.gre.entity.community.FreePost;
 import com.teamrefund.gre.entity.community.QuestionPost;
 import com.teamrefund.gre.exception.BusinessException;
@@ -38,8 +39,39 @@ class CommunityServiceTest {
   }
 
   @Test
+  void acceptedCommentCannotBeDeletedByItsAuthor() {
+    CommunityComment comment = new CommunityComment();
+    comment.setUserId(2L);
+    comment.setQuestionPostId(10L);
+    when(comments.findById(5L)).thenReturn(comment);
+    QuestionPost post = new QuestionPost();
+    post.setCheckedCommentId(5);
+    when(questions.findById(10L)).thenReturn(post);
+    assertCode(
+        ErrorCode.COMMUNITY_ACCEPTED_COMMENT_DELETE_FORBIDDEN, () -> service.deleteComment(5, 2));
+    verify(comments, never()).deleteComment(anyLong(), anyLong());
+    verify(comments, never()).clearAcceptedComment(anyLong());
+  }
+
+  @Test
+  void commentCanBeDeletedAfterAcceptanceIsCleared() {
+    CommunityComment comment = new CommunityComment();
+    comment.setUserId(2L);
+    comment.setQuestionPostId(10L);
+    when(comments.findById(5L)).thenReturn(comment);
+    when(questions.findById(10L)).thenReturn(new QuestionPost());
+    when(comments.deleteComment(5, 2)).thenReturn(1);
+    service.deleteComment(5, 2);
+    verify(comments).deleteComment(5, 2);
+    verify(comments, never()).clearAcceptedComment(anyLong());
+  }
+
+  @Test
   void failedWriteIsConflict() {
-    assertCode(ErrorCode.COMMUNITY_WRITE_CONFLICT, () -> service.createFreePost(new FreePost()));
+    FreePost post = new FreePost();
+    post.setTitle("title");
+    post.setContent("content");
+    assertCode(ErrorCode.COMMUNITY_WRITE_CONFLICT, () -> service.createFreePost(post));
   }
 
   @Test

@@ -157,14 +157,20 @@ public class CommunityService {
     return communityCommentDao.findById(commentId);
   }
 
-  // 질문게시판에서 댓글 작성자를 확인한 뒤 채택 연결을 해제하고 댓글 삭제
+  // 본인 댓글을 삭제하되, 질문에서 채택된 댓글은 삭제 불가
   @Transactional
   public void deleteComment(long commentId, long userId) {
     CommunityComment comment = requireComment(commentId);
     if (comment.getUserId() != userId) {
       throw new BusinessException(ErrorCode.FORBIDDEN);
     }
-    communityCommentDao.clearAcceptedComment(commentId);
+    if (comment.getQuestionPostId() != null) {
+      QuestionPost post = getQuestionPost(comment.getQuestionPostId());
+      if (post.getCheckedCommentId() != null
+          && post.getCheckedCommentId().longValue() == commentId) {
+        throw new BusinessException(ErrorCode.COMMUNITY_ACCEPTED_COMMENT_DELETE_FORBIDDEN);
+      }
+    }
     if (communityCommentDao.deleteComment(commentId, userId) == 0) {
       throw new BusinessException(ErrorCode.COMMUNITY_WRITE_CONFLICT);
     }
