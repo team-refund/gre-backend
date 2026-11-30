@@ -11,11 +11,11 @@ import org.springframework.stereotype.Service;
 public class PolicyRagService {
   private final PolicyReviewAgent policyReviewAgent;
 
-  public PolicyRagResponse reviewPolicy(String caseAnalysis, String platform) {
-    return policyReviewAgent.reviewPolicy(caseAnalysis, platform);
+  public PolicyRagResponse reviewPolicy(String caseAnalysis) {
+    return policyReviewAgent.reviewPolicy(caseAnalysis);
   }
 
-  public SavedReview reviewAndSave(String caseAnalysis, String platform) {
-    return policyReviewAgent.reviewAndSaveResult(caseAnalysis, platform);
+  public SavedReview reviewAndSave(String caseAnalysis) {
+    return policyReviewAgent.reviewAndSaveResult(caseAnalysis);
   }
 }

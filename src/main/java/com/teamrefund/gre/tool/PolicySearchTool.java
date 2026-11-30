@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.document.Document;
@@ -22,7 +23,7 @@ import org.springframework.util.StringUtils;
 public class PolicySearchTool {
   public static final String CHUNKS = "policyChunks";
   public static final String QUERIES = "policyQueries";
-  public static final String PLATFORM = "policyPlatform";
+  public static final String SEARCH_COMPLETED = "policySearchCompleted";
 
   private final VectorStore vectorStore;
   private final double similarityThreshold;
@@ -54,10 +55,7 @@ public class PolicySearchTool {
     SearchRequest searchRequest =
         SearchRequest.builder()
             .query(query)
-            .filterExpression(
-                new FilterExpressionBuilder()
-                    .eq("platform", context.getContext().get(PLATFORM))
-                    .build())
+            .filterExpression(new FilterExpressionBuilder().eq("platform", "EBAY").build())
             .similarityThreshold(similarityThreshold)
             .topK(topK)
             .build();
@@ -80,13 +78,16 @@ public class PolicySearchTool {
         chunks.size(),
         accumulatedChunks.size() - previousChunkCount,
         accumulatedChunks.size());
-    return accumulatedChunks.subList(previousChunkCount, accumulatedChunks.size()).stream()
-        .map(
-            chunk ->
-                Map.<String, Object>of(
-                    "chunkId", chunk.getId(),
-                    "text", chunk.getText(),
-                    "metadata", chunk.getMetadata()))
-        .toList();
+    var toolResults =
+        accumulatedChunks.subList(previousChunkCount, accumulatedChunks.size()).stream()
+            .map(
+                chunk ->
+                    Map.<String, Object>of(
+                        "chunkId", chunk.getId(),
+                        "text", chunk.getText(),
+                        "metadata", chunk.getMetadata()))
+            .toList();
+    ((AtomicBoolean) context.getContext().get(SEARCH_COMPLETED)).set(true);
+    return toolResults;
   }
 }

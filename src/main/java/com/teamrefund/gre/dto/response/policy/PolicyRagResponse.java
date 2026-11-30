@@ -1,5 +1,6 @@
 package com.teamrefund.gre.dto.response.policy;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.List;
@@ -41,7 +42,10 @@ public class PolicyRagResponse {
   @Data
   public static class Review {
     private String chunkId;
+
+    @JsonFormat(with = JsonFormat.Feature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
     private Applicability applicability;
+
     private String reason;
     private String missingInformation;
   }

@@ -16,7 +16,6 @@ public class PolicyIngestionConfig {
     return args ->
         policyIngestionService.ingestPolicyFromHtml(
             "eBay Money Back Guarantee policy",
-            "EBAY",
             "ebay.com",
             new ClassPathResource("policyrag/ebay/money-back-guarantee.html"),
             "https://www.ebay.com/help/policies/ebay/ebay?id=4210",
