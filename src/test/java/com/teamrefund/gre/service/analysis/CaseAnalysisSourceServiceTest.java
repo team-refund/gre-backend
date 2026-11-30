@@ -17,7 +17,6 @@ import com.teamrefund.gre.entity.cases.CaseEvidence;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.service.auth.ActiveUserService;
-import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,7 +47,7 @@ class CaseAnalysisSourceServiceTest {
     refundCase.setId(7L);
     refundCase.setUserId(2L);
     refundCase.setMerchantName("DB merchant");
-    refundCase.setPaymentAmount(new BigDecimal("129000"));
+    refundCase.setPaymentAmount(129000L);
     when(cases.findByIdAndUserId(7, 2)).thenReturn(refundCase);
     when(messages.findPageByCaseId(7, 0, 101)).thenReturn(List.of());
     when(evidences.findByCaseIdAndUserId(7, 2)).thenReturn(List.of());

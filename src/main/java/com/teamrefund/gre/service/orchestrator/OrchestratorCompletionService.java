@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
+/** 지휘자의 최종 판단을 검증하고 질문·사건 상태·Run 완료를 하나의 트랜잭션으로 저장합니다. */
 @Service
 @RequiredArgsConstructor
 public class OrchestratorCompletionService {
@@ -32,6 +33,7 @@ public class OrchestratorCompletionService {
 
   @Transactional
   public void complete(long runId, OrchestratorEngine.Result result, List<AgentStepResult> steps) {
+    // 답변 제출과 잠금 순서를 맞추기 위해 사건을 먼저 잠그고 Run을 잠급니다.
     if (result == null || result.getResultData() == null) {
       throw new IllegalArgumentException("Missing orchestrator result");
     }
@@ -80,6 +82,7 @@ public class OrchestratorCompletionService {
   }
 
   private void saveQuestions(long caseId, long runId, List<RequiredInformation> questions) {
+    // 질문은 생성한 Run과 연결합니다. 이후 사용자 답변은 별도의 Run을 생성합니다.
     for (var question : questions) {
       var interaction = new CaseInteraction();
       interaction.setCaseId(caseId);

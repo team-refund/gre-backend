@@ -58,9 +58,7 @@ public class CaseAnalysisSourceService {
             refundCase.getPurchaseSite(),
             refundCase.getOrderNumber(),
             refundCase.getPurchaseDate(),
-            refundCase.getPaymentAmount() == null
-                ? null
-                : refundCase.getPaymentAmount().longValueExact(),
+            refundCase.getPaymentAmount(),
             limitText(requirement, limitations),
             List.of(),
             evidenceSources.stream().map(EvidenceSource::getEvidenceId).toList(),

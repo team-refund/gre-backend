@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
+/** 소유권을 검증해 Run을 조회하고 메모리 또는 저장된 JSON에서 단계 상태를 복원합니다. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -21,6 +22,7 @@ public class OrchestratorRunQueryService {
   private final JsonMapper jsonMapper;
 
   public List<AgentStepResult> getSteps(OrchestratorRun run) {
+    // 실행 중에는 메모리의 최신 단계를 우선하고, 종료 후에는 DB 스냅샷을 사용합니다.
     var live = states.getSteps(run.getId());
     if (!live.isEmpty() || run.getResultData() == null) {
       return live;

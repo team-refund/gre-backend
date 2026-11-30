@@ -17,7 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 명시적으로 활성화했을 때만 실행하는 실제 DB·LLM 통합 검증입니다. */
-@SpringBootTest
+@SpringBootTest(properties = "gre.orchestrator.enabled=false")
 @EnabledIfEnvironmentVariable(named = "GRE_CASE_ANALYSIS_LIVE_TEST", matches = "true")
 class CaseAnalysisLiveIntegrationTest {
   @Autowired private CaseAnalysisSourceService sources;

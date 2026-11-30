@@ -10,6 +10,7 @@ public interface CaseInteractionDao {
   // 사건 요약에 사용할 최근 사용자 답변을 조회한다.
   List<CaseInteraction> findAnsweredByCaseId(
       @Param("caseId") long caseId, @Param("limit") int limit);
+
   List<CaseInteraction> findPage(
       @Param("caseId") long caseId,
       @Param("status") String status,

@@ -1,8 +1,10 @@
 package com.teamrefund.gre.service.orchestrator;
 
+import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorEngine;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
+import com.teamrefund.gre.exception.OrchestratorExecutionException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +15,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
+/** Run을 선점하고 엔진 실행·결과 저장·최종 알림을 순서대로 처리합니다. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -27,6 +30,7 @@ public class OrchestratorRunWorker {
   private final JsonMapper jsonMapper;
 
   public void execute(long runId) {
+    // 선점한 실행만 처리하므로 큐 중복 등록으로 같은 Run을 다시 실행하지 않습니다.
     if (runs.claimPending(runId) != 1) {
       return;
     }
@@ -46,26 +50,53 @@ public class OrchestratorRunWorker {
           new OrchestratorState(
               runId, run.getTriggerType(), contexts.load(run.getCaseId()), List.of());
       validation.validateState(state);
-      var result =
-          engine.execute(
-              state,
-              prompt,
-              step -> {
-                states.update(runId, step);
-                var snapshot = Map.of("steps", states.getSteps(runId));
-                runs.updateProgress(runId, jsonMapper.writeValueAsString(snapshot));
-                events.publish(runId);
-              });
+      var result = engine.execute(state, prompt, step -> recordProgress(runId, step));
       if (result == null || result.getResultData() == null) {
         throw new IllegalStateException("Missing execution result");
       }
+      // 완료 서비스의 트랜잭션이 커밋된 뒤 finally에서 최종 상태를 알립니다.
       completion.complete(runId, result, states.getSteps(runId));
     } catch (Exception exception) {
       log.error("Orchestrator run {} failed", runId, exception);
-      runs.markFailed(runId, "ORCHESTRATOR_EXECUTION_FAILED");
+      var errorCode =
+          exception instanceof OrchestratorExecutionException executionException
+              ? executionException.getSafeErrorCode()
+              : "ORCHESTRATOR_EXECUTION_FAILED";
+      recordFailure(runId, errorCode);
     } finally {
+      // 메모리를 비운 뒤 구독자는 DB에 저장된 단계와 최종 상태를 조회합니다.
       states.remove(runId);
       events.publish(runId);
+    }
+  }
+
+  /** 단계 스냅샷을 DB에 저장한 뒤 알립니다. 저장 실패는 실행 오류로 전달합니다. */
+  private void recordProgress(long runId, AgentStepResult step) {
+    states.update(runId, step);
+    var snapshot = Map.of("steps", states.getSteps(runId));
+    if (runs.updateProgress(runId, jsonMapper.writeValueAsString(snapshot)) != 1) {
+      throw new IllegalStateException("Run progress was not saved");
+    }
+    events.publish(runId);
+  }
+
+  /** 실패 단계 저장이 실패해도 Run의 최종 실패 상태 기록은 시도합니다. */
+  private void recordFailure(long runId, String errorCode) {
+    try {
+      states.update(
+          runId,
+          new AgentStepResult(
+              "orchestrator",
+              null,
+              "ORCHESTRATOR",
+              "사건 검토 지휘",
+              "FAILED",
+              "실행 중 오류가 발생해 중단했습니다.",
+              errorCode));
+      runs.updateProgress(
+          runId, jsonMapper.writeValueAsString(Map.of("steps", states.getSteps(runId))));
+    } finally {
+      runs.markFailed(runId, errorCode);
     }
   }
 }

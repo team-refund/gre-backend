@@ -19,12 +19,16 @@ import org.springframework.stereotype.Component;
 public class CaseAnalysisTools {
   public static final String LOGIN_ID = "loginId";
   public static final String EXECUTION_CONTEXT = "caseAnalysisExecutionContext";
+  public static final String RESULT = "caseAnalysisResult";
   public static final String PROGRESS = "caseAnalysisProgress";
   private final CaseAnalysisService service;
 
   /** 지휘자가 진행 저장·SSE 알림과 연결할 콜백입니다. */
   @FunctionalInterface
   public interface Progress extends Consumer<AgentStepResult> {}
+
+  @FunctionalInterface
+  public interface ResultConsumer extends Consumer<CaseAnalysisResult> {}
 
   @Tool(
       name = "analyze_case",
@@ -38,9 +42,14 @@ public class CaseAnalysisTools {
       throw new BusinessException(ErrorCode.FORBIDDEN);
     }
     var progress = context.getContext().get(PROGRESS);
-    return service.analyze(
-        loginId,
-        new CaseAnalysisRequest(execution, null),
-        progress instanceof Progress callback ? callback : null);
+    var result =
+        service.analyze(
+            loginId,
+            new CaseAnalysisRequest(execution, null),
+            progress instanceof Progress callback ? callback : null);
+    if (context.getContext().get(RESULT) instanceof ResultConsumer consumer) {
+      consumer.accept(result);
+    }
+    return result;
   }
 }

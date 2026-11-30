@@ -1,0 +1,121 @@
+package com.teamrefund.gre.service.orchestrator;
+
+import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
+import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
+import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
+import com.teamrefund.gre.ai.orchestrator.NextAction;
+import com.teamrefund.gre.ai.orchestrator.OrchestratorDecisionModel;
+import com.teamrefund.gre.ai.orchestrator.OrchestratorEngine;
+import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
+import com.teamrefund.gre.exception.OrchestratorExecutionException;
+import com.teamrefund.gre.tool.analysis.CaseAnalysisTools;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import lombok.RequiredArgsConstructor;
+import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 지휘자 AI가 사건 검토 도구를 호출하고, 서버가 검토 결과와 최종 판단을 검증합니다. */
+@Service
+@RequiredArgsConstructor
+public class DefaultOrchestratorEngine implements OrchestratorEngine {
+  private final OrchestratorDecisionModel decisionModel;
+  private final OrchestratorOwnerService owners;
+  private final OrchestratorValidationService validation;
+  private final JsonMapper jsonMapper;
+
+  @Override
+  public Result execute(
+      OrchestratorState state, String systemPrompt, Consumer<AgentStepResult> progress) {
+    validation.validateState(state);
+    var trackedProgress = createProgressCallback(state, progress);
+    var loginId = owners.requireLoginId(state);
+    trackedProgress.accept(
+        new AgentStepResult(
+            "orchestrator", null, "ORCHESTRATOR", "사건 검토 지휘", "PROCESSING", "사건 검토를 시작합니다.", null));
+    var toolContext = createToolContext(state, loginId, trackedProgress);
+    // 도구를 먼저 실행하지 않습니다. 지휘자 모델이 도구 호출 여부를 결정합니다.
+    var decision = decisionModel.decide(state, systemPrompt, toolContext);
+    var analysis = state.getCaseAnalysisResult();
+    // 하위 에이전트의 실패를 Run 실패로 분류하는 책임은 지휘자에 둡니다.
+    if (analysis != null && analysis.getStatus() != AgentResultStatus.COMPLETED) {
+      trackedProgress.accept(
+          new AgentStepResult(
+              "orchestrator",
+              null,
+              "ORCHESTRATOR",
+              "사건 검토 지휘",
+              "FAILED",
+              "사건 분석에 실패해 실행을 중단했습니다.",
+              "CASE_ANALYSIS_FAILED"));
+      throw new OrchestratorExecutionException("CASE_ANALYSIS_FAILED");
+    }
+    validation.validateState(state);
+    validation.validateDecision(state, decision);
+    if (decision.getNextAction() == NextAction.FINISH_RUN && analysis == null) {
+      throw new IllegalStateException("Cannot conclude review without calling the analysis tool");
+    }
+    state.setDecision(decision);
+    state.setMissingInformation(
+        decision.getRequiredInformation() == null ? List.of() : decision.getRequiredInformation());
+    trackedProgress.accept(
+        new AgentStepResult(
+            "orchestrator",
+            null,
+            "ORCHESTRATOR",
+            "사건 검토 지휘",
+            "COMPLETED",
+            "검토 결과와 다음 행동을 정리했습니다.",
+            null));
+    return createResult(state);
+  }
+
+  /** 같은 단계는 최신 상태로 교체하고, 상태 갱신 후 Worker의 저장·SSE 콜백을 호출합니다. */
+  private Consumer<AgentStepResult> createProgressCallback(
+      OrchestratorState state, Consumer<AgentStepResult> progress) {
+    var runSteps = new LinkedHashMap<String, AgentStepResult>();
+    return step -> {
+      synchronized (runSteps) {
+        runSteps.put(step.getStepId(), step);
+        state.setSteps(List.copyOf(runSteps.values()));
+        progress.accept(step);
+      }
+    };
+  }
+
+  /** 사용자·Run 범위와 콜백은 서버가 주입합니다. 모델의 도구 인수로 바꿀 수 없습니다. */
+  private ToolContext createToolContext(
+      OrchestratorState state, String loginId, Consumer<AgentStepResult> trackedProgress) {
+    var execution =
+        new AgentExecutionContext(
+            state.getRunId(), state.getCaseContext().getCaseId(), "case-analysis", "orchestrator");
+    CaseAnalysisTools.Progress callback = trackedProgress::accept;
+    // 도구 결과를 현재 Run 상태에 반영하고 다른 사건의 결과인지 검증합니다.
+    CaseAnalysisTools.ResultConsumer resultConsumer =
+        result -> {
+          state.setCaseAnalysisResult(result);
+          validation.validateState(state);
+        };
+    return new ToolContext(
+        Map.of(
+            CaseAnalysisTools.LOGIN_ID, loginId,
+            CaseAnalysisTools.EXECUTION_CONTEXT, execution,
+            CaseAnalysisTools.PROGRESS, callback,
+            CaseAnalysisTools.RESULT, resultConsumer));
+  }
+
+  /** 판단과 실제 검토 결과만 직렬화합니다. 내부 상태 전체는 저장하지 않습니다. */
+  private Result createResult(OrchestratorState state) {
+    var decision = state.getDecision();
+    var analysis = state.getCaseAnalysisResult();
+    var output = new LinkedHashMap<String, Object>();
+    output.put("decision", decision);
+    if (analysis != null) {
+      output.put("caseAnalysisResult", analysis);
+    }
+    return new Result(decision, jsonMapper.writeValueAsString(output));
+  }
+}

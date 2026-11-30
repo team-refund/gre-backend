@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 지휘자에게 전달할 사건의 기본 정보와 출처 ID를 DB에서 조회합니다. */
 @Service
 @RequiredArgsConstructor
 public class OrchestratorContextService {
@@ -23,6 +24,7 @@ public class OrchestratorContextService {
 
   @Transactional(readOnly = true)
   public CaseContext load(long caseId) {
+    // 메일·증빙의 상세 분석은 도구가 수행합니다. 여기서는 사건과 자료 참조를 구성합니다.
     var refundCase = cases.findById(caseId);
     if (refundCase == null) {
       throw new IllegalStateException("Run case does not exist");

@@ -16,14 +16,14 @@ public class OrchestratorRunResponse {
   Instant createdAt;
   Instant updatedAt;
   Instant completedAt;
-  List<AgentStepResult> steps;
+  List<RunStepResponse> steps;
 
   public OrchestratorRunResponse(OrchestratorRun run) {
     this(run, List.of());
   }
 
   public OrchestratorRunResponse(OrchestratorRun run, List<AgentStepResult> steps) {
-    this.steps = List.copyOf(steps);
+    this.steps = steps.stream().map(RunStepResponse::new).toList();
     id = run.getId();
     caseId = run.getCaseId();
     triggerType = run.getTriggerType();

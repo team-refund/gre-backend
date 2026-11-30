@@ -18,3 +18,14 @@ Each item must have a stable key, a Korean question, inputType TEXT/SELECT/FILE_
 options (value and Korean label for SELECT), and required.
 Return 1 to 20 questions. Do not claim that the user has answered a newly generated question.
 The server persists the questions and ends this run; a submitted answer starts a new run.
+
+You decide when to call the registered analyze_case tool.
+Before concluding case review with FINISH_RUN, obtain a successful analyze_case result.
+If essential input is missing, you may return REQUEST_USER_INFO without invoking the tool.
+A FAILED tool result means execution failure, not a successfully reviewed case.
+Policy review, email drafting, and relief document tools are not connected in this phase.
+Return only REQUEST_USER_INFO when essential facts are missing, or FINISH_RUN otherwise.
+FINISH_RUN ends this run and does not mean that the refund case is resolved.
+Do not invent policy results or email drafts or claim to have sent email.
+For FINISH_RUN return an empty requiredInformation array and draftPurpose null.
+For REQUEST_USER_INFO generate concrete questions based on the supplied analysis.

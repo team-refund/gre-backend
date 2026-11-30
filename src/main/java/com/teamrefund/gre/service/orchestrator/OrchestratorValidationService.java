@@ -1,5 +1,7 @@
 package com.teamrefund.gre.service.orchestrator;
 
+import com.teamrefund.gre.ai.orchestrator.NextAction;
+import com.teamrefund.gre.ai.orchestrator.OrchestratorDecision;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.ai.policy.PolicyReviewRequest;
 import java.util.Objects;
@@ -11,6 +13,35 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class OrchestratorValidationService {
+  public void validateDecision(OrchestratorState state, OrchestratorDecision decision) {
+    if (decision == null
+        || decision.getNextAction() == null
+        || decision.getReason() == null
+        || decision.getReason().isBlank()
+        || decision.getDraftPurpose() != null
+        || (decision.getNextAction() != NextAction.REQUEST_USER_INFO
+            && decision.getNextAction() != NextAction.FINISH_RUN)) {
+      throw new IllegalArgumentException("Unsupported orchestrator decision");
+    }
+    if (decision.getSupportingEvidenceIds() != null
+        && !state
+            .getCaseContext()
+            .getEvidenceIds()
+            .containsAll(decision.getSupportingEvidenceIds())) {
+      throw new IllegalArgumentException("Decision cites unrelated evidence");
+    }
+    if (decision.getNextAction() == NextAction.REQUEST_USER_INFO
+        && (decision.getRequiredInformation() == null
+            || decision.getRequiredInformation().isEmpty())) {
+      throw new IllegalArgumentException("Questions are required");
+    }
+    if (decision.getNextAction() == NextAction.FINISH_RUN
+        && decision.getRequiredInformation() != null
+        && !decision.getRequiredInformation().isEmpty()) {
+      throw new IllegalArgumentException("Unexpected questions");
+    }
+  }
+
   public void validateState(OrchestratorState state) {
     if (state == null
         || state.getRunId() == null

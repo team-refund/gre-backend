@@ -29,7 +29,6 @@ public class OrchestratorRunController {
   // AI 실행 상태 변경을 SSE로 구독합니다.
   @GetMapping(path = "/{runId}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
   public SseEmitter streamEvents(Principal principal, @PathVariable("runId") long runId) {
-    runQueryService.getRun(principal.getName(), runId);
-    return eventService.subscribe(runId);
+    return eventService.subscribe(principal.getName(), runId);
   }
 }
