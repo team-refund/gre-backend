@@ -64,7 +64,7 @@ public class CaseRequirementService {
       throw new BusinessException(ErrorCode.CASE_REQUIREMENT_CONFLICT);
     }
     if (!ANALYZING.equals(currentStatus)) {
-      if (caseDao.updateStatus(caseId, userId, currentStatus, ANALYZING) != 1) {
+      if (caseDao.updateStatus(caseId, userId, ANALYZING) != 1) {
         throw new BusinessException(ErrorCode.CASE_REQUIREMENT_CONFLICT);
       }
       caseStatusHistoryDao.insertHistory(caseId, ANALYZING, "사용자 요구사항 수정으로 분석을 요청했습니다.");
