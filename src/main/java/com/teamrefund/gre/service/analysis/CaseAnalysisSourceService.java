@@ -37,6 +37,7 @@ public class CaseAnalysisSourceService {
   private final CaseInteractionDao interactions;
   private final CaseStatusHistoryDao histories;
 
+  /** 요청의 자료를 신뢰하지 않고 DB에서 다시 조회합니다. 외부 모델 호출은 포함하지 않습니다. */
   @Transactional(readOnly = true)
   public CaseAnalysisSource load(String loginId, CaseAnalysisRequest request) {
     var refundCase = requireCase(loginId, request);
@@ -45,6 +46,7 @@ public class CaseAnalysisSourceService {
     var emails = loadMessages(caseId, limitations);
     var evidenceSources = loadEvidences(caseId, refundCase.getUserId(), limitations);
     var answerSources = loadAnswers(caseId, limitations);
+    // 사용자가 요구사항을 수정했다면 최신 입력을 우선하고, 없으면 최초 등록 내용을 사용합니다.
     var requirement = interactions.findLatestRequirement(caseId, "requirement:");
     if (requirement == null) {
       requirement = histories.findRegistrationPrompt(caseId);
@@ -71,6 +73,7 @@ public class CaseAnalysisSourceService {
         limitations.stream().distinct().toList());
   }
 
+  /** 활성 사용자, Run 소유권, 요청 사건과 Run의 연결을 확인합니다. */
   private Case requireCase(String loginId, CaseAnalysisRequest request) {
     if (request == null || request.getExecutionContext() == null) {
       throw new BusinessException(ErrorCode.INVALID_REQUEST);
@@ -98,6 +101,7 @@ public class CaseAnalysisSourceService {
     return refundCase;
   }
 
+  /** 저장된 메일을 최신순으로 조회합니다. 상한보다 한 건 더 읽어 생략 여부를 확인합니다. */
   private List<CaseEmailMessageResult> loadMessages(long caseId, List<String> limitations) {
     var emails = messages.findPageByCaseId(caseId, 0, MAX_ITEMS + 1);
     if (emails.size() > MAX_ITEMS) {
@@ -110,6 +114,7 @@ public class CaseAnalysisSourceService {
     return emails;
   }
 
+  /** 증빙 설명과 기존 분석 상태만 사용하며 파일 경로·바이너리는 모델 입력에서 제외합니다. */
   private List<EvidenceSource> loadEvidences(long caseId, long userId, List<String> limitations) {
     var evidenceRows = evidences.findByCaseIdAndUserId(caseId, userId);
     if (evidenceRows.size() > MAX_ITEMS) {
@@ -132,6 +137,7 @@ public class CaseAnalysisSourceService {
     return evidenceSources;
   }
 
+  /** 답변 당시 질문과 사용자 응답을 함께 제공해 짧은 답변의 맥락을 유지합니다. */
   private List<AnswerSource> loadAnswers(long caseId, List<String> limitations) {
     var answers = interactions.findAnsweredByCaseId(caseId, MAX_ITEMS + 1);
     if (answers.size() > MAX_ITEMS) {
@@ -150,6 +156,7 @@ public class CaseAnalysisSourceService {
     return answerSources;
   }
 
+  /** 긴 본문을 제한하고 생략 사실을 남겨 전체 자료를 검토한 것으로 오인하지 않게 합니다. */
   private String limitText(String text, List<String> limitations) {
     if (text == null || text.length() <= MAX_TEXT_LENGTH) {
       return text;

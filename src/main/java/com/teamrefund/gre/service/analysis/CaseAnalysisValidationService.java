@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 /** AI 응답의 필수 항목과 출처 참조가 실제 조회 자료의 범위 안에 있는지 검증합니다. */
 @Service
 public class CaseAnalysisValidationService {
+  /** 필수 응답 형식과 검토 자료 ID, 개별 사실의 출처를 실제 입력 범위와 대조합니다. */
   public void validateResult(CaseAnalysisSource source, CaseAnalysisResult result) {
     if (result == null
         || !source.getCaseContext().getCaseId().equals(result.getCaseId())
@@ -37,6 +38,7 @@ public class CaseAnalysisValidationService {
         context.getRelatedMessageIds().stream().map(Object::toString).collect(Collectors.toSet());
     Set<String> evidenceIds =
         context.getEvidenceIds().stream().map(Object::toString).collect(Collectors.toSet());
+    // 출처 ID의 존재만 검증합니다. 인용된 주장 자체의 객관적 진실을 보장하지 않습니다.
     for (var fact : result.getVerifiedFacts()) {
       if (fact == null
           || fact.getField() == null

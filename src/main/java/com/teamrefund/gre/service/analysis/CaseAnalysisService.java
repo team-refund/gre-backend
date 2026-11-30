@@ -19,12 +19,14 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 public class CaseAnalysisService {
   private static final String FAILURE_CODE = "CASE_ANALYSIS_FAILED";
+  // 토큰 수가 아닌 직렬화된 입력의 문자 수 상한입니다.
   private static final int MAX_SOURCE_LENGTH = 180_000;
   private final CaseAnalysisSourceService sources;
   private final CaseAnalysisModel model;
   private final JsonMapper jsonMapper;
   private final CaseAnalysisValidationService validation;
 
+  /** 자료 조회 후 트랜잭션 밖에서 모델을 호출하고, 검증한 결과를 지휘자에게 반환합니다. */
   public CaseAnalysisResult analyze(
       String loginId, CaseAnalysisRequest request, Consumer<AgentStepResult> progress) {
     // 소유권 오류는 AI 작업 실패로 숨기지 않고 호출 계층에 전달합니다.
@@ -37,12 +39,14 @@ public class CaseAnalysisService {
       }
       result = model.analyze(source);
       validation.validateResult(source, result);
+      // 모델이 누락하더라도 조회 생략·파일 원문 미분석 등의 한계는 결과에 남깁니다.
       var uncertainties = new ArrayList<>(result.getUncertainties());
       uncertainties.addAll(source.getLimitations());
       result.setUncertainties(uncertainties.stream().distinct().toList());
       // 모델이 출처를 인용한 것만으로 객관적인 검증 완료를 인정하지 않습니다.
       result.getVerifiedFacts().forEach(fact -> fact.setVerified(false));
     } catch (Exception exception) {
+      // Run의 최종 실패 여부는 지휘자가 결정합니다. 여기서는 안전한 하위 작업 결과만 반환합니다.
       log.warn(
           "Case analysis failed. runId={}, caseId={}, errorType={}",
           request.getExecutionContext().getRunId(),
@@ -60,6 +64,7 @@ public class CaseAnalysisService {
               source.getLimitations(),
               FAILURE_CODE);
     }
+    // 콜백의 저장·전송 오류를 모델 실패로 오인하지 않도록 모델 처리 예외 범위 밖에서 호출합니다.
     publish(
         request,
         progress,
@@ -71,6 +76,7 @@ public class CaseAnalysisService {
     return result;
   }
 
+  /** 원문이나 분석 결과 전체 대신 현재 단계의 안전한 진행 요약만 전달합니다. */
   private void publish(
       CaseAnalysisRequest request,
       Consumer<AgentStepResult> progress,

@@ -71,11 +71,13 @@ public class CaseController {
     return new CaseListResponse(cases, page, size, result.getTotalElements());
   }
 
+  /** 서비스의 조회 결과를 상세 화면용 DTO로 변환합니다. DB 엔티티는 직접 노출하지 않습니다. */
   @GetMapping("/{caseId}")
   public CaseDetailResponse getCase(Principal principal, @PathVariable("caseId") long caseId) {
     var detail = caseService.getCaseDetail(principal == null ? null : principal.getName(), caseId);
     var item = detail.getRefundCase();
     var latestRun = detail.getLatestRun();
+    // 상세 응답에는 초안의 요약만 담고, 본문은 이메일 전용 API에서 조회합니다.
     var drafts =
         detail.getEmailDrafts().stream()
             .map(
