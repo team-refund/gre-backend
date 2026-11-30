@@ -9,6 +9,20 @@ public interface CaseInteractionDao {
   // AI가 사건에 대해 사용자에게 추가 질문을 남길 때 사용
   int insertInteraction(CaseInteraction interaction);
 
+  int insertRequirementUpdate(
+      @Param("caseId") long caseId,
+      @Param("runId") long runId,
+      @Param("prompt") String prompt,
+      @Param("requirement") String requirement);
+
+  String findLatestRequirement(
+      @Param("caseId") long caseId, @Param("triggerKeyPrefix") String triggerKeyPrefix);
+
+  String findRequirementByRunId(
+      @Param("caseId") long caseId,
+      @Param("runId") long runId,
+      @Param("triggerKeyPrefix") String triggerKeyPrefix);
+
   // 본인 사건에서 해당 Run이 생성한 최신 질문과 답변을 조회
   CaseInteraction findLatestByRunIdAndUserId(
       @Param("runId") long runId, @Param("userId") long userId);
