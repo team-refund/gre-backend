@@ -1,5 +1,6 @@
 package com.teamrefund.gre.service.policy;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +26,6 @@ public class PolicyIngestionService {
 
   public String ingestPolicyFromHtml(
       String policyTitle,
-      String platform,
       String site,
       Resource html,
       String sourceUrl,
@@ -57,10 +57,11 @@ public class PolicyIngestionService {
     // 청크마다 GRE의 사이트 검색과 정책 인용에 필요한 메타데이터를 붙인다.
     Map<String, Object> metadata =
         Map.of(
-            "platform", platform,
+            "platform", "EBAY",
             "site", site,
             "sourceUrl", sourceUrl,
-            "policyTitle", policyTitle);
+            "policyTitle", policyTitle,
+            "updatedAt", Instant.now().toString());
     for (Document document : transformedDocuments) {
       document.getMetadata().putAll(metadata);
     }

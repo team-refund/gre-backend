@@ -8,5 +8,4 @@ import lombok.Setter;
 @Setter
 public class ReviewPolicyRequest {
   @NotBlank private String caseAnalysis;
-  @NotBlank private String platform;
 }

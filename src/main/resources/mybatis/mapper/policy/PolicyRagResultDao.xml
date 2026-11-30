@@ -4,24 +4,33 @@
 <mapper namespace="com.teamrefund.gre.dao.policy.PolicyRagResultDao">
     <resultMap id="policyRagResult" type="com.teamrefund.gre.entity.policy.PolicyRagResult">
         <id property="id" column="id"/>
-        <result property="clauses" column="clauses"/>
-        <result property="reviews" column="reviews"/>
-        <result property="evidenceGaps" column="evidence_gaps"/>
+        <result property="reviewResult" column="review_result"
+                typeHandler="com.teamrefund.gre.dao.policy.PolicyReviewResultTypeHandler"/>
     </resultMap>
 
+    <sql id="reviewResultColumns">
+        result.id,
+        COALESCE(result.review_result, jsonb_build_object(
+            'clauses', result.clauses,
+            'reviews', result.reviews,
+            'evidenceGaps', result.evidence_gaps
+        )) AS review_result
+    </sql>
+
     <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
-        INSERT INTO policy_rag_results (clauses, reviews, evidence_gaps)
-        VALUES (
-            CAST(#{clauses,jdbcType=VARCHAR} AS jsonb),
-            CAST(#{reviews,jdbcType=VARCHAR} AS jsonb),
-            #{evidenceGaps,jdbcType=VARCHAR}
-        )
+        INSERT INTO policy_rag_results (review_result)
+        VALUES (#{reviewResult,jdbcType=OTHER,typeHandler=com.teamrefund.gre.dao.policy.PolicyReviewResultTypeHandler})
     </insert>
+
+    <select id="findById" resultMap="policyRagResult">
+        SELECT <include refid="reviewResultColumns"/>
+        FROM policy_rag_results AS result
+        WHERE result.id = #{policyRagResultId}
+    </select>
 
     <!-- 완료된 실행이 참조하는 정책 원문과 검토 결과가 여러 건이면 가장 최근 결과를 반환한다. -->
     <select id="findLatestByCaseId" resultMap="policyRagResult">
-        SELECT result.id, CAST(result.clauses AS text) AS clauses,
-               CAST(result.reviews AS text) AS reviews, result.evidence_gaps
+        SELECT <include refid="reviewResultColumns"/>
         FROM orchestrator_runs AS run
         JOIN policy_rag_results AS result
           ON CAST(result.id AS text) = run.result_data ->> 'policyRagResultId'

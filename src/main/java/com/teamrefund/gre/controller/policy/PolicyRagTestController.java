@@ -35,18 +35,15 @@ public class PolicyRagTestController {
   private final PolicyIngestionService policyIngestionService;
 
   @GetMapping
-  public PolicyRagTestResponse reviewPolicy(
-      @RequestParam(name = "question") String question,
-      @RequestParam(name = "platform", defaultValue = "EBAY") String platform) {
-    return new PolicyRagTestResponse(null, policyRagService.reviewPolicy(question, platform));
+  public PolicyRagTestResponse reviewPolicy(@RequestParam(name = "question") String question) {
+    return new PolicyRagTestResponse(null, policyRagService.reviewPolicy(question));
   }
 
   @PostMapping("/review")
   public PolicyRagTestResponse reviewAndSave(@Valid @RequestBody ReviewPolicyRequest request) {
     log.info("RAG 테스트 요청 접수");
     try {
-      var savedReview =
-          policyRagService.reviewAndSave(request.getCaseAnalysis(), request.getPlatform());
+      var savedReview = policyRagService.reviewAndSave(request.getCaseAnalysis());
       log.info("RAG 테스트 요청 완료. policyRagResultId={}", savedReview.getId());
       return new PolicyRagTestResponse(savedReview.getId(), savedReview.getReview());
     } catch (RuntimeException exception) {
@@ -59,7 +56,6 @@ public class PolicyRagTestController {
   public ResponseEntity<String> ingestPolicy(
       @RequestParam(name = "file") MultipartFile file,
       @RequestParam(name = "policyTitle") @NotBlank String policyTitle,
-      @RequestParam(name = "platform") @NotBlank String platform,
       @RequestParam(name = "site") @NotBlank String site,
       @RequestParam(name = "sourceUrl") @NotBlank String sourceUrl,
       @RequestParam(name = "selector", defaultValue = DEFAULT_SELECTOR) @NotBlank String selector,
@@ -75,7 +71,6 @@ public class PolicyRagTestController {
     String result =
         policyIngestionService.ingestPolicyFromHtml(
             policyTitle,
-            platform,
             site,
             file.getResource(),
             sourceUrl,
