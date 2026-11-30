@@ -27,6 +27,7 @@ public class GmailTokenCipher {
     this.encodedKey = encodedKey;
   }
 
+  /** 새 nonce를 사용해 토큰을 AES-GCM으로 암호화하고 저장 형식의 바이트 배열을 만듭니다. */
   byte[] encrypt(String token, String context) {
     try {
       var key = Base64.getDecoder().decode(encodedKey);
@@ -53,6 +54,7 @@ public class GmailTokenCipher {
     }
   }
 
+  /** 저장 형식과 토큰의 사용 맥락을 검증한 뒤 토큰을 복호화합니다. */
   String decrypt(byte[] storedToken, String context) {
     if (storedToken == null
         || storedToken.length <= Byte.BYTES + NONCE_BYTES + TAG_BITS / Byte.SIZE
