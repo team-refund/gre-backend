@@ -17,7 +17,7 @@ public class Case {
   private String merchantEmail;
   private String orderNumber;
   private LocalDate purchaseDate;
-  private int paymentAmount;
+  private Long paymentAmount;
   private Instant createdAt;
   private Instant updatedAt;
   private Instant resolvedAt;

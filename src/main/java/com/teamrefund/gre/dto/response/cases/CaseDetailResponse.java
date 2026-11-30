@@ -1,7 +1,6 @@
 package com.teamrefund.gre.dto.response.cases;
 
 import com.teamrefund.gre.dto.response.orchestrator.OrchestratorRunResponse;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -18,7 +17,7 @@ public class CaseDetailResponse {
   String purchaseSite;
   String orderNumber;
   LocalDate purchaseDate;
-  BigDecimal paymentAmount;
+  Long paymentAmount;
   Instant createdAt;
   Instant updatedAt;
   Instant resolvedAt;

@@ -6,6 +6,12 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface OrchestratorRunDao {
+  OrchestratorRun lockById(@Param("runId") long runId);
+
+  int recoverInterrupted();
+
+  java.util.List<Long> findPendingIds(@Param("limit") int limit);
+
   // 새 실행을 PENDING으로 등록하고 생성된 ID를 run.id에 채운다. 같은 이벤트의 실행이 있으면 0을 반환한다.
   int insertPending(OrchestratorRun run);
 

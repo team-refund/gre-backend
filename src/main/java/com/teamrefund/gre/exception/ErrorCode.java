@@ -13,6 +13,7 @@ public enum ErrorCode {
   COMMUNITY_ACCEPTED_COMMENT_DELETE_FORBIDDEN(HttpStatus.FORBIDDEN, "채택된 댓글은 삭제할 수 없습니다."),
   COMMUNITY_WRITE_CONFLICT(HttpStatus.CONFLICT, "게시글 또는 댓글이 변경되었습니다. 다시 조회해 주세요."),
   CASE_REGISTRATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "사건을 등록하지 못했습니다."),
+  CASE_INTERACTION_NOT_FOUND(HttpStatus.NOT_FOUND, "추가 정보 요청을 찾을 수 없습니다."),
   CASE_NOT_FOUND(HttpStatus.NOT_FOUND, "사건을 찾을 수 없습니다."),
   CASE_REQUIREMENT_CONFLICT(HttpStatus.CONFLICT, "현재 사건 상태 또는 기존 요청과 충돌합니다."),
   CASE_EVIDENCE_NOT_FOUND(HttpStatus.NOT_FOUND, "증빙을 찾을 수 없습니다."),

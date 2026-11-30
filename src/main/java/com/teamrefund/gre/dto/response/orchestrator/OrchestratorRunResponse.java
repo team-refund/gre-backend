@@ -1,7 +1,9 @@
 package com.teamrefund.gre.dto.response.orchestrator;
 
+import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import java.time.Instant;
+import java.util.List;
 import lombok.Value;
 
 @Value
@@ -14,8 +16,14 @@ public class OrchestratorRunResponse {
   Instant createdAt;
   Instant updatedAt;
   Instant completedAt;
+  List<AgentStepResult> steps;
 
   public OrchestratorRunResponse(OrchestratorRun run) {
+    this(run, List.of());
+  }
+
+  public OrchestratorRunResponse(OrchestratorRun run, List<AgentStepResult> steps) {
+    this.steps = List.copyOf(steps);
     id = run.getId();
     caseId = run.getCaseId();
     triggerType = run.getTriggerType();

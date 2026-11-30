@@ -100,4 +100,26 @@
         ORDER BY interaction.id DESC
         LIMIT 1
     </select>
+    <sql id="interactionFilter">
+        case_id = #{caseId}
+        <if test="status != null">AND case_interactions_status = #{status}</if>
+    </sql>
+    <select id="findPage" resultMap="caseInteractionResultMap">
+        SELECT id, case_id, run_id, interaction_type, prompt, options, response,
+               case_interactions_status, created_at, responded_at
+        FROM case_interactions
+        WHERE <include refid="interactionFilter"/>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="count" resultType="long">
+        SELECT COUNT(*) FROM case_interactions
+        WHERE <include refid="interactionFilter"/>
+    </select>
+    <select id="findById" resultMap="caseInteractionResultMap">
+        SELECT id, case_id, run_id, interaction_type, prompt, options, response,
+               case_interactions_status, created_at, responded_at
+        FROM case_interactions
+        WHERE case_id = #{caseId} AND id = #{interactionId}
+    </select>
 </mapper>

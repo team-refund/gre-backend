@@ -108,4 +108,23 @@
         WHERE id = #{runId}
           AND orchestrator_runs_status = 'PROCESSING'
     </update>
+    <update id="recoverInterrupted">
+        UPDATE orchestrator_runs
+        SET orchestrator_runs_status = 'PENDING', result_data = NULL,
+            error_message = NULL, next_action = NULL, completed_at = NULL, updated_at = now()
+        WHERE orchestrator_runs_status = 'PROCESSING'
+    </update>
+
+    <select id="findPendingIds" resultType="long">
+        SELECT id FROM orchestrator_runs
+        WHERE orchestrator_runs_status = 'PENDING'
+        ORDER BY created_at, id
+        LIMIT #{limit}
+    </select>
+    <select id="lockById" resultMap="orchestratorRun" useCache="false" flushCache="true">
+        SELECT <include refid="runColumns"/>
+        FROM orchestrator_runs
+        WHERE id = #{runId}
+        FOR UPDATE
+    </select>
 </mapper>

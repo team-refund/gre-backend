@@ -1,16 +1,20 @@
 package com.teamrefund.gre.controller.cases;
 
+import com.teamrefund.gre.dto.request.cases.CaseInteractionAnswerRequest;
 import com.teamrefund.gre.dto.request.cases.CaseRegistrationRequest;
 import com.teamrefund.gre.dto.request.cases.CaseRequirementUpdateRequest;
 import com.teamrefund.gre.dto.response.cases.CaseDetailResponse;
 import com.teamrefund.gre.dto.response.cases.CaseDetailResponse.EmailDraftSummary;
 import com.teamrefund.gre.dto.response.cases.CaseEvidenceResponse;
+import com.teamrefund.gre.dto.response.cases.CaseInteractionPageResponse;
+import com.teamrefund.gre.dto.response.cases.CaseInteractionResponse;
 import com.teamrefund.gre.dto.response.cases.CaseListResponse;
 import com.teamrefund.gre.dto.response.cases.CaseListResponse.CaseSummary;
 import com.teamrefund.gre.dto.response.cases.CaseRegistrationResponse;
 import com.teamrefund.gre.dto.response.cases.CaseRunAcceptedResponse;
 import com.teamrefund.gre.dto.response.orchestrator.OrchestratorRunResponse;
 import com.teamrefund.gre.entity.cases.Case;
+import com.teamrefund.gre.service.cases.CaseInteractionService;
 import com.teamrefund.gre.service.cases.CaseRegistrationService;
 import com.teamrefund.gre.service.cases.CaseRequirementService;
 import com.teamrefund.gre.service.cases.CaseService;
@@ -32,12 +36,15 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @RestController
 @RequestMapping("/api/cases")
 @RequiredArgsConstructor
 public class CaseController {
   private final CaseService caseService;
+  private final CaseInteractionService interactionService;
+  private final JsonMapper jsonMapper;
   private final CaseRegistrationService caseRegistrationService;
   private final CaseRequirementService caseRequirementService;
 
@@ -146,21 +153,41 @@ public class CaseController {
 
   // 사건에서 사용자 응답이 필요한 요청을 조회합니다.
   @GetMapping("/{caseId}/interactions")
-  public ResponseEntity<Void> listInteractions(
-      @PathVariable("caseId") Long caseId,
+  public CaseInteractionPageResponse listInteractions(
+      Principal principal,
+      @PathVariable("caseId") long caseId,
       @RequestParam(name = "status", required = false) String status,
-      @RequestParam(name = "page", required = false) Integer page,
-      @RequestParam(name = "size", required = false) Integer size) {
-    return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+      @RequestParam(name = "page", defaultValue = "0") int page,
+      @RequestParam(name = "size", defaultValue = "20") int size) {
+    var result = interactionService.list(principal.getName(), caseId, status, page, size);
+    var items =
+        result.getItems().stream()
+            .map(
+                item ->
+                    new CaseInteractionResponse(
+                        item.getId(),
+                        item.getCaseId(),
+                        item.getRunId(),
+                        item.getInteractionType(),
+                        item.getCaseInteractionsStatus(),
+                        item.getPrompt(),
+                        item.getOptions() == null ? null : jsonMapper.readTree(item.getOptions()),
+                        item.getResponse() == null ? null : jsonMapper.readTree(item.getResponse()),
+                        item.getCreatedAt(),
+                        item.getRespondedAt()))
+            .toList();
+    return new CaseInteractionPageResponse(items, page, size, result.getTotal());
   }
 
-  // 사용자 응답과 선택한 증빙을 제출합니다.
   @PostMapping("/{caseId}/interactions/{interactionId}/answer")
-  public ResponseEntity<Void> answerInteraction(
-      @PathVariable("caseId") Long caseId,
-      @PathVariable("interactionId") Long interactionId,
-      @RequestBody JsonNode request) {
-    return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+  public ResponseEntity<CaseRunAcceptedResponse> answerInteraction(
+      Principal principal,
+      @PathVariable("caseId") long caseId,
+      @PathVariable("interactionId") long interactionId,
+      @Valid @RequestBody CaseInteractionAnswerRequest request) {
+    var run = interactionService.answer(principal.getName(), caseId, interactionId, request);
+    return ResponseEntity.accepted()
+        .body(new CaseRunAcceptedResponse(run.getId(), run.getOrchestratorRunsStatus()));
   }
 
   @PostMapping("/{caseId}/runs")

@@ -7,6 +7,8 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface CaseDao {
+  Case findById(@Param("caseId") long caseId);
+
   // 사건등록(DB저장하는거) 메소드
   int insertCase(Case newCase);
 

@@ -40,7 +40,7 @@
         VALUES (
             #{userId}, #{title}, #{caseType}, COALESCE(#{casesStatus, jdbcType=VARCHAR}, 'REGISTERED'),
             #{merchantName}, #{purchaseSite}, #{merchantEmail}, #{orderNumber, jdbcType=VARCHAR},
-            #{purchaseDate, jdbcType=DATE}, #{paymentAmount, jdbcType=DECIMAL}
+            #{purchaseDate, jdbcType=DATE}, #{paymentAmount, jdbcType=BIGINT}
         )
     </insert>
 
@@ -82,5 +82,10 @@
         WHERE id = #{caseId}
           AND user_id = #{userId}
         FOR UPDATE
+    </select>
+    <select id="findById" resultMap="caseResultMap">
+        SELECT <include refid="caseColumns"/>
+        FROM cases
+        WHERE id = #{caseId}
     </select>
 </mapper>
