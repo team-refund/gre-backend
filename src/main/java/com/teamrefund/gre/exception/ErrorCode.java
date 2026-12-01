@@ -20,6 +20,7 @@ public enum ErrorCode {
   ORCHESTRATOR_RUN_NOT_FOUND(HttpStatus.NOT_FOUND, "실행을 찾을 수 없습니다."),
   ORCHESTRATOR_RETRY_CONFLICT(HttpStatus.CONFLICT, "현재 실행은 재실행할 수 없습니다. 최신 실행 상태를 확인해 주세요."),
   CASE_EMAIL_MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "사건 이메일을 찾을 수 없습니다."),
+  EMAIL_DRAFT_GENERATION_FAILED(HttpStatus.BAD_GATEWAY, "이메일 초안을 작성하지 못했습니다."),
   EMAIL_DRAFT_NOT_FOUND(HttpStatus.NOT_FOUND, "이메일 초안을 찾을 수 없습니다."),
   UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "인증이 필요합니다."),
   FORBIDDEN(HttpStatus.FORBIDDEN, "접근 권한이 없습니다."),
