@@ -29,14 +29,7 @@ class OrchestratorRunWorkerTest {
   private final OrchestratorStateService states = new OrchestratorStateService();
   private final OrchestratorRunWorker worker =
       new OrchestratorRunWorker(
-          runs,
-          engines,
-          events,
-          contexts,
-          completion,
-          states,
-          new OrchestratorValidationService(),
-          JsonMapper.builder().build());
+          runs, engines, events, contexts, completion, states, JsonMapper.builder().build());
 
   @BeforeEach
   void prepare() {
@@ -89,10 +82,10 @@ class OrchestratorRunWorkerTest {
   @Test
   void recordsSubAgentFailureCodeAndFailedStage() {
     when(engine.execute(any(), anyString(), any()))
-        .thenThrow(new OrchestratorExecutionException("CASE_ANALYSIS_FAILED"));
+        .thenThrow(new OrchestratorExecutionException("CASE_REVIEW_FAILED"));
     worker.execute(11);
     verify(runs).updateProgress(eq(11L), contains("FAILED"));
-    verify(runs).markFailed(11, "CASE_ANALYSIS_FAILED");
+    verify(runs).markFailed(11, "CASE_REVIEW_FAILED");
     verifyNoInteractions(completion);
     assertThat(states.getSteps(11)).isEmpty();
   }
@@ -102,6 +95,16 @@ class OrchestratorRunWorkerTest {
     when(runs.claimPending(11)).thenReturn(0);
     worker.execute(11);
     verifyNoInteractions(engine, events, completion, contexts);
+  }
+
+  @Test
+  void initialNotificationFailureStillRecordsFailureAndClearsState() {
+    doThrow(new IllegalStateException("notification failed")).doNothing().when(events).publish(11);
+    worker.execute(11);
+    verify(runs).markFailed(11, "ORCHESTRATOR_EXECUTION_FAILED");
+    verify(events, times(2)).publish(11);
+    verifyNoInteractions(engine, completion);
+    assertThat(states.getSteps(11)).isEmpty();
   }
 
   @Test

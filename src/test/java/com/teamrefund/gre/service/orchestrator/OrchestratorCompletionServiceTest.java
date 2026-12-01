@@ -82,4 +82,22 @@ class OrchestratorCompletionServiceTest {
         .isInstanceOf(IllegalArgumentException.class);
     verifyNoInteractions(interactions, histories);
   }
+
+  @Test
+  void rejectsMultipleQuestionsBeforeWriting() {
+    prepare("PROCESSING");
+    var receipt = new RequiredInformation("receipt", "Receipt?", "FILE_UPLOAD", List.of(), true);
+    var delivery = new RequiredInformation("delivery", "Delivery?", "TEXT", List.of(), true);
+    assertThatThrownBy(
+            () ->
+                service.complete(
+                    1,
+                    new OrchestratorEngine.Result(
+                        "REQUEST_USER_INFO", "{}", List.of(receipt, delivery)),
+                    List.of()))
+        .isInstanceOf(IllegalArgumentException.class);
+    verifyNoInteractions(interactions, histories);
+    verify(cases, never()).updateStatus(anyLong(), anyLong(), anyString());
+    verify(runs, never()).markCompleted(anyLong(), anyString(), anyString());
+  }
 }

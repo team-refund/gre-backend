@@ -31,6 +31,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.ai.document.Document;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
@@ -50,11 +51,12 @@ public class PolicyReviewAgent {
       PolicySearchTool policySearchTool,
       PolicyRagResultDao policyRagResultDao)
       throws IOException {
-    this.chatClient = chatClientBuilder.build();
+    this.chatClient =
+        chatClientBuilder.clone().defaultOptions(OpenAiChatOptions.builder().maxRetries(2)).build();
     this.policySearchTool = policySearchTool;
     this.policyRagResultDao = policyRagResultDao;
     this.reviewPrompt =
-        new ClassPathResource("prompt/policy-review.txt")
+        new ClassPathResource("prompts/policy-review/system.st")
             .getContentAsString(StandardCharsets.UTF_8);
   }
 

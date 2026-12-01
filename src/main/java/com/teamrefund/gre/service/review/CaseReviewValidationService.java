@@ -1,17 +1,17 @@
-package com.teamrefund.gre.service.analysis;
+package com.teamrefund.gre.service.review;
 
-import com.teamrefund.gre.ai.analysis.CaseAnalysisResult;
-import com.teamrefund.gre.ai.analysis.CaseAnalysisSource;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
+import com.teamrefund.gre.ai.review.CaseReviewResult;
+import com.teamrefund.gre.ai.review.CaseReviewSource;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 /** AI 응답의 필수 항목과 출처 참조가 실제 조회 자료의 범위 안에 있는지 검증합니다. */
 @Service
-public class CaseAnalysisValidationService {
+public class CaseReviewValidationService {
   /** 필수 응답 형식과 검토 자료 ID, 개별 사실의 출처를 실제 입력 범위와 대조합니다. */
-  public void validateResult(CaseAnalysisSource source, CaseAnalysisResult result) {
+  public void validateResult(CaseReviewSource source, CaseReviewResult result) {
     if (result == null
         || !source.getCaseContext().getCaseId().equals(result.getCaseId())
         || result.getStatus() != AgentResultStatus.COMPLETED
@@ -23,12 +23,12 @@ public class CaseAnalysisValidationService {
         || result.getReviewedEvidenceIds() == null
         || result.getMissingInformation() == null
         || result.getUncertainties() == null) {
-      throw new IllegalStateException("Invalid case analysis response");
+      throw new IllegalStateException("INVALID_REVIEW_RESPONSE_SHAPE");
     }
     var context = source.getCaseContext();
     if (!context.getRelatedMessageIds().containsAll(result.getReviewedMessageIds())
         || !context.getEvidenceIds().containsAll(result.getReviewedEvidenceIds())) {
-      throw new IllegalStateException("Analysis cites material outside the supplied case");
+      throw new IllegalStateException("UNRELATED_REVIEWED_MATERIAL");
     }
     Set<String> answerIds =
         source.getAnswers().stream()
@@ -46,7 +46,7 @@ public class CaseAnalysisValidationService {
           || fact.getValue() == null
           || fact.getSourceType() == null
           || fact.getSourceId() == null) {
-        throw new IllegalStateException("Analysis fact is missing its provenance");
+        throw new IllegalStateException("MISSING_FACT_PROVENANCE");
       }
       boolean knownSource =
           switch (fact.getSourceType()) {
@@ -57,7 +57,7 @@ public class CaseAnalysisValidationService {
             default -> false;
           };
       if (!knownSource) {
-        throw new IllegalStateException("Unknown analysis source");
+        throw new IllegalStateException("UNKNOWN_FACT_SOURCE");
       }
     }
   }

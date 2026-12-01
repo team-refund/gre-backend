@@ -41,8 +41,7 @@ public class CaseRegistrationService {
     refundCase.setPurchaseSite(purchaseSite);
     refundCase.setOrderNumber(request.getOrderNumber().strip());
     refundCase.setPurchaseDate(request.getPurchaseDate());
-    refundCase.setPaymentAmount(
-        request.getPaymentAmount() == null ? 0 : request.getPaymentAmount().intValueExact());
+    refundCase.setPaymentAmount(request.getPaymentAmount());
     if (caseDao.insertCase(refundCase) != 1 || refundCase.getId() == null) {
       throw new BusinessException(ErrorCode.CASE_REGISTRATION_FAILED);
     }

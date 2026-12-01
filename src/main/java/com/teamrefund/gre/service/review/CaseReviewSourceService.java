@@ -1,10 +1,10 @@
-package com.teamrefund.gre.service.analysis;
+package com.teamrefund.gre.service.review;
 
-import com.teamrefund.gre.ai.analysis.CaseAnalysisRequest;
-import com.teamrefund.gre.ai.analysis.CaseAnalysisSource;
-import com.teamrefund.gre.ai.analysis.CaseAnalysisSource.AnswerSource;
-import com.teamrefund.gre.ai.analysis.CaseAnalysisSource.EvidenceSource;
 import com.teamrefund.gre.ai.orchestrator.CaseContext;
+import com.teamrefund.gre.ai.review.CaseReviewRequest;
+import com.teamrefund.gre.ai.review.CaseReviewSource;
+import com.teamrefund.gre.ai.review.CaseReviewSource.AnswerSource;
+import com.teamrefund.gre.ai.review.CaseReviewSource.EvidenceSource;
 import com.teamrefund.gre.dao.cases.CaseDao;
 import com.teamrefund.gre.dao.cases.CaseEvidenceDao;
 import com.teamrefund.gre.dao.cases.CaseInteractionDao;
@@ -20,13 +20,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 인증 사용자와 Run을 확인하고 사건 범위의 분석 자료를 조회합니다. */
 @Service
 @RequiredArgsConstructor
-public class CaseAnalysisSourceService {
+@Slf4j
+public class CaseReviewSourceService {
   private static final int MAX_ITEMS = 100;
   private static final int MAX_TEXT_LENGTH = 12_000;
   private final ActiveUserService users;
@@ -39,7 +41,7 @@ public class CaseAnalysisSourceService {
 
   /** 요청의 자료를 신뢰하지 않고 DB에서 다시 조회합니다. 외부 모델 호출은 포함하지 않습니다. */
   @Transactional(readOnly = true)
-  public CaseAnalysisSource load(String loginId, CaseAnalysisRequest request) {
+  public CaseReviewSource load(String loginId, CaseReviewRequest request) {
     var refundCase = requireCase(loginId, request);
     long caseId = refundCase.getId();
     var limitations = new ArrayList<String>();
@@ -65,7 +67,7 @@ public class CaseAnalysisSourceService {
             List.of(),
             evidenceSources.stream().map(EvidenceSource::getEvidenceId).toList(),
             emails.stream().map(item -> item.getMessageId()).toList());
-    return new CaseAnalysisSource(
+    return new CaseReviewSource(
         caseContext,
         emails,
         evidenceSources,
@@ -74,24 +76,26 @@ public class CaseAnalysisSourceService {
   }
 
   /** 활성 사용자, Run 소유권, 요청 사건과 Run의 연결을 확인합니다. */
-  private Case requireCase(String loginId, CaseAnalysisRequest request) {
-    if (request == null || request.getExecutionContext() == null) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
+  private Case requireCase(String loginId, CaseReviewRequest request) {
     var execution = request.getExecutionContext();
-    if (execution.getRunId() == null
-        || execution.getRunId() <= 0
-        || execution.getCaseId() == null
-        || execution.getCaseId() <= 0
-        || execution.getStepId() == null
-        || execution.getStepId().isBlank()
-        || (request.getCaseContext() != null
-            && !Objects.equals(request.getCaseContext().getCaseId(), execution.getCaseId()))) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
     long userId = users.requireActiveUserId(loginId);
     var run = runs.findOwnedById(execution.getRunId(), loginId);
-    if (run == null || !Objects.equals(run.getCaseId(), execution.getCaseId())) {
+    if (run == null) {
+      var storedRun = runs.findById(execution.getRunId());
+      log.warn(
+          "사건 검토 권한 거절. runId={}, caseId={}, userId={}, reason={}",
+          execution.getRunId(),
+          execution.getCaseId(),
+          userId,
+          storedRun == null ? "RUN_NOT_FOUND" : "RUN_NOT_OWNED");
+      throw new BusinessException(ErrorCode.FORBIDDEN);
+    }
+    if (!Objects.equals(run.getCaseId(), execution.getCaseId())) {
+      log.warn(
+          "사건 검토 권한 거절. runId={}, caseId={}, runCaseId={}, reason=RUN_CASE_MISMATCH",
+          execution.getRunId(),
+          execution.getCaseId(),
+          run.getCaseId());
       throw new BusinessException(ErrorCode.FORBIDDEN);
     }
     var refundCase = cases.findByIdAndUserId(execution.getCaseId(), userId);

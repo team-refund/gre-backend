@@ -55,7 +55,7 @@ public class CaseInteractionService {
       throw new BusinessException(ErrorCode.CASE_INTERACTION_NOT_FOUND);
     }
     var response = request.getResponse();
-    if (response == null || response.isNull() || response.toString().length() > 20000) {
+    if (response.isNull() || response.toString().length() > 20000) {
       throw new BusinessException(ErrorCode.INVALID_REQUEST);
     }
     var ids =
@@ -63,7 +63,11 @@ public class CaseInteractionService {
             ? List.<Long>of()
             : request.getEvidenceIds().stream().distinct().sorted().toList();
     for (long evidenceId : ids) {
-      if (evidences.findByCaseIdAndEvidenceId(caseId, evidenceId) == null) {
+      var evidence = evidences.findByCaseIdAndEvidenceId(caseId, evidenceId);
+      // 답변에 연결하는 증빙은 해당 사건의 사진 이미지여야 합니다.
+      if (evidence == null
+          || evidence.getContentType() == null
+          || !evidence.getContentType().startsWith("image/")) {
         throw new BusinessException(ErrorCode.INVALID_REQUEST);
       }
     }

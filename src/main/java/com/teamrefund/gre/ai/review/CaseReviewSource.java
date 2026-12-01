@@ -1,4 +1,4 @@
-package com.teamrefund.gre.ai.analysis;
+package com.teamrefund.gre.ai.review;
 
 import com.teamrefund.gre.ai.orchestrator.CaseContext;
 import com.teamrefund.gre.dto.query.gmail.CaseEmailMessageResult;
@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-public class CaseAnalysisSource {
+public class CaseReviewSource {
   /** DB에서 조회한 사건의 기본 정보입니다. */
   private CaseContext caseContext;
 

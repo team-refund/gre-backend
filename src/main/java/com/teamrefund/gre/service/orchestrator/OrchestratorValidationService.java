@@ -7,21 +7,15 @@ import com.teamrefund.gre.ai.policy.PolicyReviewRequest;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
 
-/**
- * Validates AI contracts at service execution boundaries, including objects changed through
- * setters.
- */
+/** 현재 도구 연결 범위와 별개로 지휘자 전체 계약을 서비스 경계에서 검증합니다. */
 @Service
 public class OrchestratorValidationService {
   public void validateDecision(OrchestratorState state, OrchestratorDecision decision) {
-    if (decision == null
-        || decision.getNextAction() == null
-        || decision.getReason() == null
-        || decision.getReason().isBlank()
-        || decision.getDraftPurpose() != null
-        || (decision.getNextAction() != NextAction.REQUEST_USER_INFO
-            && decision.getNextAction() != NextAction.FINISH_RUN)) {
-      throw new IllegalArgumentException("Unsupported orchestrator decision");
+    if (decision == null || decision.getNextAction() == null) {
+      throw new IllegalArgumentException("Orchestrator nextAction is required");
+    }
+    if (decision.getReason() == null || decision.getReason().isBlank()) {
+      throw new IllegalArgumentException("Orchestrator decision reason is empty");
     }
     if (decision.getSupportingEvidenceIds() != null
         && !state
@@ -32,10 +26,10 @@ public class OrchestratorValidationService {
     }
     if (decision.getNextAction() == NextAction.REQUEST_USER_INFO
         && (decision.getRequiredInformation() == null
-            || decision.getRequiredInformation().isEmpty())) {
-      throw new IllegalArgumentException("Questions are required");
+            || decision.getRequiredInformation().size() != 1)) {
+      throw new IllegalArgumentException("Exactly one question is required");
     }
-    if (decision.getNextAction() == NextAction.FINISH_RUN
+    if (decision.getNextAction() != NextAction.REQUEST_USER_INFO
         && decision.getRequiredInformation() != null
         && !decision.getRequiredInformation().isEmpty()) {
       throw new IllegalArgumentException("Unexpected questions");
@@ -50,8 +44,8 @@ public class OrchestratorValidationService {
       throw new IllegalArgumentException("Run and case context are required");
     }
     Long caseId = state.getCaseContext().getCaseId();
-    if (state.getCaseAnalysisResult() != null) {
-      requireSameCase(caseId, state.getCaseAnalysisResult().getCaseId());
+    if (state.getCaseReviewResult() != null) {
+      requireSameCase(caseId, state.getCaseReviewResult().getCaseId());
     }
     var evidenceIds = state.getCaseContext().getEvidenceIds();
     if (state.getEvidenceAnalysisResults() != null) {

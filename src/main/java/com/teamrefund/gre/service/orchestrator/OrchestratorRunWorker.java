@@ -26,18 +26,24 @@ public class OrchestratorRunWorker {
   private final OrchestratorContextService contexts;
   private final OrchestratorCompletionService completion;
   private final OrchestratorStateService states;
-  private final OrchestratorValidationService validation;
   private final JsonMapper jsonMapper;
 
   public void execute(long runId) {
     // 선점한 실행만 처리하므로 큐 중복 등록으로 같은 Run을 다시 실행하지 않습니다.
     if (runs.claimPending(runId) != 1) {
+      log.debug("Run 선점 생략. runId={}", runId);
       return;
     }
-    states.start(runId);
-    events.publish(runId);
+    long startedAt = System.nanoTime();
     try {
+      states.start(runId);
+      events.publish(runId);
       var run = runs.findById(runId);
+      log.info(
+          "Run 실행 시작. runId={}, caseId={}, triggerType={}",
+          runId,
+          run.getCaseId(),
+          run.getTriggerType());
       var engine = engines.getIfAvailable();
       if (engine == null) {
         runs.markFailed(runId, "ORCHESTRATOR_ENGINE_UNAVAILABLE");
@@ -49,13 +55,15 @@ public class OrchestratorRunWorker {
       var state =
           new OrchestratorState(
               runId, run.getTriggerType(), contexts.load(run.getCaseId()), List.of());
-      validation.validateState(state);
       var result = engine.execute(state, prompt, step -> recordProgress(runId, step));
-      if (result == null || result.getResultData() == null) {
-        throw new IllegalStateException("Missing execution result");
-      }
       // 완료 서비스의 트랜잭션이 커밋된 뒤 finally에서 최종 상태를 알립니다.
       completion.complete(runId, result, states.getSteps(runId));
+      log.info(
+          "Run 완료 처리 종료. runId={}, caseId={}, nextAction={}, elapsedMs={}",
+          runId,
+          run.getCaseId(),
+          result.getNextAction(),
+          (System.nanoTime() - startedAt) / 1_000_000);
     } catch (Exception exception) {
       log.error("Orchestrator run {} failed", runId, exception);
       var errorCode =
@@ -77,6 +85,12 @@ public class OrchestratorRunWorker {
     if (runs.updateProgress(runId, jsonMapper.writeValueAsString(snapshot)) != 1) {
       throw new IllegalStateException("Run progress was not saved");
     }
+    log.info(
+        "Run 단계 저장. runId={}, stepId={}, status={}, safeErrorCode={}",
+        runId,
+        step.getStepId(),
+        step.getStatus(),
+        step.getSafeErrorCode());
     events.publish(runId);
   }
 

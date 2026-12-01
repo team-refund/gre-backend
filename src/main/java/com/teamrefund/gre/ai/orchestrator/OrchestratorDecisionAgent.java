@@ -1,40 +1,211 @@
 package com.teamrefund.gre.ai.orchestrator;
 
-import com.teamrefund.gre.tool.analysis.CaseAnalysisTools;
-import org.springframework.ai.chat.client.ChatClient;
+import com.teamrefund.gre.tool.policy.PolicyReviewTools;
+import com.teamrefund.gre.tool.review.CaseReviewTools;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ToolContext;
-import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.ai.converter.BeanOutputConverter;
+import org.springframework.ai.support.ToolCallbacks;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 사건 분석 후 다음 행동만 제안합니다. 실제 변경 권한은 서비스에서 검증합니다. */
+/** Responses API에서 추론 결과를 보존하며 도구를 순차 실행하고 다음 행동을 반환합니다. */
 @Component
+@Slf4j
 public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
-  private final ChatClient client;
+  private static final int MAX_RESPONSE_ROUNDS = 8;
+  private final OrchestratorResponsesClient client;
   private final JsonMapper jsonMapper;
-  private final CaseAnalysisTools analysisTools;
+  private final String model;
+  private final String reasoningEffort;
+  private final Map<String, ToolCallback> toolCallbacks;
+  private final BeanOutputConverter<OrchestratorDecision> decisionConverter =
+      new BeanOutputConverter<>(OrchestratorDecision.class);
 
   public OrchestratorDecisionAgent(
-      ChatClient.Builder builder,
+      OrchestratorResponsesClient client,
       JsonMapper jsonMapper,
-      CaseAnalysisTools analysisTools,
-      @Value("${gre.orchestrator.model}") String model) {
-    this.client = builder.clone().defaultOptions(OpenAiChatOptions.builder().model(model)).build();
+      CaseReviewTools reviewTools,
+      PolicyReviewTools policyTools,
+      @Value("${gre.orchestrator.model}") String model,
+      @Value("${gre.orchestrator.reasoning-effort}") String reasoningEffort) {
+    this.client = client;
     this.jsonMapper = jsonMapper;
-    this.analysisTools = analysisTools;
+    this.model = model;
+    this.reasoningEffort = reasoningEffort;
+    this.toolCallbacks =
+        Arrays.stream(ToolCallbacks.from(reviewTools, policyTools))
+            .collect(
+                Collectors.toUnmodifiableMap(
+                    tool -> tool.getToolDefinition().name(), tool -> tool));
   }
 
   @Override
   public OrchestratorDecision decide(
       OrchestratorState state, String systemPrompt, ToolContext toolContext) {
-    return client
-        .prompt()
-        .system(systemPrompt)
-        .user(jsonMapper.writeValueAsString(state))
-        .tools(analysisTools)
-        .toolContext(toolContext.getContext())
-        .call()
-        .entity(OrchestratorDecision.class);
+    var input = new ArrayList<Object>();
+    input.add(Map.of("role", "user", "content", jsonMapper.writeValueAsString(state)));
+    var definitions = toolCallbacks.values().stream().map(this::createToolDefinition).toList();
+    for (int round = 1; round <= MAX_RESPONSE_ROUNDS; round++) {
+      var response = requestResponse(state.getRunId(), round, systemPrompt, input, definitions);
+      var output = requireCompletedOutput(response);
+      // 추론과 도구 호출을 원래 순서대로 보존합니다. 다음 요청에는 도구 반환값까지 포함합니다.
+      output.forEach(item -> input.add(jsonMapper.convertValue(item, Object.class)));
+      if (!executeTools(state.getRunId(), output, input, toolContext)) {
+        return readDecision(state.getRunId(), output);
+      }
+    }
+    throw new IllegalStateException("Orchestrator tool round limit exceeded");
+  }
+
+  private JsonNode requestResponse(
+      long runId,
+      int round,
+      String systemPrompt,
+      List<Object> input,
+      List<Map<String, Object>> definitions) {
+    long startedAt = System.nanoTime();
+    log.info(
+        "지휘자 모델 요청 시작. runId={}, round={}, model={}, reasoningEffort={}",
+        runId,
+        round,
+        model,
+        reasoningEffort);
+    var response =
+        client.create(
+            model,
+            Map.of(
+                "instructions",
+                systemPrompt + "\n\n" + decisionConverter.getFormat(),
+                "reasoning",
+                Map.of("effort", reasoningEffort),
+                "tools",
+                definitions,
+                "parallel_tool_calls",
+                false,
+                "store",
+                false,
+                // 저장하지 않는 추론 결과도 후속 도구 호출에서 복원할 수 있게 받습니다.
+                "include",
+                List.of("reasoning.encrypted_content"),
+                "input",
+                List.copyOf(input)));
+    log.info(
+        "지휘자 모델 요청 완료. runId={}, round={}, status={}, elapsedMs={}",
+        runId,
+        round,
+        response.path("status").asString(),
+        (System.nanoTime() - startedAt) / 1_000_000);
+    return response;
+  }
+
+  private JsonNode requireCompletedOutput(JsonNode response) {
+    if (!"completed".equals(response.path("status").asString())) {
+      throw new IllegalStateException("Orchestrator response did not complete");
+    }
+    var output = response.path("output");
+    if (!output.isArray()) {
+      throw new IllegalStateException("Orchestrator response has no output");
+    }
+    return output;
+  }
+
+  /** 등록된 도구만 서버 컨텍스트로 실행합니다. 모델의 인수로 사용자·사건 범위를 바꾸지 않습니다. */
+  private boolean executeTools(
+      long runId, JsonNode output, List<Object> input, ToolContext context) {
+    boolean calledTool = false;
+    for (var item : output) {
+      if (!"function_call".equals(item.path("type").asString())) {
+        continue;
+      }
+      calledTool = true;
+      var tool = toolCallbacks.get(item.path("name").asString());
+      if (tool == null) {
+        throw new IllegalArgumentException("Unregistered orchestrator tool");
+      }
+      var result = executeTool(runId, tool, item.path("arguments").asString(), context);
+      input.add(
+          Map.of(
+              "type",
+              "function_call_output",
+              "call_id",
+              item.path("call_id").asString(),
+              "output",
+              result));
+    }
+    return calledTool;
+  }
+
+  private String executeTool(long runId, ToolCallback tool, String arguments, ToolContext context) {
+    long startedAt = System.nanoTime();
+    var toolName = tool.getToolDefinition().name();
+    log.info("지휘자 도구 실행 시작. runId={}, tool={}", runId, toolName);
+    try {
+      var result = tool.call(arguments, context);
+      log.info(
+          "지휘자 도구 반환 완료. runId={}, tool={}, elapsedMs={}",
+          runId,
+          toolName,
+          (System.nanoTime() - startedAt) / 1_000_000);
+      return result;
+    } catch (RuntimeException exception) {
+      log.warn(
+          "지휘자 도구 실행 오류. runId={}, tool={}, errorType={}, elapsedMs={}",
+          runId,
+          toolName,
+          exception.getClass().getSimpleName(),
+          (System.nanoTime() - startedAt) / 1_000_000);
+      throw exception;
+    }
+  }
+
+  private OrchestratorDecision readDecision(long runId, JsonNode output) {
+    var text = new StringBuilder();
+    for (var item : output) {
+      if (!"message".equals(item.path("type").asString())) {
+        continue;
+      }
+      for (var part : item.path("content")) {
+        if ("output_text".equals(part.path("type").asString())) {
+          text.append(part.path("text").asString());
+        }
+      }
+    }
+    var decision = decisionConverter.convert(text.toString());
+    log.info(
+        "지휘자 판단 반환. runId={}, nextAction={}, questionCount={}, hasDraftPurpose={}",
+        runId,
+        decision == null ? null : decision.getNextAction(),
+        decision == null || decision.getRequiredInformation() == null
+            ? 0
+            : decision.getRequiredInformation().size(),
+        decision != null && decision.getDraftPurpose() != null);
+    return decision;
+  }
+
+  private Map<String, Object> createToolDefinition(ToolCallback tool) {
+    var definition = tool.getToolDefinition();
+    var parameters =
+        jsonMapper.readValue(definition.inputSchema(), new TypeReference<Map<String, Object>>() {});
+    return Map.of(
+        "type",
+        "function",
+        "name",
+        definition.name(),
+        "description",
+        definition.description(),
+        "parameters",
+        parameters,
+        "strict",
+        false);
   }
 }

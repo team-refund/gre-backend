@@ -1,4 +1,4 @@
-package com.teamrefund.gre.ai.analysis;
+package com.teamrefund.gre.ai.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -27,7 +27,7 @@ import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 실제 ChatClient의 요청 구성과 응답 변환을 검증하고 외부 모델 호출만 대체합니다. */
-class CaseAnalysisAgentTest {
+class CaseReviewAgentTest {
   private static final String RESPONSE =
       """
       {"caseId":7,"status":"COMPLETED","summary":"반품 후 환불이 지연된 사건입니다.",
@@ -41,10 +41,12 @@ class CaseAnalysisAgentTest {
 
   @BeforeEach
   void provideModelOptions() {
-    when(model.getOptions()).thenReturn(OpenAiChatOptions.builder().model("model-default").build());
+    when(model.getOptions())
+        .thenReturn(
+            OpenAiChatOptions.builder().model("model-default").reasoningEffort("none").build());
   }
 
-  private CaseAnalysisSource source() {
+  private CaseReviewSource source() {
     var context =
         new CaseContext(
             7L,
@@ -59,7 +61,7 @@ class CaseAnalysisAgentTest {
             List.of(),
             List.of(9L),
             List.of(10L));
-    return new CaseAnalysisSource(context, List.of(), List.of(), List.of(), List.of());
+    return new CaseReviewSource(context, List.of(), List.of(), List.of(), List.of());
   }
 
   private void respond(String text) {
@@ -77,19 +79,30 @@ class CaseAnalysisAgentTest {
   @ValueSource(strings = {"gpt-5.4-mini", "gpt-5-mini"})
   void sendsConfiguredModel(String configuredModel) throws Exception {
     respond(RESPONSE);
-    var agent = new CaseAnalysisAgent(ChatClient.builder(model), jsonMapper, configuredModel);
-    agent.analyze(source());
+    var agent = new CaseReviewAgent(ChatClient.builder(model), jsonMapper, configuredModel, "low");
+    agent.review(source());
     assertThat(capturedPrompt().getOptions().getModel()).isEqualTo(configuredModel);
+  }
+
+  @Test
+  void limitsTransientRequestRetriesToTwo() throws Exception {
+    respond(RESPONSE);
+    new CaseReviewAgent(ChatClient.builder(model), jsonMapper, "gpt-5.4-mini", "low")
+        .review(source());
+    var options = (OpenAiChatOptions) capturedPrompt().getOptions();
+    assertThat(options.getMaxRetries()).isEqualTo(2);
+    assertThat(options.getReasoningEffort()).isEqualTo("low");
   }
 
   @Test
   void sendsResourcePromptAndSerializedSource() throws Exception {
     respond(RESPONSE);
     var source = source();
-    new CaseAnalysisAgent(ChatClient.builder(model), jsonMapper, "gpt-5.4-mini").analyze(source);
+    new CaseReviewAgent(ChatClient.builder(model), jsonMapper, "gpt-5.4-mini", "low")
+        .review(source);
     var prompt = capturedPrompt();
     var expectedSystem =
-        new ClassPathResource("prompts/case-analysis/system.st")
+        new ClassPathResource("prompts/case-review/system.st")
             .getContentAsString(StandardCharsets.UTF_8);
     assertThat(prompt.getSystemMessage().getText()).isEqualTo(expectedSystem);
     // ChatClient가 구조화 응답 스키마를 사용자 메시지 뒤에 추가할 수 있습니다.
@@ -99,8 +112,8 @@ class CaseAnalysisAgentTest {
   @Test
   void convertsStructuredResponseWithLongIdsAndKoreanText() throws Exception {
     respond(RESPONSE);
-    var agent = new CaseAnalysisAgent(ChatClient.builder(model), jsonMapper, "gpt-5.4-mini");
-    var result = agent.analyze(source());
+    var agent = new CaseReviewAgent(ChatClient.builder(model), jsonMapper, "gpt-5.4-mini", "low");
+    var result = agent.review(source());
     assertThat(result.getCaseId()).isEqualTo(7L);
     assertThat(result.getStatus()).isEqualTo(AgentResultStatus.COMPLETED);
     assertThat(result.getSummary()).isEqualTo("반품 후 환불이 지연된 사건입니다.");
@@ -116,7 +129,7 @@ class CaseAnalysisAgentTest {
     var builder =
         ChatClient.builder(model)
             .defaultOptions(OpenAiChatOptions.builder().model("baseline-model"));
-    new CaseAnalysisAgent(builder, jsonMapper, "gpt-5.4-mini");
+    new CaseReviewAgent(builder, jsonMapper, "gpt-5.4-mini", "low");
     builder.build().prompt().user("baseline").call().content();
     assertThat(capturedPrompt().getOptions().getModel()).isEqualTo("baseline-model");
   }
@@ -125,14 +138,14 @@ class CaseAnalysisAgentTest {
   void propagatesModelFailureToService() throws Exception {
     var failure = new IllegalStateException("Model unavailable");
     when(model.call(any(Prompt.class))).thenThrow(failure);
-    var agent = new CaseAnalysisAgent(ChatClient.builder(model), jsonMapper, "gpt-5.4-mini");
-    assertThatThrownBy(() -> agent.analyze(source())).isSameAs(failure);
+    var agent = new CaseReviewAgent(ChatClient.builder(model), jsonMapper, "gpt-5.4-mini", "low");
+    assertThatThrownBy(() -> agent.review(source())).isSameAs(failure);
   }
 
   @Test
   void rejectsNonJsonResponse() throws Exception {
     respond("not a structured response");
-    var agent = new CaseAnalysisAgent(ChatClient.builder(model), jsonMapper, "gpt-5.4-mini");
-    assertThatThrownBy(() -> agent.analyze(source())).isInstanceOf(RuntimeException.class);
+    var agent = new CaseReviewAgent(ChatClient.builder(model), jsonMapper, "gpt-5.4-mini", "low");
+    assertThatThrownBy(() -> agent.review(source())).isInstanceOf(RuntimeException.class);
   }
 }

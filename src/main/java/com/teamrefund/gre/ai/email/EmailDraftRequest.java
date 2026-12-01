@@ -1,11 +1,12 @@
 package com.teamrefund.gre.ai.email;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.teamrefund.gre.ai.analysis.CaseAnalysisResult;
 import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
 import com.teamrefund.gre.ai.orchestrator.CaseContext;
 import com.teamrefund.gre.ai.policy.PolicyReviewResult;
+import com.teamrefund.gre.ai.review.CaseReviewResult;
 import java.util.List;
 import lombok.Data;
 
@@ -18,8 +19,8 @@ public class EmailDraftRequest {
   /** 사건의 기본 정보와 사실·증빙·메일 참조입니다. */
   private CaseContext caseContext;
 
-  /** 사건 분석 에이전트가 반환한 구조화 결과입니다. */
-  private CaseAnalysisResult caseAnalysisResult;
+  /** 사건 검토 에이전트가 반환한 구조화 결과입니다. */
+  private CaseReviewResult caseReviewResult;
 
   /** 정책 검색과 조항 적용 검토를 통합한 결과입니다. */
   private PolicyReviewResult policyReviewResult;
@@ -40,7 +41,8 @@ public class EmailDraftRequest {
   public EmailDraftRequest(
       @JsonProperty("executionContext") AgentExecutionContext executionContext,
       @JsonProperty("caseContext") CaseContext caseContext,
-      @JsonProperty("caseAnalysisResult") CaseAnalysisResult caseAnalysisResult,
+      @JsonProperty("caseReviewResult") @JsonAlias("caseAnalysisResult")
+          CaseReviewResult caseReviewResult,
       @JsonProperty("policyReviewResult") PolicyReviewResult policyReviewResult,
       @JsonProperty("purpose") String purpose,
       @JsonProperty("recipientEmail") String recipientEmail,
@@ -48,7 +50,7 @@ public class EmailDraftRequest {
       @JsonProperty("attachmentEvidenceIds") List<Long> attachmentEvidenceIds) {
     this.executionContext = executionContext;
     this.caseContext = caseContext;
-    this.caseAnalysisResult = caseAnalysisResult;
+    this.caseReviewResult = caseReviewResult;
     this.policyReviewResult = policyReviewResult;
     this.purpose = purpose;
     this.recipientEmail = recipientEmail;

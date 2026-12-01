@@ -2,8 +2,6 @@ package com.teamrefund.gre.ai.orchestrator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.teamrefund.gre.ai.analysis.CaseAnalysisRequest;
-import com.teamrefund.gre.ai.analysis.CaseAnalysisResult;
 import com.teamrefund.gre.ai.analysis.EvidenceAnalysisRequest;
 import com.teamrefund.gre.ai.analysis.EvidenceAnalysisResult;
 import com.teamrefund.gre.ai.email.EmailDraftRequest;
@@ -16,6 +14,8 @@ import com.teamrefund.gre.ai.policy.PolicyReviewResult;
 import com.teamrefund.gre.ai.policy.PolicySearchStatus;
 import com.teamrefund.gre.ai.relief.ReliefDocumentRequest;
 import com.teamrefund.gre.ai.relief.ReliefDocumentResult;
+import com.teamrefund.gre.ai.review.CaseReviewRequest;
+import com.teamrefund.gre.ai.review.CaseReviewResult;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -26,6 +26,22 @@ import tools.jackson.databind.json.JsonMapper;
 
 class AgentStateContractTest {
   private final JsonMapper json = JsonMapper.builder().build();
+
+  @Test
+  void readsLegacyCaseAnalysisResultAndWritesCaseReviewResult() {
+    var state =
+        json.readValue(
+            """
+            {"runId":11,"caseAnalysisResult":{"caseId":7,"status":"COMPLETED",
+            "summary":"Review","verifiedFacts":[],"reviewedMessageIds":[],
+            "reviewedEvidenceIds":[],"missingInformation":[],"uncertainties":[]}}
+            """,
+            OrchestratorState.class);
+    assertThat(state.getCaseReviewResult().getCaseId()).isEqualTo(7L);
+    var serialized = json.valueToTree(state);
+    assertThat(serialized.has("caseReviewResult")).isTrue();
+    assertThat(serialized.has("caseAnalysisResult")).isFalse();
+  }
 
   @Test
   void requestMatchesRemotePolicyServiceInputs() {
@@ -132,7 +148,7 @@ class AgentStateContractTest {
   void progressJsonRemainsReadableWithAgentIdentity() {
     var step =
         new AgentStepResult(
-            "analysis", null, "CASE_ANALYSIS", "Analysis", "COMPLETED", "Summary", null);
+            "analysis", null, "CASE_REVIEW", "Analysis", "COMPLETED", "Summary", null);
     assertThat(json.readValue(json.writeValueAsString(step), AgentStepResult.class))
         .isEqualTo(step);
     var legacy =
@@ -157,8 +173,8 @@ class AgentStateContractTest {
             List.of(10L));
     var execution = new AgentExecutionContext(11L, 7L, "analysis", null);
     return Stream.of(
-        new CaseAnalysisRequest(execution, context),
-        new CaseAnalysisResult(
+        new CaseReviewRequest(execution, context),
+        new CaseReviewResult(
             7L,
             AgentResultStatus.COMPLETED,
             "Summary",

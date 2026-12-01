@@ -71,6 +71,7 @@ public class OrchestratorCompletionService {
     } else if (!requiredInformation.isEmpty()) {
       throw new IllegalArgumentException("Questions require REQUEST_USER_INFO");
     }
+    // 미연결 기능의 nextAction도 제안으로 저장합니다. Run 완료가 그 행동의 실행 완료를 뜻하지 않습니다.
     var snapshot =
         Map.of(
             "steps", steps,
@@ -107,8 +108,8 @@ public class OrchestratorCompletionService {
   }
 
   private void validateQuestions(List<RequiredInformation> questions) {
-    if (questions.isEmpty() || questions.size() > 20) {
-      throw new IllegalArgumentException("Expected 1 to 20 questions");
+    if (questions.size() != 1) {
+      throw new IllegalArgumentException("Expected exactly one question");
     }
     var keys = new HashSet<String>();
     for (var question : questions) {

@@ -1,11 +1,11 @@
-package com.teamrefund.gre.service.analysis;
+package com.teamrefund.gre.service.review;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.teamrefund.gre.ai.analysis.CaseAnalysisRequest;
 import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
+import com.teamrefund.gre.ai.review.CaseReviewRequest;
 import com.teamrefund.gre.dao.cases.CaseDao;
 import com.teamrefund.gre.dao.cases.CaseEvidenceDao;
 import com.teamrefund.gre.dao.cases.CaseInteractionDao;
@@ -22,7 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
-class CaseAnalysisSourceServiceTest {
+class CaseReviewSourceServiceTest {
   private final ActiveUserService users = mock(ActiveUserService.class);
   private final CaseDao cases = mock(CaseDao.class);
   private final OrchestratorRunDao runs = mock(OrchestratorRunDao.class);
@@ -30,11 +30,10 @@ class CaseAnalysisSourceServiceTest {
   private final CaseEvidenceDao evidences = mock(CaseEvidenceDao.class);
   private final CaseInteractionDao interactions = mock(CaseInteractionDao.class);
   private final CaseStatusHistoryDao histories = mock(CaseStatusHistoryDao.class);
-  private final CaseAnalysisSourceService service =
-      new CaseAnalysisSourceService(
-          users, cases, runs, messages, evidences, interactions, histories);
-  private final CaseAnalysisRequest request =
-      new CaseAnalysisRequest(new AgentExecutionContext(11L, 7L, "analysis", null), null);
+  private final CaseReviewSourceService service =
+      new CaseReviewSourceService(users, cases, runs, messages, evidences, interactions, histories);
+  private final CaseReviewRequest request =
+      new CaseReviewRequest(new AgentExecutionContext(11L, 7L, "analysis", null), null);
 
   @BeforeEach
   void prepare() {

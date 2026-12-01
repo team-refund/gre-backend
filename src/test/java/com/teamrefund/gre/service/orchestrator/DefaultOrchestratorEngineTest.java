@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.teamrefund.gre.ai.analysis.CaseAnalysisResult;
 import com.teamrefund.gre.ai.orchestrator.*;
+import com.teamrefund.gre.ai.policy.PolicyReviewResult;
+import com.teamrefund.gre.ai.policy.PolicySearchStatus;
+import com.teamrefund.gre.ai.review.CaseReviewResult;
 import com.teamrefund.gre.exception.OrchestratorExecutionException;
-import com.teamrefund.gre.tool.analysis.CaseAnalysisTools;
+import com.teamrefund.gre.tool.policy.PolicyReviewTools;
+import com.teamrefund.gre.tool.review.CaseReviewTools;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -46,7 +49,7 @@ class DefaultOrchestratorEngineTest {
   void modelChoosesToolAndResultFlowsIntoState() {
     var state = state();
     var analysis =
-        new CaseAnalysisResult(
+        new CaseReviewResult(
             7L,
             AgentResultStatus.COMPLETED,
             "Summary",
@@ -60,20 +63,33 @@ class DefaultOrchestratorEngineTest {
         .thenAnswer(
             call -> {
               ToolContext context = call.getArgument(2);
-              assertThat(context.getContext().get(CaseAnalysisTools.LOGIN_ID)).isEqualTo("test1");
-              ((CaseAnalysisTools.ResultConsumer)
-                      context.getContext().get(CaseAnalysisTools.RESULT))
+              assertThat(context.getContext().get(CaseReviewTools.LOGIN_ID)).isEqualTo("test1");
+              ((CaseReviewTools.ResultConsumer) context.getContext().get(CaseReviewTools.RESULT))
                   .accept(analysis);
+              var policyService = mock(OrchestratorPolicyService.class);
+              when(policyService.review(state))
+                  .thenReturn(
+                      new PolicyReviewResult(
+                          7L,
+                          3L,
+                          PolicySearchStatus.POLICY_NOT_FOUND,
+                          "No policy",
+                          List.of(),
+                          List.of(),
+                          null,
+                          List.of()));
+              new PolicyReviewTools(policyService).reviewPolicy(context);
               return new OrchestratorDecision(
                   NextAction.FINISH_RUN, "Reviewed", List.of(), List.of(), null);
             });
     var steps = new ArrayList<AgentStepResult>();
     var result = engine.execute(state, "prompt", steps::add);
-    assertThat(state.getCaseAnalysisResult()).isSameAs(analysis);
-    assertThat(result.getResultData()).contains("caseAnalysisResult");
+    assertThat(state.getCaseReviewResult()).isSameAs(analysis);
+    assertThat(result.getResultData()).contains("caseReviewResult");
+    assertThat(result.getResultData()).contains("policyReviewResult");
     assertThat(steps)
         .extracting(AgentStepResult::getStatus)
-        .containsExactly("PROCESSING", "COMPLETED");
+        .containsExactly("PROCESSING", "PROCESSING", "COMPLETED", "COMPLETED");
   }
 
   @Test
@@ -85,8 +101,94 @@ class DefaultOrchestratorEngineTest {
             new OrchestratorDecision(
                 NextAction.REQUEST_USER_INFO, "Missing order", List.of(), List.of(question), null));
     var result = engine.execute(state, "prompt", step -> {});
-    assertThat(state.getCaseAnalysisResult()).isNull();
+    assertThat(state.getCaseReviewResult()).isNull();
     assertThat(result.getNextAction()).isEqualTo("REQUEST_USER_INFO");
+  }
+
+  @Test
+  void ignoresDraftPurposeForInformationRequestAndStoresNormalizedDecision() {
+    var state = state();
+    var question = new RequiredInformation("deadline", "환불 기한은 언제인가요?", "TEXT", List.of(), true);
+    var decision =
+        new OrchestratorDecision(
+            NextAction.REQUEST_USER_INFO,
+            "추가 확인이 필요합니다.",
+            List.of(),
+            List.of(question),
+            "REQUEST_REFUND");
+    when(model.decide(eq(state), anyString(), any())).thenReturn(decision);
+    var result = engine.execute(state, "prompt", step -> {});
+    assertThat(result.getNextAction()).isEqualTo("REQUEST_USER_INFO");
+    assertThat(state.getDecision().getDraftPurpose()).isNull();
+    assertThat(
+            JsonMapper.builder()
+                .build()
+                .readTree(result.getResultData())
+                .path("decision")
+                .path("draftPurpose")
+                .isNull())
+        .isTrue();
+  }
+
+  @Test
+  void preservesDraftPurposeForEmailProposal() {
+    var state = state();
+    var decision =
+        new OrchestratorDecision(
+            NextAction.DRAFT_EMAIL, "환불 요청 초안을 제안합니다.", List.of(), List.of(), "REQUEST_REFUND");
+    when(model.decide(eq(state), anyString(), any())).thenReturn(decision);
+    var result = engine.execute(state, "prompt", step -> {});
+    assertThat(result.getNextAction()).isEqualTo("DRAFT_EMAIL");
+    assertThat(state.getDecision().getDraftPurpose()).isEqualTo("REQUEST_REFUND");
+  }
+
+  @Test
+  void rejectsCompletionWithoutPolicyReview() {
+    var state = state();
+    state.setCaseReviewResult(
+        new CaseReviewResult(
+            7L,
+            AgentResultStatus.COMPLETED,
+            "Reviewed",
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            null));
+    when(model.decide(eq(state), anyString(), any()))
+        .thenReturn(
+            new OrchestratorDecision(
+                NextAction.FINISH_RUN, "Reviewed", List.of(), List.of(), null));
+    assertThatThrownBy(() -> engine.execute(state, "prompt", step -> {}))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("policy tool");
+  }
+
+  @Test
+  void policyFailureIsClassifiedAsRunFailure() {
+    var state = state();
+    state.setCaseReviewResult(
+        new CaseReviewResult(
+            7L,
+            AgentResultStatus.COMPLETED,
+            "Reviewed",
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            null));
+    state.setPolicyReviewResult(
+        new PolicyReviewResult(
+            7L, null, PolicySearchStatus.FAILED, "Failed", List.of(), List.of(), null, List.of()));
+    when(model.decide(eq(state), anyString(), any()))
+        .thenReturn(
+            new OrchestratorDecision(
+                NextAction.FINISH_RUN, "Reviewed", List.of(), List.of(), null));
+    assertThatThrownBy(() -> engine.execute(state, "prompt", step -> {}))
+        .isInstanceOf(OrchestratorExecutionException.class)
+        .hasMessage("POLICY_REVIEW_FAILED");
   }
 
   @Test
@@ -107,10 +209,9 @@ class DefaultOrchestratorEngineTest {
         .thenAnswer(
             call -> {
               ToolContext context = call.getArgument(2);
-              ((CaseAnalysisTools.ResultConsumer)
-                      context.getContext().get(CaseAnalysisTools.RESULT))
+              ((CaseReviewTools.ResultConsumer) context.getContext().get(CaseReviewTools.RESULT))
                   .accept(
-                      new CaseAnalysisResult(
+                      new CaseReviewResult(
                           7L,
                           AgentResultStatus.FAILED,
                           "Failed",
@@ -119,12 +220,12 @@ class DefaultOrchestratorEngineTest {
                           List.of(),
                           List.of(),
                           List.of(),
-                          "CASE_ANALYSIS_FAILED"));
+                          "CASE_REVIEW_FAILED"));
               return null;
             });
     assertThatThrownBy(() -> engine.execute(state, "prompt", step -> {}))
         .isInstanceOfSatisfying(
             OrchestratorExecutionException.class,
-            error -> assertThat(error.getSafeErrorCode()).isEqualTo("CASE_ANALYSIS_FAILED"));
+            error -> assertThat(error.getSafeErrorCode()).isEqualTo("CASE_REVIEW_FAILED"));
   }
 }

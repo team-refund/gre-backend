@@ -4,32 +4,57 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.teamrefund.gre.ai.analysis.CaseAnalysisResult;
-import com.teamrefund.gre.service.analysis.CaseAnalysisService;
-import com.teamrefund.gre.tool.analysis.CaseAnalysisTools;
+import com.teamrefund.gre.ai.review.CaseReviewResult;
+import com.teamrefund.gre.service.orchestrator.OrchestratorPolicyService;
+import com.teamrefund.gre.service.review.CaseReviewService;
+import com.teamrefund.gre.tool.policy.PolicyReviewTools;
+import com.teamrefund.gre.tool.review.CaseReviewTools;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.messages.AssistantMessage;
-import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.chat.model.ChatResponse;
-import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.model.ToolContext;
-import org.springframework.ai.chat.prompt.Prompt;
-import org.springframework.ai.model.tool.ToolCallingChatOptions;
-import org.springframework.ai.openai.OpenAiChatOptions;
 import tools.jackson.databind.json.JsonMapper;
 
 class OrchestratorDecisionAgentTest {
+  private final JsonMapper json = JsonMapper.builder().build();
+  private final OrchestratorResponsesClient client = mock(OrchestratorResponsesClient.class);
+  private final CaseReviewService reviews = mock(CaseReviewService.class);
+  private final OrchestratorDecisionAgent agent =
+      new OrchestratorDecisionAgent(
+          client,
+          json,
+          new CaseReviewTools(reviews),
+          new PolicyReviewTools(mock(OrchestratorPolicyService.class)),
+          "gpt-6.2-sol",
+          "low");
+
+  private OrchestratorState state() {
+    return new OrchestratorState(11, "CASE_CREATED", null, List.of());
+  }
+
+  private String decisionOutput() {
+    var text =
+        "{\"nextAction\":\"FINISH_RUN\",\"reason\":\"Reviewed\",\"supportingEvidenceIds\":[],\"requiredInformation\":[],\"draftPurpose\":null}";
+    return json.writeValueAsString(
+        Map.of(
+            "status",
+            "completed",
+            "output",
+            List.of(
+                Map.of(
+                    "type",
+                    "message",
+                    "role",
+                    "assistant",
+                    "content",
+                    List.of(Map.of("type", "output_text", "text", text))))));
+  }
+
   @Test
-  void registersAnalysisAsToolAndPassesServerScopeToModelSelectedCall() {
-    var model = mock(ChatModel.class);
-    when(model.getOptions()).thenReturn(OpenAiChatOptions.builder().model("default").build());
-    var service = mock(CaseAnalysisService.class);
-    var analysis =
-        new CaseAnalysisResult(
+  void usesResponsesReasoningAndReplaysToolAndEncryptedReasoningWithServerScope() {
+    var review =
+        new CaseReviewResult(
             7L,
             AgentResultStatus.COMPLETED,
             "Summary",
@@ -39,74 +64,109 @@ class OrchestratorDecisionAgentTest {
             List.of(),
             List.of(),
             null);
-    when(service.analyze(eq("test1"), any(), any())).thenReturn(analysis);
-    var received = new AtomicReference<CaseAnalysisResult>();
-    CaseAnalysisTools.Progress progress = step -> {};
-    CaseAnalysisTools.ResultConsumer consumer = received::set;
+    when(reviews.review(eq("test1"), any(), any())).thenReturn(review);
+    var received = new AtomicReference<CaseReviewResult>();
+    CaseReviewTools.Progress progress = step -> {};
+    CaseReviewTools.ResultConsumer result = received::set;
     var context =
         new ToolContext(
             Map.of(
-                CaseAnalysisTools.LOGIN_ID,
+                CaseReviewTools.LOGIN_ID,
                 "test1",
-                CaseAnalysisTools.EXECUTION_CONTEXT,
-                new AgentExecutionContext(11L, 7L, "analysis", null),
-                CaseAnalysisTools.PROGRESS,
+                CaseReviewTools.EXECUTION_CONTEXT,
+                new AgentExecutionContext(11L, 7L, "case-review", "orchestrator"),
+                CaseReviewTools.PROGRESS,
                 progress,
-                CaseAnalysisTools.RESULT,
-                consumer));
-    when(model.call(any(Prompt.class)))
-        .thenAnswer(
-            call -> {
-              Prompt prompt = call.getArgument(0);
-              assertThat(prompt.getOptions().getModel()).isEqualTo("gpt-5.4-mini");
-              var options = (ToolCallingChatOptions) prompt.getOptions();
-              var tool =
-                  options.getToolCallbacks().stream()
-                      .filter(item -> item.getToolDefinition().name().equals("analyze_case"))
-                      .findFirst()
-                      .orElseThrow();
-              tool.call("{}", new ToolContext(options.getToolContext()));
-              return new ChatResponse(
-                  List.of(
-                      new Generation(
-                          new AssistantMessage(
-                              "{\"nextAction\":\"FINISH_RUN\",\"reason\":\"Reviewed\",\"supportingEvidenceIds\":[],\"requiredInformation\":[],\"draftPurpose\":null}"))));
-            });
-    var agent =
-        new OrchestratorDecisionAgent(
-            ChatClient.builder(model),
-            JsonMapper.builder().build(),
-            new CaseAnalysisTools(service),
-            "gpt-5.4-mini");
-    verifyNoInteractions(service);
-    var state =
-        new OrchestratorState(
-            11,
-            "CASE_CREATED",
-            new CaseContext(
-                7L,
-                "ANALYZING",
-                "REFUND_DELAY",
-                "Store",
-                "example.com",
-                null,
-                null,
-                129000L,
-                "Refund",
-                List.of(),
-                List.of(),
-                List.of()),
-            List.of());
-    assertThat(agent.decide(state, "Prompt", context).getNextAction())
+                CaseReviewTools.RESULT,
+                result));
+    when(client.create(eq("gpt-6.2-sol"), anyMap()))
+        .thenReturn(
+            json.readTree(
+                """
+          {"status":"completed","output":[
+           {"id":"rs_1","type":"reasoning","summary":[],"encrypted_content":"encrypted-test"},
+           {"id":"fc_1","type":"function_call","call_id":"call_1","name":"review_case","arguments":"{}"}]}
+          """),
+            json.readTree(decisionOutput()));
+    assertThat(agent.decide(state(), "한국어 지휘자 지시", context).getNextAction())
         .isEqualTo(NextAction.FINISH_RUN);
-    assertThat(received.get()).isSameAs(analysis);
-    verify(service)
-        .analyze(
+    assertThat(received.get()).isSameAs(review);
+    org.mockito.ArgumentCaptor<Map<String, Object>> requests = org.mockito.ArgumentCaptor.captor();
+    verify(client, times(2)).create(eq("gpt-6.2-sol"), requests.capture());
+    var initial = json.valueToTree(requests.getAllValues().getFirst());
+    assertThat(initial.path("reasoning").path("effort").asString()).isEqualTo("low");
+    assertThat(initial.path("store").asBoolean()).isFalse();
+    assertThat(initial.path("parallel_tool_calls").asBoolean()).isFalse();
+    assertThat(initial.path("tools").toString()).contains("review_case", "review_policy");
+    assertThat(initial.has("reasoning_effort")).isFalse();
+    var continued = json.valueToTree(requests.getAllValues().getLast()).path("input");
+    assertThat(continued.toString()).contains("encrypted-test", "function_call_output", "call_1");
+    verify(reviews)
+        .review(
             eq("test1"),
             argThat(
                 request ->
                     request.getExecutionContext().getRunId() == 11L
                         && request.getExecutionContext().getCaseId() == 7L),
             same(progress));
+  }
+
+  @Test
+  void rejectsUnknownToolsWithoutRunningAnyService() {
+    when(client.create(anyString(), anyMap()))
+        .thenReturn(
+            json.readTree(
+                """
+      {"status":"completed","output":[{"type":"function_call","name":"send_email","call_id":"c","arguments":"{}"}]}
+      """));
+    assertThatThrownBy(() -> agent.decide(state(), "Prompt", new ToolContext(Map.of())))
+        .isInstanceOf(IllegalArgumentException.class);
+    verifyNoInteractions(reviews);
+  }
+
+  @Test
+  void incompleteResponsesAreNotTreatedAsCompletedDecisions() {
+    when(client.create(anyString(), anyMap()))
+        .thenReturn(
+            json.readTree(
+                """
+      {"status":"incomplete","output":[]}
+      """));
+    assertThatThrownBy(() -> agent.decide(state(), "Prompt", new ToolContext(Map.of())))
+        .isInstanceOf(IllegalStateException.class);
+    verifyNoInteractions(reviews);
+  }
+
+  @Test
+  void doesNotRepeatCompletedToolsWhenNextModelRequestFails() {
+    var review =
+        new CaseReviewResult(
+            7L,
+            AgentResultStatus.COMPLETED,
+            "Summary",
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            null);
+    when(reviews.review(eq("test1"), any(), any())).thenReturn(review);
+    var context =
+        new ToolContext(
+            Map.of(
+                CaseReviewTools.LOGIN_ID,
+                "test1",
+                CaseReviewTools.EXECUTION_CONTEXT,
+                new AgentExecutionContext(11L, 7L, "case-review", "orchestrator")));
+    when(client.create(anyString(), anyMap()))
+        .thenReturn(
+            json.readTree(
+                """
+      {"status":"completed","output":[{"type":"function_call","name":"review_case","call_id":"c","arguments":"{}"}]}
+      """))
+        .thenThrow(new IllegalStateException("upstream failed after retries"));
+    assertThatThrownBy(() -> agent.decide(state(), "Prompt", context))
+        .isInstanceOf(IllegalStateException.class);
+    verify(reviews).review(eq("test1"), any(), isNull());
   }
 }

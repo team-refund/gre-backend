@@ -111,7 +111,9 @@ class CaseInteractionServiceTest {
     var request = request("\"yes\"");
     if ("FILE_UPLOAD".equals(type)) {
       request = request("\"yes\"", 9L, 9L);
-      when(evidences.findByCaseIdAndEvidenceId(7, 9)).thenReturn(new CaseEvidence());
+      var evidence = new CaseEvidence();
+      evidence.setContentType("image/jpeg");
+      when(evidences.findByCaseIdAndEvidenceId(7, 9)).thenReturn(evidence);
     }
     when(interactions.answerInteraction(eq(7L), eq(3L), eq(2L), anyString())).thenReturn(1);
     when(cases.updateStatus(7, 2, "ANALYZING")).thenReturn(1);
@@ -182,6 +184,19 @@ class CaseInteractionServiceTest {
     prepare("FILE_UPLOAD");
     expectError(
         () -> service.answer("test1", 7, 3, request("true", 99L)), ErrorCode.INVALID_REQUEST);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"application/pdf", "text/plain", "application/octet-stream"})
+  void rejectsNonImageEvidence(String contentType) {
+    prepare("FILE_UPLOAD");
+    var evidence = new CaseEvidence();
+    evidence.setContentType(contentType);
+    when(evidences.findByCaseIdAndEvidenceId(7, 9)).thenReturn(evidence);
+    expectError(
+        () -> service.answer("test1", 7, 3, request("true", 9L)), ErrorCode.INVALID_REQUEST);
+    verify(interactions, never()).answerInteraction(anyLong(), anyLong(), anyLong(), anyString());
+    verify(runs, never()).enqueue(anyLong(), anyString(), anyString());
   }
 
   @ParameterizedTest

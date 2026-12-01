@@ -3,17 +3,39 @@ package com.teamrefund.gre.service.orchestrator;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.teamrefund.gre.ai.analysis.CaseAnalysisResult;
 import com.teamrefund.gre.ai.analysis.EvidenceAnalysisResult;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.CaseContext;
+import com.teamrefund.gre.ai.orchestrator.NextAction;
+import com.teamrefund.gre.ai.orchestrator.OrchestratorDecision;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
+import com.teamrefund.gre.ai.orchestrator.RequiredInformation;
 import com.teamrefund.gre.ai.policy.PolicyReviewRequest;
+import com.teamrefund.gre.ai.review.CaseReviewResult;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class OrchestratorValidationServiceTest {
   private final OrchestratorValidationService service = new OrchestratorValidationService();
+
+  @ParameterizedTest
+  @EnumSource(NextAction.class)
+  void acceptsEveryContractActionAsProposal(NextAction action) {
+    var questions =
+        action == NextAction.REQUEST_USER_INFO
+            ? List.of(new RequiredInformation("delivery", "수령일을 알려주세요.", "TEXT", List.of(), true))
+            : List.<RequiredInformation>of();
+    var decision =
+        new OrchestratorDecision(
+            action,
+            "다음 행동을 제안합니다.",
+            List.of(),
+            questions,
+            action == NextAction.DRAFT_EMAIL ? "REQUEST_REFUND" : null);
+    assertThatCode(() -> service.validateDecision(state(), decision)).doesNotThrowAnyException();
+  }
 
   private OrchestratorState state() {
     var context =
@@ -41,7 +63,7 @@ class OrchestratorValidationServiceTest {
   @Test
   void rejectsResultChangedToAnotherCaseThroughSetter() {
     var result =
-        new CaseAnalysisResult(
+        new CaseReviewResult(
             7L,
             AgentResultStatus.COMPLETED,
             "Summary",
@@ -52,7 +74,7 @@ class OrchestratorValidationServiceTest {
             List.of(),
             null);
     var state = state();
-    state.setCaseAnalysisResult(result);
+    state.setCaseReviewResult(result);
     result.setCaseId(8L);
     assertThatThrownBy(() -> service.validateState(state))
         .isInstanceOf(IllegalArgumentException.class);
