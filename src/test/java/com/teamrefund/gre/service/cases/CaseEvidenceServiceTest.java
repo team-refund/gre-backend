@@ -8,6 +8,7 @@ import com.teamrefund.gre.dao.cases.CaseEvidenceDao;
 import com.teamrefund.gre.entity.cases.Case;
 import com.teamrefund.gre.entity.cases.CaseEvidence;
 import com.teamrefund.gre.exception.BusinessException;
+import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.auth.ActiveUserService;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -117,6 +118,52 @@ class CaseEvidenceServiceTest {
     assertThrows(BusinessException.class, () -> storage.save("user", 1, List.of(photo)));
     assertEquals(0, storedFileCount());
     verifyNoInteractions(evidences);
+  }
+
+  @Test
+  void returnsStoredPhotoWithMimeTypeAndActualSize() throws Exception {
+    Path file = directory.resolve("photo.png");
+    byte[] bytes = new byte[] {1, 2, 3};
+    Files.write(file, bytes);
+    CaseEvidence evidence = new CaseEvidence();
+    evidence.setFilePath(file.toString());
+    evidence.setOriginalFilename("증빙 사진.png");
+    evidence.setContentType("image/png");
+    when(evidences.findByCaseIdAndEvidenceId(1, 2)).thenReturn(evidence);
+
+    var result = storage.getFile("user", 1, 2);
+    assertEquals("image/png", result.getContentType());
+    assertEquals("증빙 사진.png", result.getOriginalFilename());
+    assertEquals(bytes.length, result.getFileSize());
+    assertArrayEquals(bytes, result.getFile().getContentAsByteArray());
+  }
+
+  @Test
+  void missingStoredPhotoReturnsNotFound() {
+    CaseEvidence evidence = new CaseEvidence();
+    evidence.setFilePath(directory.resolve("missing.png").toString());
+    evidence.setContentType("image/png");
+    when(evidences.findByCaseIdAndEvidenceId(1, 2)).thenReturn(evidence);
+    assertEquals(
+        ErrorCode.CASE_EVIDENCE_NOT_FOUND,
+        assertThrows(BusinessException.class, () -> storage.getFile("user", 1, 2)).getErrorCode());
+  }
+
+  @Test
+  void cannotReadPhotoFromAnotherUsersCase() {
+    when(cases.findByIdAndUserId(1, 3)).thenReturn(null);
+    assertEquals(
+        ErrorCode.CASE_NOT_FOUND,
+        assertThrows(BusinessException.class, () -> storage.getFile("user", 1, 2)).getErrorCode());
+    verifyNoInteractions(evidences);
+  }
+
+  @Test
+  void cannotReadEvidenceOutsideRequestedCase() {
+    assertEquals(
+        ErrorCode.CASE_EVIDENCE_NOT_FOUND,
+        assertThrows(BusinessException.class, () -> storage.getFile("user", 1, 2)).getErrorCode());
+    verify(evidences).findByCaseIdAndEvidenceId(1, 2);
   }
 
   private long storedFileCount() throws Exception {

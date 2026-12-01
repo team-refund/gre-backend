@@ -28,10 +28,16 @@ import com.teamrefund.gre.service.cases.CaseResultQueryService;
 import com.teamrefund.gre.service.cases.CaseService;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.security.Principal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -168,9 +174,13 @@ public class CaseController {
   @GetMapping("/{caseId}/evidences")
   public List<CaseEvidenceResponse> listEvidences(
       Principal principal, @PathVariable("caseId") long caseId) {
-    return caseService.listEvidences(principal.getName(), caseId).stream()
-        .map(CaseEvidenceResponse::new)
-        .toList();
+    List<CaseEvidence> evidences = caseService.listEvidences(principal.getName(), caseId);
+    List<CaseEvidenceResponse> responses = new ArrayList<>();
+    for (CaseEvidence evidence : evidences) {
+      CaseEvidenceResponse response = new CaseEvidenceResponse(evidence);
+      responses.add(response);
+    }
+    return responses;
   }
 
   // 증빙 파일의 메타데이터를 조회합니다.
@@ -181,6 +191,26 @@ public class CaseController {
       @PathVariable("evidenceId") long evidenceId) {
     return new CaseEvidenceResponse(
         caseService.getEvidence(principal.getName(), caseId, evidenceId));
+  }
+
+  // 사진첩에서 사용할 증빙 사진 원본을 반환합니다. 서버 저장 경로는 응답에 포함하지 않습니다.
+  @GetMapping("/{caseId}/evidences/{evidenceId}/file")
+  public ResponseEntity<Resource> getEvidenceFile(
+      Principal principal,
+      @PathVariable("caseId") long caseId,
+      @PathVariable("evidenceId") long evidenceId) {
+    var result = caseEvidenceService.getFile(principal.getName(), caseId, evidenceId);
+    return ResponseEntity.ok()
+        .contentType(MediaType.parseMediaType(result.getContentType()))
+        .contentLength(result.getFileSize())
+        .cacheControl(CacheControl.noStore())
+        .header(
+            HttpHeaders.CONTENT_DISPOSITION,
+            ContentDisposition.inline()
+                .filename(result.getOriginalFilename(), StandardCharsets.UTF_8)
+                .build()
+                .toString())
+        .body(result.getFile());
   }
 
   // 사건에서 사용자 응답이 필요한 요청을 조회합니다.

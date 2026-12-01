@@ -2,6 +2,7 @@ package com.teamrefund.gre.service.cases;
 
 import com.teamrefund.gre.dao.cases.CaseDao;
 import com.teamrefund.gre.dao.cases.CaseEvidenceDao;
+import com.teamrefund.gre.dto.query.cases.CaseEvidenceFileResult;
 import com.teamrefund.gre.entity.cases.CaseEvidence;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -46,6 +48,36 @@ public class CaseEvidenceService {
     this.caseEvidenceDao = caseEvidenceDao;
     this.storageDirectory = Path.of(storageDirectory).toAbsolutePath().normalize();
     this.maxFileSize = maxFileSize;
+  }
+
+  // 본인 사건의 증빙 정보를 확인한 뒤 실제 사진 파일을 조회
+  @Transactional(readOnly = true)
+  public CaseEvidenceFileResult getFile(String loginId, long caseId, long evidenceId) {
+    // 로그인한 활성 사용자의 DB ID를 구하고, 본인 사건인지 확인
+    long userId = activeUserService.requireActiveUserId(loginId);
+    if (caseDao.findByIdAndUserId(caseId, userId) == null) {
+      throw new BusinessException(ErrorCode.CASE_NOT_FOUND);
+    }
+    // 사건 ID와 증빙 ID로 파일 정보를 조회. 증빙이나 저장 경로가 없으면 조회 실패
+    CaseEvidence evidence = caseEvidenceDao.findByCaseIdAndEvidenceId(caseId, evidenceId);
+    if (evidence == null || evidence.getFilePath() == null) {
+      throw new BusinessException(ErrorCode.CASE_EVIDENCE_NOT_FOUND);
+    }
+    // 저장 경로로 사진 파일을 가리키는 객체 생성
+    FileSystemResource file = new FileSystemResource(evidence.getFilePath());
+    // 폴더가 아닌 실제 파일이고 읽을 수 있는지 확인
+    if (!Files.isRegularFile(file.getFile().toPath()) || !file.isReadable()) {
+      throw new BusinessException(ErrorCode.CASE_EVIDENCE_NOT_FOUND);
+    }
+    try {
+      // 사진 리소스·MIME 타입·원본 이름·실제 크기를 컨트롤러에 전달
+      // 컨트롤러가 사진 응답을 반환하면 Spring이 파일 내용을 읽어 전송
+      return new CaseEvidenceFileResult(
+          file, evidence.getContentType(), evidence.getOriginalFilename(), file.contentLength());
+    } catch (IOException exception) {
+      // 파일 크기 조회 중 오류가 발생하면 파일 조회 실패로 처리
+      throw new BusinessException(ErrorCode.CASE_EVIDENCE_NOT_FOUND);
+    }
   }
 
   // 기존 사건 등록 트랜잭션에서 호출하면 함께 저장. AI 분석은 이 메서드에서 실행하지 않음
