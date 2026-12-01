@@ -19,6 +19,8 @@ import com.teamrefund.gre.dto.response.cases.CaseRegistrationResponse;
 import com.teamrefund.gre.dto.response.cases.CaseRunAcceptedResponse;
 import com.teamrefund.gre.dto.response.orchestrator.OrchestratorRunResponse;
 import com.teamrefund.gre.entity.cases.Case;
+import com.teamrefund.gre.entity.cases.CaseEvidence;
+import com.teamrefund.gre.service.cases.CaseEvidenceService;
 import com.teamrefund.gre.service.cases.CaseInteractionService;
 import com.teamrefund.gre.service.cases.CaseRegistrationService;
 import com.teamrefund.gre.service.cases.CaseRequirementService;
@@ -55,6 +57,7 @@ public class CaseController {
   private final CaseRegistrationService caseRegistrationService;
   private final CaseRequirementService caseRequirementService;
   private final CaseResultQueryService resultQueryService;
+  private final CaseEvidenceService caseEvidenceService;
 
   // 새 환불 사건을 등록합니다.
   @PostMapping
@@ -146,13 +149,19 @@ public class CaseController {
     return new CaseHistoryPageResponse(items, page, size, result.getTotal());
   }
 
-  // 사진 증빙을 사건에 연결하고 저장 후 분석을 시작합니다.
+  // 사진 증빙을 사건에 연결하여 저장합니다. 이미지 분석은 이후 별도로 연결합니다.
   @PostMapping(path = "/{caseId}/evidences", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-  public ResponseEntity<Void> uploadEvidence(
+  public ResponseEntity<CaseEvidenceResponse> uploadEvidence(
+      Principal principal,
       @PathVariable("caseId") Long caseId,
       @RequestPart("file") MultipartFile file,
       @RequestPart(name = "metadata", required = false) String metadata) {
-    return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+    CaseEvidence saved =
+        caseEvidenceService.save(principal.getName(), caseId, List.of(file)).getFirst();
+    CaseEvidenceResponse response =
+        new CaseEvidenceResponse(
+            caseService.getEvidence(principal.getName(), caseId, saved.getId()));
+    return ResponseEntity.status(HttpStatus.CREATED).body(response);
   }
 
   // 사건에 연결된 증빙 목록을 조회합니다.

@@ -17,6 +17,7 @@ public enum ErrorCode {
   CASE_NOT_FOUND(HttpStatus.NOT_FOUND, "사건을 찾을 수 없습니다."),
   CASE_REQUIREMENT_CONFLICT(HttpStatus.CONFLICT, "현재 사건 상태 또는 기존 요청과 충돌합니다."),
   CASE_EVIDENCE_NOT_FOUND(HttpStatus.NOT_FOUND, "증빙을 찾을 수 없습니다."),
+  CASE_EVIDENCE_SAVE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "증빙 사진을 저장하지 못했습니다."),
   ORCHESTRATOR_RUN_NOT_FOUND(HttpStatus.NOT_FOUND, "실행을 찾을 수 없습니다."),
   ORCHESTRATOR_RETRY_CONFLICT(HttpStatus.CONFLICT, "현재 실행은 재실행할 수 없습니다. 최신 실행 상태를 확인해 주세요."),
   CASE_EMAIL_MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "사건 이메일을 찾을 수 없습니다."),
