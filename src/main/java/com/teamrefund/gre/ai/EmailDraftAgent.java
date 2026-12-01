@@ -19,6 +19,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.core.io.ClassPathResource;
@@ -67,19 +69,36 @@ public class EmailDraftAgent {
 
   /** 사건 분석과 정책 검토 결과를 바탕으로 최초 이메일 초안을 생성합니다. */
   public EmailDraftResult generate(EmailDraftRequest request) {
-    return writeDraft(request, null);
+    return generate(request, null);
+  }
+
+  /** 모델 출력 조각을 전달하고, 검증된 최초 초안을 반환합니다. */
+  public EmailDraftResult generate(EmailDraftRequest request, Consumer<String> onChunk) {
+    return writeDraft(request, null, onChunk);
   }
 
   /** 현재 초안에 사용자의 수정 지시를 반영합니다. */
   public EmailDraftResult revise(
       EmailDraftRequest request, String currentSubject, String currentBody, String instructions) {
+    return revise(request, currentSubject, currentBody, instructions, null);
+  }
+
+  /** 모델의 JSON 출력 조각을 전달하고, 검증된 수정 결과를 반환합니다. */
+  public EmailDraftResult revise(
+      EmailDraftRequest request,
+      String currentSubject,
+      String currentBody,
+      String instructions,
+      Consumer<String> onChunk) {
     if (isBlank(instructions)) {
       throw new BusinessException(ErrorCode.INVALID_REQUEST);
     }
-    return writeDraft(request, new RevisionInput(currentSubject, currentBody, instructions));
+    return writeDraft(
+        request, new RevisionInput(currentSubject, currentBody, instructions), onChunk);
   }
 
-  private EmailDraftResult writeDraft(EmailDraftRequest request, RevisionInput revision) {
+  private EmailDraftResult writeDraft(
+      EmailDraftRequest request, RevisionInput revision, Consumer<String> onChunk) {
     if (request == null
         || request.getCaseContext() == null
         || request.getExecutionContext() == null
@@ -89,9 +108,22 @@ public class EmailDraftAgent {
     var context = buildContext(request, revision);
     DraftContent draft;
     try {
-      String userMessage =
-          jsonMapper.writeValueAsString(context) + "\n\n" + responseConverter.getFormat();
-      String response = chatClient.prompt().system(draftPrompt).user(userMessage).call().content();
+      String outputFormat = responseConverter.getFormat() + "\nJSON의 첫 번째 필드에 summary를 작성하세요.";
+      String response =
+          chatClient
+              .prompt()
+              .system(draftPrompt)
+              .user(jsonMapper.writeValueAsString(context) + "\n\n" + outputFormat)
+              .stream()
+              .content()
+              .doOnNext(
+                  chunk -> {
+                    if (onChunk != null) {
+                      onChunk.accept(chunk);
+                    }
+                  })
+              .collect(Collectors.joining())
+              .block();
       draft = isBlank(response) ? null : responseConverter.convert(response);
     } catch (RuntimeException cause) {
       var failure = new BusinessException(ErrorCode.EMAIL_DRAFT_GENERATION_FAILED);
