@@ -19,16 +19,23 @@ public interface CaseEvidenceDao {
       @Param("caseId") long caseId, @Param("userId") long userId);
 
   // 증빙자료의 상태: PENDING(저장 완료됬고, 검토 전), PROCESSING(검토 중), COMPLETED(성공), FAILED(실패)
-  // 자동 검토를 시작할 때 PENDING 상태인 증빙을 PROCESSING으로 전환할 때 사용.
-  int startAnalysis(@Param("caseId") long caseId, @Param("evidenceId") long evidenceId);
+  // description이 없는 PENDING 또는 FAILED 증빙을 PROCESSING으로 전환할 때 사용.
+  int startAnalysis(
+      @Param("caseId") long caseId,
+      @Param("evidenceId") long evidenceId,
+      @Param("analysisStatus") String analysisStatus);
 
   // PROCESSING 상태인 증빙자료에 검토 결과(description)를 저장하고 COMPLETED로 전환할 때 사용
-  // 일단, 관리자 AI가 도구로 호출하면 결과는 DB 저장 안할거고, 관리자 AI에게만 전달할 예정
+  // 최초 description만 저장하며, 이미 설명이 있는 증빙의 재검토 결과는 저장하지 않음
   int completeAnalysis(
       @Param("caseId") long caseId,
       @Param("evidenceId") long evidenceId,
-      @Param("description") String description);
+      @Param("description") String description,
+      @Param("analysisStatus") String analysisStatus);
 
   // 자동 검토에 실패하면 PROCESSING 상태인 증빙자료를 FAILED로 전환할 때 사용
-  int failAnalysis(@Param("caseId") long caseId, @Param("evidenceId") long evidenceId);
+  int failAnalysis(
+      @Param("caseId") long caseId,
+      @Param("evidenceId") long evidenceId,
+      @Param("analysisStatus") String analysisStatus);
 }

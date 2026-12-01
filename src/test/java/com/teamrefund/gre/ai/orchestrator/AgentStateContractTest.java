@@ -186,13 +186,7 @@ class AgentStateContractTest {
             null),
         new EvidenceAnalysisRequest(execution, context, List.of(9L)),
         new EvidenceAnalysisResult(
-            7L,
-            9L,
-            AgentResultStatus.FAILED,
-            "Unreadable",
-            List.of(),
-            List.of("Receipt"),
-            "EVIDENCE_UNREADABLE"),
+            7L, 9L, AgentResultStatus.FAILED, "Unreadable", "EVIDENCE_UNREADABLE"),
         new EmailDraftRequest(
             execution,
             context,

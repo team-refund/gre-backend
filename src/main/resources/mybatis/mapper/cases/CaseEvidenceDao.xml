@@ -49,29 +49,32 @@
 
     <update id="startAnalysis">
         UPDATE case_evidences
-        SET case_evidences_analysis_status = 'PROCESSING',
+        SET case_evidences_analysis_status = #{analysisStatus},
             updated_at = CURRENT_TIMESTAMP
         WHERE case_id = #{caseId}
           AND id = #{evidenceId}
-          AND case_evidences_analysis_status = 'PENDING'
+          AND case_evidences_analysis_status IN ('PENDING', 'FAILED')
+          AND (description IS NULL OR btrim(description) = '')
     </update>
 
     <update id="completeAnalysis">
         UPDATE case_evidences
-        SET case_evidences_analysis_status = 'COMPLETED',
+        SET case_evidences_analysis_status = #{analysisStatus},
             description = #{description, jdbcType=VARCHAR},
             updated_at = CURRENT_TIMESTAMP
         WHERE case_id = #{caseId}
           AND id = #{evidenceId}
           AND case_evidences_analysis_status = 'PROCESSING'
+          AND (description IS NULL OR btrim(description) = '')
     </update>
 
     <update id="failAnalysis">
         UPDATE case_evidences
-        SET case_evidences_analysis_status = 'FAILED',
+        SET case_evidences_analysis_status = #{analysisStatus},
             updated_at = CURRENT_TIMESTAMP
         WHERE case_id = #{caseId}
           AND id = #{evidenceId}
           AND case_evidences_analysis_status = 'PROCESSING'
+          AND (description IS NULL OR btrim(description) = '')
     </update>
 </mapper>

@@ -1,10 +1,9 @@
 package com.teamrefund.gre.controller.image;
 
 import com.teamrefund.gre.ai.analysis.EvidenceAnalysisResult;
-import com.teamrefund.gre.service.cases.CaseService;
+import com.teamrefund.gre.service.image.ImageAnalysisService;
 import java.security.Principal;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/dev/evidence-analysis")
 @RequiredArgsConstructor
 public class EvidenceAnalysisTestController {
-  private final CaseService caseService;
+  private final ImageAnalysisService imageAnalysisService;
 
   // 사진을 다시 업로드하지 않고, DB에 저장된 사건 ID와 증빙 ID로 분석을 요청합니다.
   @PostMapping("/{caseId}/{evidenceId}")
@@ -24,10 +23,7 @@ public class EvidenceAnalysisTestController {
       Principal principal,
       @PathVariable("caseId") long caseId,
       @PathVariable("evidenceId") long evidenceId) {
-    // 로그인한 사용자의 사건에 속한 증빙인지 확인합니다.
-    caseService.getEvidence(principal.getName(), caseId, evidenceId);
-
-    // TODO: 이미지 분석 Service를 작성한 뒤 호출하고 분석 결과를 반환합니다.
-    return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+    // Service에서 권한 확인, 사진 분석, 최초 설명 저장을 처리하고 결과를 반환합니다.
+    return ResponseEntity.ok(imageAnalysisService.analyze(principal.getName(), caseId, evidenceId));
   }
 }

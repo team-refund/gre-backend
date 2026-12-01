@@ -1,0 +1,143 @@
+package com.teamrefund.gre.service.image;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import com.teamrefund.gre.ai.image.ImageAnalysisAgent;
+import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
+import com.teamrefund.gre.dao.cases.CaseEvidenceDao;
+import com.teamrefund.gre.entity.cases.CaseEvidence;
+import com.teamrefund.gre.exception.BusinessException;
+import com.teamrefund.gre.exception.ErrorCode;
+import com.teamrefund.gre.service.cases.CaseService;
+import java.sql.Connection;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+class ImageAnalysisServiceTest {
+  private final CaseService cases = mock(CaseService.class);
+  private final CaseEvidenceDao evidences = mock(CaseEvidenceDao.class);
+  private final ImageAnalysisAgent agent = mock(ImageAnalysisAgent.class);
+  private final CaseEvidence evidence = new CaseEvidence();
+  private AnnotationConfigApplicationContext context;
+  private ImageAnalysisService service;
+  private PlatformTransactionManager transactions;
+
+  @BeforeEach
+  void setUp() throws Exception {
+    DataSource dataSource = mock(DataSource.class);
+    when(dataSource.getConnection())
+        .thenAnswer(
+            invocation -> {
+              Connection connection = mock(Connection.class);
+              when(connection.getAutoCommit()).thenReturn(true);
+              return connection;
+            });
+    transactions = new DataSourceTransactionManager(dataSource);
+    context = new AnnotationConfigApplicationContext();
+    context.register(Config.class);
+    context.registerBean(PlatformTransactionManager.class, () -> transactions);
+    context.registerBean(
+        ImageAnalysisService.class,
+        () -> new ImageAnalysisService(cases, evidences, agent, transactions));
+    context.refresh();
+    service = context.getBean(ImageAnalysisService.class);
+    evidence.setFileData(new byte[] {1, 2, 3});
+    evidence.setContentType("image/png");
+    when(cases.getEvidence("user", 1, 2)).thenReturn(evidence);
+    when(evidences.startAnalysis(1, 2, "PROCESSING"))
+        .thenAnswer(
+            invocation -> {
+              assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
+              return 1;
+            });
+    when(agent.analyze(evidence.getFileData(), "image/png"))
+        .thenAnswer(
+            invocation -> {
+              assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+              return "사진 분석 결과";
+            });
+    when(evidences.completeAnalysis(1, 2, "사진 분석 결과", "COMPLETED")).thenReturn(1);
+  }
+
+  @AfterEach
+  void close() {
+    context.close();
+  }
+
+  @Test
+  void savesFirstDescriptionWithAiCallOutsideTransaction() {
+    var result = service.analyze("user", 1, 2);
+    assertEquals(AgentResultStatus.COMPLETED, result.getStatus());
+    assertEquals("사진 분석 결과", result.getSummary());
+    var order = inOrder(evidences, agent);
+    order.verify(evidences).startAnalysis(1, 2, "PROCESSING");
+    order.verify(agent).analyze(evidence.getFileData(), "image/png");
+    order.verify(evidences).completeAnalysis(1, 2, "사진 분석 결과", "COMPLETED");
+    verify(evidences, never()).failAnalysis(anyLong(), anyLong(), anyString());
+  }
+
+  @Test
+  void reanalysisReturnsNewResultWithoutChangingOriginalDescriptionOrStatus() {
+    evidence.setDescription("최초 설명");
+    var result = service.analyze("user", 1, 2);
+    assertEquals(AgentResultStatus.COMPLETED, result.getStatus());
+    assertEquals("사진 분석 결과", result.getSummary());
+    assertEquals("최초 설명", evidence.getDescription());
+    verifyNoInteractions(evidences);
+  }
+
+  @Test
+  void failedAiCallMarksFirstAnalysisFailedAndHidesExceptionDetails() {
+    when(agent.analyze(any(), any())).thenThrow(new IllegalStateException("private error"));
+    var result = service.analyze("user", 1, 2);
+    assertEquals(AgentResultStatus.FAILED, result.getStatus());
+    assertEquals("EVIDENCE_ANALYSIS_FAILED", result.getSafeErrorCode());
+    assertFalse(result.getSummary().contains("private error"));
+    verify(evidences).failAnalysis(1, 2, "FAILED");
+    verify(evidences, never()).completeAnalysis(anyLong(), anyLong(), anyString(), anyString());
+  }
+
+  @Test
+  void emptyAiResultIsNotSaved() {
+    when(agent.analyze(any(), any())).thenReturn(" ");
+    assertEquals(AgentResultStatus.FAILED, service.analyze("user", 1, 2).getStatus());
+    verify(evidences).failAnalysis(1, 2, "FAILED");
+    verify(evidences, never()).completeAnalysis(anyLong(), anyLong(), anyString(), anyString());
+  }
+
+  @Test
+  void failedReanalysisLeavesOriginalStateUntouched() {
+    evidence.setDescription("최초 설명");
+    when(agent.analyze(any(), any())).thenThrow(new IllegalStateException());
+    assertEquals(AgentResultStatus.FAILED, service.analyze("user", 1, 2).getStatus());
+    verifyNoInteractions(evidences);
+  }
+
+  @Test
+  void cannotStartSameInitialAnalysisTwice() {
+    doReturn(0).when(evidences).startAnalysis(1, 2, "PROCESSING");
+    assertEquals("EVIDENCE_ANALYSIS_NOT_STARTED", service.analyze("user", 1, 2).getSafeErrorCode());
+    verifyNoInteractions(agent);
+  }
+
+  @Test
+  void rejectsUnownedEvidenceBeforeAnalysis() {
+    when(cases.getEvidence("user", 1, 2))
+        .thenThrow(new BusinessException(ErrorCode.CASE_NOT_FOUND));
+    assertThrows(BusinessException.class, () -> service.analyze("user", 1, 2));
+    verifyNoInteractions(evidences, agent);
+  }
+
+  @Configuration
+  @EnableTransactionManagement
+  static class Config {}
+}
