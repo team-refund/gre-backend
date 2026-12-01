@@ -7,9 +7,8 @@
         <result property="caseId" column="case_id"/>
         <result property="evidenceType" column="evidence_type"/>
         <result property="description" column="description"/>
-        <result property="originalFilename" column="original_filename"/>
-        <result property="storedFilename" column="stored_filename"/>
-        <result property="filePath" column="file_path"/>
+        <result property="filename" column="filename"/>
+        <result property="fileData" column="file_data" jdbcType="BINARY"/>
         <result property="fileSize" column="file_size"/>
         <result property="contentType" column="content_type"/>
         <result property="caseEvidencesAnalysisStatus" column="case_evidences_analysis_status"/>
@@ -19,18 +18,17 @@
 
     <insert id="insertEvidence" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         INSERT INTO case_evidences (
-            case_id, evidence_type, description, original_filename, stored_filename,
-            file_path, file_size, content_type
+            case_id, evidence_type, description, filename, file_data, file_size, content_type
         )
         VALUES (
-            #{caseId}, #{evidenceType}, #{description, jdbcType=VARCHAR}, #{originalFilename},
-            #{storedFilename}, #{filePath}, #{fileSize}, #{contentType, jdbcType=VARCHAR}
+            #{caseId}, #{evidenceType}, #{description, jdbcType=VARCHAR}, #{filename},
+            #{fileData, jdbcType=BINARY}, #{fileSize}, #{contentType, jdbcType=VARCHAR}
         )
     </insert>
 
     <select id="findByCaseIdAndEvidenceId" resultMap="caseEvidenceResultMap">
-        SELECT id, case_id, evidence_type, description, original_filename, stored_filename,
-               file_path, file_size, content_type, case_evidences_analysis_status,
+        SELECT id, case_id, evidence_type, description, filename, file_data,
+               file_size, content_type, case_evidences_analysis_status,
                created_at, updated_at
         FROM case_evidences
         WHERE case_id = #{caseId}
@@ -39,7 +37,7 @@
 
     <select id="findByCaseIdAndUserId" resultMap="caseEvidenceResultMap">
         SELECT evidence.id, evidence.case_id, evidence.evidence_type, evidence.description,
-               evidence.original_filename, evidence.stored_filename, evidence.file_path,
+               evidence.filename, evidence.file_data,
                evidence.file_size, evidence.content_type, evidence.case_evidences_analysis_status,
                evidence.created_at, evidence.updated_at
         FROM case_evidences evidence

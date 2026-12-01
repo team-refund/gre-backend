@@ -119,7 +119,7 @@ public class CaseController {
         detail.getRequirement(),
         latestRun == null ? null : new OrchestratorRunResponse(latestRun),
         drafts,
-        detail.getEvidences().stream().map(CaseEvidenceResponse::new).toList());
+        detail.getEvidences().stream().map(this::toEvidenceResponse).toList());
   }
 
   private CaseSummary toCaseSummary(Case item) {
@@ -165,8 +165,7 @@ public class CaseController {
     CaseEvidence saved =
         caseEvidenceService.save(principal.getName(), caseId, List.of(file)).getFirst();
     CaseEvidenceResponse response =
-        new CaseEvidenceResponse(
-            caseService.getEvidence(principal.getName(), caseId, saved.getId()));
+        toEvidenceResponse(caseService.getEvidence(principal.getName(), caseId, saved.getId()));
     return ResponseEntity.status(HttpStatus.CREATED).body(response);
   }
 
@@ -177,7 +176,7 @@ public class CaseController {
     List<CaseEvidence> evidences = caseService.listEvidences(principal.getName(), caseId);
     List<CaseEvidenceResponse> responses = new ArrayList<>();
     for (CaseEvidence evidence : evidences) {
-      CaseEvidenceResponse response = new CaseEvidenceResponse(evidence);
+      CaseEvidenceResponse response = toEvidenceResponse(evidence);
       responses.add(response);
     }
     return responses;
@@ -189,8 +188,7 @@ public class CaseController {
       Principal principal,
       @PathVariable("caseId") long caseId,
       @PathVariable("evidenceId") long evidenceId) {
-    return new CaseEvidenceResponse(
-        caseService.getEvidence(principal.getName(), caseId, evidenceId));
+    return toEvidenceResponse(caseService.getEvidence(principal.getName(), caseId, evidenceId));
   }
 
   // 사진첩에서 사용할 증빙 사진 원본을 반환합니다. 서버 저장 경로는 응답에 포함하지 않습니다.
@@ -207,7 +205,7 @@ public class CaseController {
         .header(
             HttpHeaders.CONTENT_DISPOSITION,
             ContentDisposition.inline()
-                .filename(result.getOriginalFilename(), StandardCharsets.UTF_8)
+                .filename(result.getFilename(), StandardCharsets.UTF_8)
                 .build()
                 .toString())
         .body(result.getFile());
@@ -339,5 +337,20 @@ public class CaseController {
   public ResponseEntity<Void> closeCase(
       @PathVariable("caseId") Long caseId, @RequestBody(required = false) JsonNode request) {
     return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+  }
+
+  private CaseEvidenceResponse toEvidenceResponse(CaseEvidence evidence) {
+    CaseEvidenceResponse response = new CaseEvidenceResponse();
+    response.setId(evidence.getId());
+    response.setCaseId(evidence.getCaseId());
+    response.setEvidenceType(evidence.getEvidenceType());
+    response.setDescription(evidence.getDescription());
+    response.setFilename(evidence.getFilename());
+    response.setFileSize(evidence.getFileSize());
+    response.setContentType(evidence.getContentType());
+    response.setAnalysisStatus(evidence.getCaseEvidencesAnalysisStatus());
+    response.setCreatedAt(evidence.getCreatedAt());
+    response.setUpdatedAt(evidence.getUpdatedAt());
+    return response;
   }
 }

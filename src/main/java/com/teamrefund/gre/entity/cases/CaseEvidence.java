@@ -10,9 +10,8 @@ public class CaseEvidence {
   private Long caseId;
   private String evidenceType;
   private String description;
-  private String originalFilename;
-  private String storedFilename;
-  private String filePath;
+  private String filename;
+  private byte[] fileData;
   private Long fileSize;
   private String contentType;
   private String caseEvidencesAnalysisStatus;

@@ -10,13 +10,10 @@ import com.teamrefund.gre.entity.cases.CaseEvidence;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.auth.ActiveUserService;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,7 +25,6 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class CaseEvidenceServiceTest {
-  @TempDir Path directory;
   private final ActiveUserService users = mock(ActiveUserService.class);
   private final CaseDao cases = mock(CaseDao.class);
   private final CaseEvidenceDao evidences = mock(CaseEvidenceDao.class);
@@ -52,8 +48,7 @@ class CaseEvidenceServiceTest {
     context.register(Config.class);
 
     context.registerBean(
-        CaseEvidenceService.class,
-        () -> new CaseEvidenceService(users, cases, evidences, directory.toString(), 1024));
+        CaseEvidenceService.class, () -> new CaseEvidenceService(users, cases, evidences, 1024));
     context.refresh();
     storage = context.getBean(CaseEvidenceService.class);
     transaction = new TransactionTemplate(context.getBean(TestTransactionManager.class));
@@ -76,25 +71,14 @@ class CaseEvidenceServiceTest {
     CaseEvidence evidence = saved.getFirst();
     assertNull(evidence.getDescription());
     assertEquals("PENDING", evidence.getCaseEvidencesAnalysisStatus());
-    assertEquals("photo.png", evidence.getOriginalFilename());
-    assertArrayEquals(photo.getBytes(), Files.readAllBytes(Path.of(evidence.getFilePath())));
+    assertEquals("photo.png", evidence.getFilename());
+    assertArrayEquals(photo.getBytes(), evidence.getFileData());
   }
 
   @Test
-  void outerRollbackRemovesOriginal() throws Exception {
-    transaction.executeWithoutResult(
-        status -> {
-          storage.save("user", 1, List.of(photo));
-          status.setRollbackOnly();
-        });
-    assertEquals(0, storedFileCount());
-  }
-
-  @Test
-  void databaseInsertFailureCleansUpFile() throws Exception {
+  void databaseInsertFailureReturnsSaveError() throws Exception {
     doReturn(0).when(evidences).insertEvidence(any());
     assertThrows(BusinessException.class, () -> storage.save("user", 1, List.of(photo)));
-    assertEquals(0, storedFileCount());
   }
 
   @Test
@@ -113,27 +97,24 @@ class CaseEvidenceServiceTest {
   }
 
   @Test
-  void anotherUsersCaseIsRejectedBeforeFileWrite() throws Exception {
+  void anotherUsersCaseIsRejectedBeforeInsert() throws Exception {
     when(cases.findByIdAndUserId(1, 3)).thenReturn(null);
     assertThrows(BusinessException.class, () -> storage.save("user", 1, List.of(photo)));
-    assertEquals(0, storedFileCount());
     verifyNoInteractions(evidences);
   }
 
   @Test
   void returnsStoredPhotoWithMimeTypeAndActualSize() throws Exception {
-    Path file = directory.resolve("photo.png");
     byte[] bytes = new byte[] {1, 2, 3};
-    Files.write(file, bytes);
     CaseEvidence evidence = new CaseEvidence();
-    evidence.setFilePath(file.toString());
-    evidence.setOriginalFilename("증빙 사진.png");
+    evidence.setFileData(bytes);
+    evidence.setFilename("증빙 사진.png");
     evidence.setContentType("image/png");
     when(evidences.findByCaseIdAndEvidenceId(1, 2)).thenReturn(evidence);
 
     var result = storage.getFile("user", 1, 2);
     assertEquals("image/png", result.getContentType());
-    assertEquals("증빙 사진.png", result.getOriginalFilename());
+    assertEquals("증빙 사진.png", result.getFilename());
     assertEquals(bytes.length, result.getFileSize());
     assertArrayEquals(bytes, result.getFile().getContentAsByteArray());
   }
@@ -141,7 +122,6 @@ class CaseEvidenceServiceTest {
   @Test
   void missingStoredPhotoReturnsNotFound() {
     CaseEvidence evidence = new CaseEvidence();
-    evidence.setFilePath(directory.resolve("missing.png").toString());
     evidence.setContentType("image/png");
     when(evidences.findByCaseIdAndEvidenceId(1, 2)).thenReturn(evidence);
     assertEquals(
@@ -164,12 +144,6 @@ class CaseEvidenceServiceTest {
         ErrorCode.CASE_EVIDENCE_NOT_FOUND,
         assertThrows(BusinessException.class, () -> storage.getFile("user", 1, 2)).getErrorCode());
     verify(evidences).findByCaseIdAndEvidenceId(1, 2);
-  }
-
-  private long storedFileCount() throws Exception {
-    try (var paths = Files.walk(directory)) {
-      return paths.filter(Files::isRegularFile).count();
-    }
   }
 
   @Configuration
