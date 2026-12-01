@@ -108,12 +108,11 @@ public class EmailDraftAgent {
     var context = buildContext(request, revision);
     DraftContent draft;
     try {
-      String outputFormat = responseConverter.getFormat() + "\nJSON의 첫 번째 필드에 summary를 작성하세요.";
       String response =
           chatClient
               .prompt()
               .system(draftPrompt)
-              .user(jsonMapper.writeValueAsString(context) + "\n\n" + outputFormat)
+              .user(jsonMapper.writeValueAsString(context) + "\n\n" + responseConverter.getFormat())
               .stream()
               .content()
               .doOnNext(
