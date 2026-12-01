@@ -7,6 +7,11 @@ import lombok.Getter;
 public class OrchestratorExecutionException extends RuntimeException {
   private final String safeErrorCode;
 
+  public OrchestratorExecutionException(String safeErrorCode, Throwable cause) {
+    super(safeErrorCode, cause);
+    this.safeErrorCode = safeErrorCode;
+  }
+
   public OrchestratorExecutionException(String safeErrorCode) {
     super(safeErrorCode);
     this.safeErrorCode = safeErrorCode;

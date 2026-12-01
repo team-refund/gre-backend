@@ -4,7 +4,7 @@ import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorEngine;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
-import com.teamrefund.gre.exception.OrchestratorExecutionException;
+import com.teamrefund.gre.exception.OrchestratorFailure;
 import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -69,10 +69,7 @@ public class OrchestratorRunWorker {
       log.info("대체된 Run 정상 중단. runId={}", runId);
     } catch (Exception exception) {
       log.error("Orchestrator run {} failed", runId, exception);
-      var errorCode =
-          exception instanceof OrchestratorExecutionException executionException
-              ? executionException.getSafeErrorCode()
-              : "ORCHESTRATOR_EXECUTION_FAILED";
+      var errorCode = OrchestratorFailure.classify(exception, "ORCHESTRATOR_EXECUTION_FAILED");
       recordFailure(runId, errorCode);
     } finally {
       // 메모리를 비운 뒤 구독자는 DB에 저장된 단계와 최종 상태를 조회합니다.

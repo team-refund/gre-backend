@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -143,9 +144,41 @@ class CaseReviewAgentTest {
   }
 
   @Test
+  void correctsInvalidOutputOnce() throws Exception {
+    when(model.call(any(Prompt.class)))
+        .thenReturn(
+            new ChatResponse(List.of(new Generation(new AssistantMessage("invalid json")))),
+            new ChatResponse(List.of(new Generation(new AssistantMessage(RESPONSE)))));
+    var agent = new CaseReviewAgent(ChatClient.builder(model), jsonMapper, "gpt-5.4-mini", "low");
+
+    assertThat(agent.review(source()).getCaseId()).isEqualTo(7L);
+
+    var prompts = ArgumentCaptor.forClass(Prompt.class);
+    verify(model, times(2)).call(prompts.capture());
+    assertThat(prompts.getAllValues().get(1).getUserMessage().getText())
+        .contains("Output JSON validation failed");
+  }
+
+  @Test
+  void correctsSchemaMismatchOnce() throws Exception {
+    when(model.call(any(Prompt.class)))
+        .thenReturn(
+            new ChatResponse(
+                List.of(
+                    new Generation(
+                        new AssistantMessage(RESPONSE.replace("\"caseId\":7", "\"caseId\":{}"))))),
+            new ChatResponse(List.of(new Generation(new AssistantMessage(RESPONSE)))));
+    var agent = new CaseReviewAgent(ChatClient.builder(model), jsonMapper, "gpt-5.4-mini", "low");
+
+    assertThat(agent.review(source()).getCaseId()).isEqualTo(7L);
+    verify(model, times(2)).call(any(Prompt.class));
+  }
+
+  @Test
   void rejectsNonJsonResponse() throws Exception {
     respond("not a structured response");
     var agent = new CaseReviewAgent(ChatClient.builder(model), jsonMapper, "gpt-5.4-mini", "low");
     assertThatThrownBy(() -> agent.review(source())).isInstanceOf(RuntimeException.class);
+    verify(model, times(2)).call(any(Prompt.class));
   }
 }

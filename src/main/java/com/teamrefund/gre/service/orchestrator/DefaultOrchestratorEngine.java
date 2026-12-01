@@ -9,6 +9,7 @@ import com.teamrefund.gre.ai.orchestrator.OrchestratorEngine;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.ai.policy.PolicySearchStatus;
 import com.teamrefund.gre.exception.OrchestratorExecutionException;
+import com.teamrefund.gre.exception.OrchestratorFailure;
 import com.teamrefund.gre.tool.policy.PolicyReviewTools;
 import com.teamrefund.gre.tool.review.CaseReviewTools;
 import java.util.LinkedHashMap;
@@ -54,7 +55,10 @@ public class DefaultOrchestratorEngine implements OrchestratorEngine {
               "FAILED",
               "사건 검토에 실패해 실행을 중단했습니다.",
               "CASE_REVIEW_FAILED"));
-      throw new OrchestratorExecutionException("CASE_REVIEW_FAILED");
+      throw new OrchestratorExecutionException(
+          OrchestratorFailure.isRetryable(review.getSafeErrorCode())
+              ? review.getSafeErrorCode()
+              : "CASE_REVIEW_FAILED");
     }
     // 현재 행동에 사용하지 않는 모델 응답 필드는 제거합니다. 이메일 작성 여부는 nextAction으로 판단합니다.
     if (decision != null && decision.getNextAction() != NextAction.DRAFT_EMAIL) {

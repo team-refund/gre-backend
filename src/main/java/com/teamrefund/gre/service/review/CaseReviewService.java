@@ -5,7 +5,7 @@ import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.ai.review.CaseReviewModel;
 import com.teamrefund.gre.ai.review.CaseReviewRequest;
 import com.teamrefund.gre.ai.review.CaseReviewResult;
-import com.teamrefund.gre.ai.review.CaseReviewSource;
+import com.teamrefund.gre.exception.OrchestratorFailure;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -47,7 +47,8 @@ public class CaseReviewService {
         throw new IllegalStateException("Case review input exceeds the model budget");
       }
       // 일시적인 통신 오류는 모델 요청의 SDK 재시도 이후에만 여기로 전파됩니다.
-      result = reviewAndValidate(source);
+      result = model.review(source);
+      validation.validateResult(source, result);
       // 모델이 누락하더라도 조회 생략·파일 원문 미분석 등의 한계는 결과에 남깁니다.
       var uncertainties = new ArrayList<>(result.getUncertainties());
       uncertainties.addAll(source.getLimitations());
@@ -71,7 +72,7 @@ public class CaseReviewService {
               List.of(),
               List.of(),
               source.getLimitations(),
-              FAILURE_CODE);
+              OrchestratorFailure.classify(exception, FAILURE_CODE));
     }
     // 콜백의 저장·전송 오류를 모델 실패로 오인하지 않도록 모델 처리 예외 범위 밖에서 호출합니다.
     publish(
@@ -90,36 +91,6 @@ public class CaseReviewService {
         result.getSafeErrorCode(),
         (System.nanoTime() - startedAt) / 1_000_000);
     return result;
-  }
-
-  /** 통신 재시도와 별개로, 읽기 전용 모델 응답의 형식·출처 오류는 한 번만 교정합니다. */
-  private CaseReviewResult reviewAndValidate(CaseReviewSource source) {
-    var result = model.review(source);
-    try {
-      validation.validateResult(source, result);
-      return result;
-    } catch (IllegalStateException exception) {
-      // 검증 서비스의 고정 코드만 전달하고 모델 응답 원문은 로그나 교정 지시에 넣지 않습니다.
-      log.warn(
-          "사건 검토 응답 교정 요청. caseId={}, validationError={}",
-          source.getCaseContext().getCaseId(),
-          exception.getMessage());
-      return correctResponse(source, exception.getMessage());
-    }
-  }
-
-  private CaseReviewResult correctResponse(CaseReviewSource source, String validationError) {
-    var corrected = model.review(source, validationError);
-    try {
-      validation.validateResult(source, corrected);
-      return corrected;
-    } catch (IllegalStateException exception) {
-      log.warn(
-          "사건 검토 응답 교정 실패. caseId={}, validationError={}",
-          source.getCaseContext().getCaseId(),
-          exception.getMessage());
-      throw exception;
-    }
   }
 
   /** 원문이나 분석 결과 전체 대신 현재 단계의 안전한 진행 요약만 전달합니다. */

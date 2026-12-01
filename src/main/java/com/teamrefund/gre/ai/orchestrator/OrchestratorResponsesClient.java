@@ -11,7 +11,7 @@ import java.util.Map;
 import org.springframework.ai.openai.setup.OpenAiSetup;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.JsonNode;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 지휘자 전용 Responses API 호출입니다. SDK가 일시적인 요청 오류만 최대 두 번 재시도합니다. */
@@ -48,13 +48,15 @@ public class OrchestratorResponsesClient {
     this.json = json;
   }
 
-  public JsonNode create(String model, Map<String, Object> body) {
+  public Map<String, Object> create(String model, Map<String, Object> body) {
     var builder = ResponseCreateParams.builder().model(model);
     body.forEach((key, value) -> builder.putAdditionalBodyProperty(key, JsonValue.from(value)));
     var response = client.responses().create(builder.build());
     try {
       // SDK의 Jackson 2 모델은 SDK 매퍼로 직렬화한 뒤 애플리케이션의 Jackson 3으로 읽습니다.
-      return json.readTree(ObjectMappers.jsonMapper().writeValueAsString(response));
+      return json.readValue(
+          ObjectMappers.jsonMapper().writeValueAsString(response),
+          new TypeReference<Map<String, Object>>() {});
     } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
       throw new IllegalStateException("Could not read orchestrator response", exception);
     }

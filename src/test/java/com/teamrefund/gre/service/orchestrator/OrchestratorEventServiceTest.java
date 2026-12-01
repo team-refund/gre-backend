@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class OrchestratorEventServiceTest {
   private final OrchestratorRunQueryService queries = mock(OrchestratorRunQueryService.class);
   private final OrchestratorEventService events = new OrchestratorEventService(queries);
+  private final OrchestratorRetryService retries = mock(OrchestratorRetryService.class);
   private final OrchestratorRun run = new OrchestratorRun();
   private MockMvc mvc;
 
@@ -39,7 +40,35 @@ class OrchestratorEventServiceTest {
                     "PROCESSING",
                     "Safe summary",
                     null)));
-    mvc = MockMvcBuilders.standaloneSetup(new OrchestratorRunController(queries, events)).build();
+    mvc =
+        MockMvcBuilders.standaloneSetup(new OrchestratorRunController(queries, events, retries))
+            .build();
+  }
+
+  @Test
+  void acceptsRetryAndReturnsNewRunId() throws Exception {
+    var next = new OrchestratorRun();
+    next.setId(12L);
+    next.setOrchestratorRunsStatus("PENDING");
+    when(retries.retry("test1", 11)).thenReturn(next);
+    mvc.perform(post("/api/orchestrator-runs/11/retry").principal(() -> "test1"))
+        .andExpect(status().isAccepted())
+        .andExpect(jsonPath("$.runId").value(12))
+        .andExpect(jsonPath("$.status").value("PENDING"));
+  }
+
+  @Test
+  void recoverableFailureExposesRetryFlagInSseAndQuery() throws Exception {
+    run.setOrchestratorRunsStatus("FAILED");
+    run.setErrorMessage("AI_RESPONSE_INVALID");
+    mvc.perform(get("/api/orchestrator-runs/11").principal(() -> "test1"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.retryable").value(true));
+    var response =
+        mvc.perform(get("/api/orchestrator-runs/11/events").principal(() -> "test1")).andReturn();
+    mvc.perform(asyncDispatch(response)).andExpect(status().isOk());
+    assertThat(response.getResponse().getContentAsString())
+        .contains("AI_RESPONSE_INVALID", "\"retryable\":true");
   }
 
   @Test

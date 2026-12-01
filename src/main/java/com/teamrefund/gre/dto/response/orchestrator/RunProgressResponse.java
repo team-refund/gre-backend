@@ -1,6 +1,7 @@
 package com.teamrefund.gre.dto.response.orchestrator;
 
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
+import com.teamrefund.gre.exception.OrchestratorFailure;
 import java.util.List;
 import lombok.Data;
 
@@ -13,8 +14,12 @@ public class RunProgressResponse {
   private String nextAction;
   private List<RunStepResponse> steps;
   private String safeErrorCode;
+  private boolean retryable;
 
   public RunProgressResponse(OrchestratorRun run, List<RunStepResponse> steps) {
+    retryable =
+        "FAILED".equals(run.getOrchestratorRunsStatus())
+            && OrchestratorFailure.isRetryable(run.getErrorMessage());
     runId = run.getId();
     caseId = run.getCaseId();
     status = run.getOrchestratorRunsStatus();

@@ -97,6 +97,13 @@ class CaseReviewServiceTest {
   }
 
   @Test
+  void preservesRecoverableTransportFailureCode() {
+    when(model.review(source)).thenThrow(new com.openai.errors.OpenAIIoException("timeout"));
+    assertThat(service.review("test1", request, null).getSafeErrorCode())
+        .isEqualTo("AI_REQUEST_FAILED");
+  }
+
+  @Test
   void reviewsCaseWithoutPhotosOrOtherEvidence() {
     source.getCaseContext().setEvidenceIds(List.of());
     source.setEvidences(List.of());
@@ -112,37 +119,13 @@ class CaseReviewServiceTest {
   }
 
   @Test
-  void rejectsUnknownEmailSource() {
+  void rejectsUnknownEmailSourceWithoutAnotherModelCall() {
     var result = result();
     result.getVerifiedFacts().getFirst().setSourceId("999");
     when(model.review(source)).thenReturn(result);
     assertThat(service.review("test1", request, null).getStatus())
         .isEqualTo(AgentResultStatus.FAILED);
-  }
-
-  @Test
-  void correctsInvalidSourceOnceBeforeReturningFailure() {
-    var invalid = result();
-    invalid.getVerifiedFacts().getFirst().setSourceId("999");
-    when(model.review(source)).thenReturn(invalid);
-    when(model.review(source, "UNKNOWN_FACT_SOURCE")).thenReturn(result());
-    assertThat(service.review("test1", request, progress::add).getStatus())
-        .isEqualTo(AgentResultStatus.COMPLETED);
     verify(model).review(source);
-    verify(model).review(source, "UNKNOWN_FACT_SOURCE");
-    assertThat(progress)
-        .extracting(AgentStepResult::getStatus)
-        .containsExactly("PROCESSING", "COMPLETED");
-  }
-
-  @Test
-  void stopsAfterOneInvalidResponseCorrection() {
-    when(model.review(source)).thenReturn(null);
-    when(model.review(source, "INVALID_REVIEW_RESPONSE_SHAPE")).thenReturn(null);
-    assertThat(service.review("test1", request, null).getStatus())
-        .isEqualTo(AgentResultStatus.FAILED);
-    verify(model).review(source);
-    verify(model).review(source, "INVALID_REVIEW_RESPONSE_SHAPE");
     verifyNoMoreInteractions(model);
   }
 

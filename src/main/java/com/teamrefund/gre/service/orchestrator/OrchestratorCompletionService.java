@@ -9,6 +9,7 @@ import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.entity.cases.Case;
 import com.teamrefund.gre.entity.cases.CaseInteraction;
+import com.teamrefund.gre.exception.AiResponseException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -69,7 +70,7 @@ public class OrchestratorCompletionService {
       saveQuestions(run.getCaseId(), runId, requiredInformation);
       requestUserInformation(refundCase);
     } else if (!requiredInformation.isEmpty()) {
-      throw new IllegalArgumentException("Questions require REQUEST_USER_INFO");
+      throw new AiResponseException("Questions require REQUEST_USER_INFO");
     }
     // 미연결 기능의 nextAction도 제안으로 저장합니다. Run 완료가 그 행동의 실행 완료를 뜻하지 않습니다.
     var snapshot =
@@ -109,7 +110,7 @@ public class OrchestratorCompletionService {
 
   private void validateQuestions(List<RequiredInformation> questions) {
     if (questions.size() != 1) {
-      throw new IllegalArgumentException("Expected exactly one question");
+      throw new AiResponseException("Expected exactly one question");
     }
     var keys = new HashSet<String>();
     for (var question : questions) {
@@ -122,13 +123,13 @@ public class OrchestratorCompletionService {
           || question.getQuestion().length() > 10000
           || question.getInputType() == null
           || !Set.of("TEXT", "SELECT", "FILE_UPLOAD").contains(question.getInputType())) {
-        throw new IllegalArgumentException("Invalid question");
+        throw new AiResponseException("Invalid question");
       }
       if ("SELECT".equals(question.getInputType())) {
         if (question.getOptions() == null
             || question.getOptions().isEmpty()
             || question.getOptions().size() > 100) {
-          throw new IllegalArgumentException("Expected selection options");
+          throw new AiResponseException("Expected selection options");
         }
         var values = new HashSet<String>();
         for (var option : question.getOptions()) {
@@ -138,7 +139,7 @@ public class OrchestratorCompletionService {
               || !values.add(option.getValue())
               || option.getLabel() == null
               || option.getLabel().isBlank()) {
-            throw new IllegalArgumentException("Invalid selection option");
+            throw new AiResponseException("Invalid selection option");
           }
         }
       }

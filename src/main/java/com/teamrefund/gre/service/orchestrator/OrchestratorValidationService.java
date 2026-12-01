@@ -4,6 +4,7 @@ import com.teamrefund.gre.ai.orchestrator.NextAction;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorDecision;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.ai.policy.PolicyReviewRequest;
+import com.teamrefund.gre.exception.AiResponseException;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
 
@@ -12,10 +13,10 @@ import org.springframework.stereotype.Service;
 public class OrchestratorValidationService {
   public void validateDecision(OrchestratorState state, OrchestratorDecision decision) {
     if (decision == null || decision.getNextAction() == null) {
-      throw new IllegalArgumentException("Orchestrator nextAction is required");
+      throw new AiResponseException("Orchestrator nextAction is required");
     }
     if (decision.getReason() == null || decision.getReason().isBlank()) {
-      throw new IllegalArgumentException("Orchestrator decision reason is empty");
+      throw new AiResponseException("Orchestrator decision reason is empty");
     }
     if (decision.getSupportingEvidenceIds() != null
         && !state
@@ -27,12 +28,12 @@ public class OrchestratorValidationService {
     if (decision.getNextAction() == NextAction.REQUEST_USER_INFO
         && (decision.getRequiredInformation() == null
             || decision.getRequiredInformation().size() != 1)) {
-      throw new IllegalArgumentException("Exactly one question is required");
+      throw new AiResponseException("Exactly one question is required");
     }
     if (decision.getNextAction() != NextAction.REQUEST_USER_INFO
         && decision.getRequiredInformation() != null
         && !decision.getRequiredInformation().isEmpty()) {
-      throw new IllegalArgumentException("Unexpected questions");
+      throw new AiResponseException("Unexpected questions");
     }
   }
 

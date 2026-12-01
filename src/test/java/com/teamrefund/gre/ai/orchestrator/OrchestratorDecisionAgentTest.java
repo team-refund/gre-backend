@@ -24,7 +24,7 @@ class OrchestratorDecisionAgentTest {
     doNothing().doThrow(new OrchestratorRunCancelledException(11)).when(check).run();
     when(client.create(anyString(), anyMap()))
         .thenReturn(
-            json.readTree(
+            response(
                 """
         {"status":"completed","output":[{"type":"function_call","name":"review_case","call_id":"c","arguments":"{}"}]}
         """));
@@ -46,6 +46,11 @@ class OrchestratorDecisionAgentTest {
           new PolicyReviewTools(mock(OrchestratorPolicyService.class)),
           "gpt-6.2-sol",
           "low");
+
+  private Map<String, Object> response(String text) {
+    return json.readValue(
+        text, new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
+  }
 
   private OrchestratorState state() {
     return new OrchestratorState(11, "CASE_CREATED", null, List.of());
@@ -99,13 +104,13 @@ class OrchestratorDecisionAgentTest {
                 result));
     when(client.create(eq("gpt-6.2-sol"), anyMap()))
         .thenReturn(
-            json.readTree(
+            response(
                 """
           {"status":"completed","output":[
            {"id":"rs_1","type":"reasoning","summary":[],"encrypted_content":"encrypted-test"},
            {"id":"fc_1","type":"function_call","call_id":"call_1","name":"review_case","arguments":"{}"}]}
           """),
-            json.readTree(decisionOutput()));
+            response(decisionOutput()));
     assertThat(agent.decide(state(), "한국어 지휘자 지시", context).getNextAction())
         .isEqualTo(NextAction.FINISH_RUN);
     assertThat(received.get()).isSameAs(review);
@@ -130,10 +135,32 @@ class OrchestratorDecisionAgentTest {
   }
 
   @Test
+  void invalidFinalJsonProducesRecoverableFailureCode() {
+    when(client.create(anyString(), anyMap()))
+        .thenReturn(
+            Map.of(
+                "status",
+                "completed",
+                "output",
+                List.of(
+                    Map.of(
+                        "type",
+                        "message",
+                        "content",
+                        List.of(Map.of("type", "output_text", "text", "invalid json"))))));
+    assertThatThrownBy(() -> agent.decide(state(), "Prompt", new ToolContext(Map.of())))
+        .isInstanceOfSatisfying(
+            com.teamrefund.gre.exception.OrchestratorExecutionException.class,
+            error -> assertThat(error.getSafeErrorCode()).isEqualTo("AI_RESPONSE_INVALID"));
+    verifyNoInteractions(reviews);
+    verify(client).create(anyString(), anyMap());
+  }
+
+  @Test
   void rejectsUnknownToolsWithoutRunningAnyService() {
     when(client.create(anyString(), anyMap()))
         .thenReturn(
-            json.readTree(
+            response(
                 """
       {"status":"completed","output":[{"type":"function_call","name":"send_email","call_id":"c","arguments":"{}"}]}
       """));
@@ -148,7 +175,7 @@ class OrchestratorDecisionAgentTest {
         .thenThrow(new OrchestratorRunCancelledException(11));
     when(client.create(anyString(), anyMap()))
         .thenReturn(
-            json.readTree(
+            response(
                 """
         {"status":"completed","output":[{"type":"function_call","name":"review_case","call_id":"c","arguments":"{}"}]}
         """));
@@ -168,7 +195,7 @@ class OrchestratorDecisionAgentTest {
   void incompleteResponsesAreNotTreatedAsCompletedDecisions() {
     when(client.create(anyString(), anyMap()))
         .thenReturn(
-            json.readTree(
+            response(
                 """
       {"status":"incomplete","output":[]}
       """));
@@ -200,7 +227,7 @@ class OrchestratorDecisionAgentTest {
                 new AgentExecutionContext(11L, 7L, "case-review", "orchestrator")));
     when(client.create(anyString(), anyMap()))
         .thenReturn(
-            json.readTree(
+            response(
                 """
       {"status":"completed","output":[{"type":"function_call","name":"review_case","call_id":"c","arguments":"{}"}]}
       """))

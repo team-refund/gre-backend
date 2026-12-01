@@ -88,6 +88,8 @@ public class OrchestratorEventService {
       response.setSafeErrorCode(
           error != null
                   && Set.of(
+                          "AI_REQUEST_FAILED",
+                          "AI_RESPONSE_INVALID",
                           "CASE_REVIEW_FAILED",
                           "POLICY_REVIEW_FAILED",
                           "CASE_ANALYSIS_FAILED",

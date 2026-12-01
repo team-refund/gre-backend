@@ -92,6 +92,23 @@ class OrchestratorRunWorkerTest {
   }
 
   @Test
+  void recordsRecoverableNetworkFailureAfterSdkRetries() {
+    when(engine.execute(any(), anyString(), any()))
+        .thenThrow(new com.openai.errors.OpenAIIoException("timeout"));
+    worker.execute(11);
+    verify(runs).markFailed(11, "AI_REQUEST_FAILED");
+    verifyNoInteractions(completion);
+  }
+
+  @Test
+  void recordsInvalidModelDecisionAsRecoverable() {
+    when(engine.execute(any(), anyString(), any()))
+        .thenThrow(new com.teamrefund.gre.exception.AiResponseException("invalid question"));
+    worker.execute(11);
+    verify(runs).markFailed(11, "AI_RESPONSE_INVALID");
+  }
+
+  @Test
   void doesNotExecuteUnclaimedRun() {
     when(runs.claimPending(11)).thenReturn(0);
     worker.execute(11);

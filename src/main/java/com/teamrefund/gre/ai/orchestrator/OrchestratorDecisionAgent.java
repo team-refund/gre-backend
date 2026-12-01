@@ -1,5 +1,7 @@
 package com.teamrefund.gre.ai.orchestrator;
 
+import com.teamrefund.gre.exception.OrchestratorExecutionException;
+import com.teamrefund.gre.exception.OrchestratorFailure;
 import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
 import com.teamrefund.gre.tool.policy.PolicyReviewTools;
 import com.teamrefund.gre.tool.review.CaseReviewTools;
@@ -16,8 +18,8 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Responses API에서 추론 결과를 보존하며 도구를 순차 실행하고 다음 행동을 반환합니다. */
@@ -63,7 +65,7 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
       CaseReviewTools.checkCancellation(toolContext);
       var output = requireCompletedOutput(response);
       // 추론과 도구 호출을 원래 순서대로 보존합니다. 다음 요청에는 도구 반환값까지 포함합니다.
-      output.forEach(item -> input.add(jsonMapper.convertValue(item, Object.class)));
+      input.addAll(output);
       if (!executeTools(state.getRunId(), output, input, toolContext)) {
         return readDecision(state.getRunId(), output);
       }
@@ -71,7 +73,7 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
     throw new IllegalStateException("Orchestrator tool round limit exceeded");
   }
 
-  private JsonNode requestResponse(
+  private Map<String, Object> requestResponse(
       long runId,
       int round,
       String systemPrompt,
@@ -107,45 +109,39 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
         "지휘자 모델 요청 완료. runId={}, round={}, status={}, elapsedMs={}",
         runId,
         round,
-        response.path("status").asString(),
+        response.get("status"),
         (System.nanoTime() - startedAt) / 1_000_000);
     return response;
   }
 
-  private JsonNode requireCompletedOutput(JsonNode response) {
-    if (!"completed".equals(response.path("status").asString())) {
+  private List<Map<String, Object>> requireCompletedOutput(Map<String, Object> response) {
+    if (!"completed".equals(response.get("status"))) {
       throw new IllegalStateException("Orchestrator response did not complete");
     }
-    var output = response.path("output");
-    if (!output.isArray()) {
+    var output = response.get("output");
+    if (!(output instanceof List<?>)) {
       throw new IllegalStateException("Orchestrator response has no output");
     }
-    return output;
+    return jsonMapper.convertValue(output, new TypeReference<List<Map<String, Object>>>() {});
   }
 
   /** 등록된 도구만 서버 컨텍스트로 실행합니다. 모델의 인수로 사용자·사건 범위를 바꾸지 않습니다. */
   private boolean executeTools(
-      long runId, JsonNode output, List<Object> input, ToolContext context) {
+      long runId, List<Map<String, Object>> output, List<Object> input, ToolContext context) {
     boolean calledTool = false;
     for (var item : output) {
-      if (!"function_call".equals(item.path("type").asString())) {
+      if (!"function_call".equals(item.get("type"))) {
         continue;
       }
       calledTool = true;
       CaseReviewTools.checkCancellation(context);
-      var tool = toolCallbacks.get(item.path("name").asString());
+      var tool = toolCallbacks.get(item.get("name"));
       if (tool == null) {
         throw new IllegalArgumentException("Unregistered orchestrator tool");
       }
-      var result = executeTool(runId, tool, item.path("arguments").asString(), context);
+      var result = executeTool(runId, tool, (String) item.get("arguments"), context);
       input.add(
-          Map.of(
-              "type",
-              "function_call_output",
-              "call_id",
-              item.path("call_id").asString(),
-              "output",
-              result));
+          Map.of("type", "function_call_output", "call_id", item.get("call_id"), "output", result));
     }
     return calledTool;
   }
@@ -178,19 +174,26 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
     }
   }
 
-  private OrchestratorDecision readDecision(long runId, JsonNode output) {
+  private OrchestratorDecision readDecision(long runId, List<Map<String, Object>> output) {
     var text = new StringBuilder();
     for (var item : output) {
-      if (!"message".equals(item.path("type").asString())) {
+      if (!"message".equals(item.get("type"))) {
         continue;
       }
-      for (var part : item.path("content")) {
-        if ("output_text".equals(part.path("type").asString())) {
-          text.append(part.path("text").asString());
+      for (var part :
+          jsonMapper.convertValue(
+              item.get("content"), new TypeReference<List<Map<String, Object>>>() {})) {
+        if ("output_text".equals(part.get("type"))) {
+          text.append(part.get("text"));
         }
       }
     }
-    var decision = decisionConverter.convert(text.toString());
+    OrchestratorDecision decision;
+    try {
+      decision = decisionConverter.convert(text.toString());
+    } catch (JacksonException exception) {
+      throw new OrchestratorExecutionException(OrchestratorFailure.AI_RESPONSE_INVALID, exception);
+    }
     log.info(
         "지휘자 판단 반환. runId={}, nextAction={}, questionCount={}, hasDraftPurpose={}",
         runId,

@@ -7,6 +7,8 @@ import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.ai.policy.PolicyReviewRequest;
 import com.teamrefund.gre.ai.policy.PolicyReviewResult;
 import com.teamrefund.gre.ai.policy.PolicySearchStatus;
+import com.teamrefund.gre.exception.OrchestratorExecutionException;
+import com.teamrefund.gre.exception.OrchestratorFailure;
 import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
 import java.net.URI;
 import java.util.List;
@@ -95,6 +97,10 @@ public class OrchestratorPolicyService {
           state.getRunId(),
           caseId,
           exception.getClass().getSimpleName());
+      var code = OrchestratorFailure.classify(exception, "POLICY_REVIEW_FAILED");
+      if (OrchestratorFailure.isRetryable(code)) {
+        throw new OrchestratorExecutionException(code, exception);
+      }
       return result(caseId, PolicySearchStatus.FAILED, "정책 검토를 완료하지 못했습니다.");
     }
   }
