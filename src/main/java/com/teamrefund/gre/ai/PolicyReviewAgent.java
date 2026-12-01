@@ -67,8 +67,12 @@ public class PolicyReviewAgent {
       PolicyReviewRequest policyReviewRequest, AgentExecutionContext agentExecutionContext) {
     long caseId = agentExecutionContext.getCaseId();
     PolicyRagResponse policyRagResponse = reviewPolicy(policyReviewRequest.getCaseAnalysis());
-    PolicyRagResult policyRagResult = saveReview(policyRagResponse, caseId);
-    return createOrchestratorResult(policyRagResult);
+    return saveReviewResult(policyRagResponse, caseId);
+  }
+
+  /** 모델 호출이 끝난 결과만 저장합니다. 지휘자는 별도 트랜잭션에서 취소 여부를 확인한 뒤 호출합니다. */
+  public PolicyReviewResult saveReviewResult(PolicyRagResponse response, long caseId) {
+    return createOrchestratorResult(saveReview(response, caseId));
   }
 
   public Long reviewAndSave(String caseAnalysis) {

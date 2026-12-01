@@ -28,6 +28,7 @@ public class DefaultOrchestratorEngine implements OrchestratorEngine {
   private final OrchestratorOwnerService owners;
   private final OrchestratorValidationService validation;
   private final JsonMapper jsonMapper;
+  private final OrchestratorRunService runs;
 
   @Override
   public Result execute(
@@ -116,6 +117,8 @@ public class DefaultOrchestratorEngine implements OrchestratorEngine {
         };
     return new ToolContext(
         Map.of(
+            CaseReviewTools.CHECK_CANCELLATION,
+                (Runnable) () -> runs.throwIfCancelled(state.getRunId()),
             PolicyReviewTools.STATE, state,
             CaseReviewTools.LOGIN_ID, loginId,
             CaseReviewTools.EXECUTION_CONTEXT, execution,

@@ -6,6 +6,9 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface OrchestratorRunDao {
+  java.util.List<Long> cancelOtherActiveRuns(
+      @Param("caseId") long caseId, @Param("runId") long runId);
+
   OrchestratorRun lockById(@Param("runId") long runId);
 
   int recoverInterrupted();

@@ -15,6 +15,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class CaseReviewTools {
+  public static final String CHECK_CANCELLATION = "checkRunCancellation";
+
   /** 서버에서 확인한 로그인 ID의 컨텍스트 키입니다. 모델이 직접 지정하지 않습니다. */
   public static final String LOGIN_ID = "loginId";
 
@@ -41,6 +43,7 @@ public class CaseReviewTools {
       name = "review_case",
       description = "현재 사건의 DB 정보와 저장된 이메일·증빙 설명을 정리합니다. 상태 변경이나 메일 발송은 수행하지 않습니다.")
   public CaseReviewResult reviewCase(ToolContext context) {
+    checkCancellation(context);
     // 도구 인수로 사용자나 사건을 받지 않고 서버가 주입한 컨텍스트를 사용합니다.
     var loginId = (String) context.getContext().get(LOGIN_ID);
     var execution = (AgentExecutionContext) context.getContext().get(EXECUTION_CONTEXT);
@@ -50,9 +53,16 @@ public class CaseReviewTools {
             loginId,
             new CaseReviewRequest(execution, null),
             progress instanceof Progress callback ? callback : null);
+    checkCancellation(context);
     if (context.getContext().get(RESULT) instanceof ResultConsumer consumer) {
       consumer.accept(result);
     }
     return result;
+  }
+
+  public static void checkCancellation(ToolContext context) {
+    if (context.getContext().get(CHECK_CANCELLATION) instanceof Runnable check) {
+      check.run();
+    }
   }
 }

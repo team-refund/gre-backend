@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.teamrefund.gre.ai.review.CaseReviewResult;
+import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
 import com.teamrefund.gre.service.orchestrator.OrchestratorPolicyService;
 import com.teamrefund.gre.service.review.CaseReviewService;
 import com.teamrefund.gre.tool.policy.PolicyReviewTools;
@@ -17,6 +18,23 @@ import org.springframework.ai.chat.model.ToolContext;
 import tools.jackson.databind.json.JsonMapper;
 
 class OrchestratorDecisionAgentTest {
+  @Test
+  void cancellationAfterModelResponsePreventsCallingTools() {
+    var check = mock(Runnable.class);
+    doNothing().doThrow(new OrchestratorRunCancelledException(11)).when(check).run();
+    when(client.create(anyString(), anyMap()))
+        .thenReturn(
+            json.readTree(
+                """
+        {"status":"completed","output":[{"type":"function_call","name":"review_case","call_id":"c","arguments":"{}"}]}
+        """));
+    var context = new ToolContext(Map.of(CaseReviewTools.CHECK_CANCELLATION, check));
+    assertThatThrownBy(() -> agent.decide(state(), "Prompt", context))
+        .isInstanceOf(OrchestratorRunCancelledException.class);
+    verifyNoInteractions(reviews);
+    verify(client).create(anyString(), anyMap());
+  }
+
   private final JsonMapper json = JsonMapper.builder().build();
   private final OrchestratorResponsesClient client = mock(OrchestratorResponsesClient.class);
   private final CaseReviewService reviews = mock(CaseReviewService.class);
@@ -122,6 +140,28 @@ class OrchestratorDecisionAgentTest {
     assertThatThrownBy(() -> agent.decide(state(), "Prompt", new ToolContext(Map.of())))
         .isInstanceOf(IllegalArgumentException.class);
     verifyNoInteractions(reviews);
+  }
+
+  @Test
+  void unwrapsToolCancellationInsteadOfTreatingItAsExecutionFailure() {
+    when(reviews.review(eq("test1"), any(), any()))
+        .thenThrow(new OrchestratorRunCancelledException(11));
+    when(client.create(anyString(), anyMap()))
+        .thenReturn(
+            json.readTree(
+                """
+        {"status":"completed","output":[{"type":"function_call","name":"review_case","call_id":"c","arguments":"{}"}]}
+        """));
+    var context =
+        new ToolContext(
+            Map.of(
+                CaseReviewTools.LOGIN_ID,
+                "test1",
+                CaseReviewTools.EXECUTION_CONTEXT,
+                new AgentExecutionContext(11L, 7L, "case-review", "orchestrator")));
+    assertThatThrownBy(() -> agent.decide(state(), "Prompt", context))
+        .isInstanceOf(OrchestratorRunCancelledException.class);
+    verify(client).create(anyString(), anyMap());
   }
 
   @Test

@@ -25,6 +25,7 @@ public class PolicyReviewTools {
       description =
           "사건 검토 성공 후 호출합니다. 현재 사건 검토 결과로 공식 정책을 검색하고 적용 여부를 검토·저장합니다. eBay 이외 사이트는 미평가로 반환합니다. 이메일은 발송하지 않습니다.")
   public PolicyReviewResult reviewPolicy(ToolContext context) {
+    CaseReviewTools.checkCancellation(context);
     var state = (OrchestratorState) context.getContext().get(STATE);
     // 같은 Run에서 이미 완료한 정책 검토는 다시 저장하지 않습니다. FAILED도 반복 호출하지 않습니다.
     if (state.getPolicyReviewResult() != null) {
@@ -38,6 +39,7 @@ public class PolicyReviewTools {
     var progress = (CaseReviewTools.Progress) context.getContext().get(CaseReviewTools.PROGRESS);
     publish(progress, "PROCESSING", "공식 정책을 검색하고 적용 조건을 검토하고 있습니다.", null);
     var result = service.review(state);
+    CaseReviewTools.checkCancellation(context);
     state.setPolicyReviewResult(result);
     boolean failed = result.getSearchStatus() == PolicySearchStatus.FAILED;
     publish(

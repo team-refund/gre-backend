@@ -22,7 +22,11 @@ class DefaultOrchestratorEngineTest {
   private final OrchestratorOwnerService owners = mock(OrchestratorOwnerService.class);
   private final DefaultOrchestratorEngine engine =
       new DefaultOrchestratorEngine(
-          model, owners, new OrchestratorValidationService(), JsonMapper.builder().build());
+          model,
+          owners,
+          new OrchestratorValidationService(),
+          JsonMapper.builder().build(),
+          mock(OrchestratorRunService.class));
 
   private OrchestratorState state() {
     when(owners.requireLoginId(any())).thenReturn("test1");

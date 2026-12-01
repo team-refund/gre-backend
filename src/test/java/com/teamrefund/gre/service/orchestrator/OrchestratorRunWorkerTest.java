@@ -8,6 +8,7 @@ import com.teamrefund.gre.ai.orchestrator.*;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.exception.OrchestratorExecutionException;
+import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
 import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
@@ -95,6 +96,16 @@ class OrchestratorRunWorkerTest {
     when(runs.claimPending(11)).thenReturn(0);
     worker.execute(11);
     verifyNoInteractions(engine, events, completion, contexts);
+  }
+
+  @Test
+  void cancelledExecutionDoesNotSaveFailureOrCompleteAndClearsMemory() {
+    when(engine.execute(any(), anyString(), any()))
+        .thenThrow(new OrchestratorRunCancelledException(11));
+    worker.execute(11);
+    verify(runs, never()).markFailed(anyLong(), anyString());
+    verifyNoInteractions(completion);
+    assertThat(states.getSteps(11)).isEmpty();
   }
 
   @Test

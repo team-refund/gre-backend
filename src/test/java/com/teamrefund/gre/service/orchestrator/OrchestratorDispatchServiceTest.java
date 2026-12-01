@@ -22,12 +22,13 @@ class OrchestratorDispatchServiceTest {
   private final OrchestratorRunDao runs = mock(OrchestratorRunDao.class);
   private final OrchestratorRunWorker worker = mock(OrchestratorRunWorker.class);
   private final TaskExecutor executor = mock(TaskExecutor.class);
+  private final OrchestratorEventService events = mock(OrchestratorEventService.class);
 
   @SuppressWarnings("unchecked")
   private final ObjectProvider<OrchestratorEngine> engines = mock(ObjectProvider.class);
 
   private final OrchestratorDispatchService dispatch =
-      new OrchestratorDispatchService(runs, worker, executor, engines);
+      new OrchestratorDispatchService(runs, worker, executor, engines, events);
 
   @Test
   void executesOnlyAfterCommitAndDiscardsRolledBackEvents() {

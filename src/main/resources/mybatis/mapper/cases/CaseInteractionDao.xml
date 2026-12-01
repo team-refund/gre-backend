@@ -122,4 +122,8 @@
         FROM case_interactions
         WHERE case_id = #{caseId} AND id = #{interactionId}
     </select>
+    <update id="cancelPendingByCaseId">
+        UPDATE case_interactions SET case_interactions_status = 'CANCELLED'
+        WHERE case_id = #{caseId} AND case_interactions_status = 'PENDING'
+    </update>
 </mapper>

@@ -23,7 +23,8 @@ public class OrchestratorRunController {
   @GetMapping("/{runId}")
   public OrchestratorRunResponse getRun(Principal principal, @PathVariable("runId") long runId) {
     var run = runQueryService.getRun(principal.getName(), runId);
-    return new OrchestratorRunResponse(run, runQueryService.getSteps(run));
+    return new OrchestratorRunResponse(
+        run, runQueryService.getSteps(run), runQueryService.getCaseSummary(run));
   }
 
   // AI 실행 상태 변경을 SSE로 구독합니다.

@@ -7,6 +7,7 @@ import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.ai.policy.PolicyReviewRequest;
 import com.teamrefund.gre.ai.policy.PolicyReviewResult;
 import com.teamrefund.gre.ai.policy.PolicySearchStatus;
+import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
@@ -42,6 +43,7 @@ public class OrchestratorPolicyService {
   private final OrchestratorOwnerService owners;
   private final OrchestratorValidationService validation;
   private final JsonMapper json;
+  private final OrchestratorPolicyPersistenceService persistence;
 
   public PolicyReviewResult review(OrchestratorState state) {
     validation.validateState(state);
@@ -68,7 +70,8 @@ public class OrchestratorPolicyService {
       validation.validatePolicyReviewRequest(request);
       var execution =
           new AgentExecutionContext(state.getRunId(), caseId, "policy-review", "orchestrator");
-      var result = agent.reviewAndSave(request, execution);
+      var response = agent.reviewPolicy(request.getCaseAnalysis());
+      var result = persistence.save(response, execution);
       if (result == null
           || !Objects.equals(result.getCaseId(), caseId)
           || result.getPolicyRagResultId() == null
@@ -83,6 +86,8 @@ public class OrchestratorPolicyService {
           result.getSearchStatus(),
           (System.nanoTime() - startedAt) / 1_000_000);
       return result;
+    } catch (OrchestratorRunCancelledException exception) {
+      throw exception;
     } catch (RuntimeException exception) {
       // 정책 저장까지 포함한 도구 전체는 재시도하지 않습니다. 모델 요청의 일시 오류만 SDK가 재시도합니다.
       log.warn(

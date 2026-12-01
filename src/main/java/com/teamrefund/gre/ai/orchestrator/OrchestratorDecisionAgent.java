@@ -1,5 +1,6 @@
 package com.teamrefund.gre.ai.orchestrator;
 
+import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
 import com.teamrefund.gre.tool.policy.PolicyReviewTools;
 import com.teamrefund.gre.tool.review.CaseReviewTools;
 import java.util.ArrayList;
@@ -13,6 +14,7 @@ import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
@@ -56,7 +58,9 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
     input.add(Map.of("role", "user", "content", jsonMapper.writeValueAsString(state)));
     var definitions = toolCallbacks.values().stream().map(this::createToolDefinition).toList();
     for (int round = 1; round <= MAX_RESPONSE_ROUNDS; round++) {
+      CaseReviewTools.checkCancellation(toolContext);
       var response = requestResponse(state.getRunId(), round, systemPrompt, input, definitions);
+      CaseReviewTools.checkCancellation(toolContext);
       var output = requireCompletedOutput(response);
       // 추론과 도구 호출을 원래 순서대로 보존합니다. 다음 요청에는 도구 반환값까지 포함합니다.
       output.forEach(item -> input.add(jsonMapper.convertValue(item, Object.class)));
@@ -128,6 +132,7 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
         continue;
       }
       calledTool = true;
+      CaseReviewTools.checkCancellation(context);
       var tool = toolCallbacks.get(item.path("name").asString());
       if (tool == null) {
         throw new IllegalArgumentException("Unregistered orchestrator tool");
@@ -158,6 +163,11 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
           (System.nanoTime() - startedAt) / 1_000_000);
       return result;
     } catch (RuntimeException exception) {
+      // Spring 도구 콜백이 감싼 정상 취소도 Worker의 취소 경로로 전달합니다.
+      if (NestedExceptionUtils.getMostSpecificCause(exception)
+          instanceof OrchestratorRunCancelledException cancelled) {
+        throw cancelled;
+      }
       log.warn(
           "지휘자 도구 실행 오류. runId={}, tool={}, errorType={}, elapsedMs={}",
           runId,

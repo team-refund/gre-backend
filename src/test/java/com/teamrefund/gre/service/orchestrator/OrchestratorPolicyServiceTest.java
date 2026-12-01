@@ -17,9 +17,15 @@ import tools.jackson.databind.json.JsonMapper;
 class OrchestratorPolicyServiceTest {
   private final PolicyReviewAgent agent = mock(PolicyReviewAgent.class);
   private final OrchestratorOwnerService owners = mock(OrchestratorOwnerService.class);
+  private final OrchestratorPolicyPersistenceService persistence =
+      mock(OrchestratorPolicyPersistenceService.class);
   private final OrchestratorPolicyService service =
       new OrchestratorPolicyService(
-          agent, owners, new OrchestratorValidationService(), JsonMapper.builder().build());
+          agent,
+          owners,
+          new OrchestratorValidationService(),
+          JsonMapper.builder().build(),
+          persistence);
 
   private OrchestratorState state(String site) {
     var state =
@@ -62,19 +68,16 @@ class OrchestratorPolicyServiceTest {
   @Test
   void passesActualReviewAndServerExecutionScopeAndKeepsNoPolicyAsNormalResult() {
     var state = state("https://www.ebay.com/item/123");
-    when(agent.reviewAndSave(any(PolicyReviewRequest.class), any()))
-        .thenReturn(result(PolicySearchStatus.POLICY_NOT_FOUND));
+    when(persistence.save(any(), any())).thenReturn(result(PolicySearchStatus.POLICY_NOT_FOUND));
     assertThat(service.review(state).getSearchStatus())
         .isEqualTo(PolicySearchStatus.POLICY_NOT_FOUND);
-    var order = inOrder(owners, agent);
+    var order = inOrder(owners, agent, persistence);
     order.verify(owners).requireLoginId(state);
+    order.verify(agent).reviewPolicy(contains("Actual case review"));
     order
-        .verify(agent)
-        .reviewAndSave(
-            argThat(
-                request ->
-                    request.getCaseAnalysis().contains("Actual case review")
-                        && request.getPlatform().equals("EBAY")),
+        .verify(persistence)
+        .save(
+            any(),
             argThat(
                 execution ->
                     execution.getRunId() == 11L
@@ -114,19 +117,19 @@ class OrchestratorPolicyServiceTest {
 
   @Test
   void modelOrSaveFailureReturnsSafeFailureWithoutRepeatingTheSave() {
-    when(agent.reviewAndSave(any(PolicyReviewRequest.class), any()))
-        .thenThrow(new IllegalStateException("secret"));
+    when(agent.reviewPolicy(anyString())).thenThrow(new IllegalStateException("secret"));
     var result = service.review(state("ebay.com"));
     assertThat(result.getSearchStatus()).isEqualTo(PolicySearchStatus.FAILED);
     assertThat(result.getSearchNote()).doesNotContain("secret");
-    verify(agent).reviewAndSave(any(PolicyReviewRequest.class), any());
+    verify(agent).reviewPolicy(anyString());
+    verifyNoInteractions(persistence);
   }
 
   @Test
   void rejectsResultBelongingToAnotherCase() {
     var result = result(PolicySearchStatus.EVIDENCE_SUFFICIENT);
     result.setCaseId(99L);
-    when(agent.reviewAndSave(any(PolicyReviewRequest.class), any())).thenReturn(result);
+    when(persistence.save(any(), any())).thenReturn(result);
     assertThat(service.review(state("ebay.com")).getSearchStatus())
         .isEqualTo(PolicySearchStatus.FAILED);
   }

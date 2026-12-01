@@ -21,17 +21,52 @@ public class OrchestratorRunQueryService {
   private final OrchestratorStateService states;
   private final JsonMapper jsonMapper;
 
+  public String getCaseSummary(OrchestratorRun run) {
+    if (!"COMPLETED".equals(run.getOrchestratorRunsStatus()) || run.getResultData() == null) {
+      return null;
+    }
+    var summary =
+        jsonMapper
+            .readTree(run.getResultData())
+            .path("result")
+            .path("caseReviewResult")
+            .path("summary");
+    return summary.isString() ? summary.asString() : null;
+  }
+
   public List<AgentStepResult> getSteps(OrchestratorRun run) {
     // 실행 중에는 메모리의 최신 단계를 우선하고, 종료 후에는 DB 스냅샷을 사용합니다.
     var live = states.getSteps(run.getId());
     if (!live.isEmpty() || run.getResultData() == null) {
-      return live;
+      return applyCancellation(run, live);
     }
     var snapshot = jsonMapper.readTree(run.getResultData()).path("steps");
     if (!snapshot.isArray()) {
       return List.of();
     }
-    return Arrays.asList(jsonMapper.treeToValue(snapshot, AgentStepResult[].class));
+    return applyCancellation(
+        run, Arrays.asList(jsonMapper.treeToValue(snapshot, AgentStepResult[].class)));
+  }
+
+  private List<AgentStepResult> applyCancellation(
+      OrchestratorRun run, List<AgentStepResult> steps) {
+    if (!"CANCELLED".equals(run.getOrchestratorRunsStatus())) {
+      return steps;
+    }
+    return steps.stream()
+        .map(
+            step ->
+                "PROCESSING".equals(step.getStatus())
+                    ? new AgentStepResult(
+                        step.getStepId(),
+                        step.getParentStepId(),
+                        step.getAgentOrTool(),
+                        step.getLabel(),
+                        "CANCELLED",
+                        "새 요청으로 대체되어 실행을 중단했습니다.",
+                        null)
+                    : step)
+        .toList();
   }
 
   public OrchestratorRun getRun(String loginId, long runId) {

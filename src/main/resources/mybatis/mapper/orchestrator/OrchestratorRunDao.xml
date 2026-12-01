@@ -127,4 +127,13 @@
         WHERE id = #{runId}
         FOR UPDATE
     </select>
+    <!-- 사건 잠금을 보유한 등록 트랜잭션에서 실행합니다. 이미 종료된 Run은 보존합니다. -->
+    <select id="cancelOtherActiveRuns" resultType="long" affectData="true" flushCache="true">
+        UPDATE orchestrator_runs
+        SET orchestrator_runs_status = 'CANCELLED', next_action = NULL,
+            error_message = NULL, completed_at = now(), updated_at = now()
+        WHERE case_id = #{caseId} AND id != #{runId}
+          AND orchestrator_runs_status IN ('PENDING', 'PROCESSING')
+        RETURNING id
+    </select>
 </mapper>

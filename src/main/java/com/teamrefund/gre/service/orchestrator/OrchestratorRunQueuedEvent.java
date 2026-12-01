@@ -1,5 +1,6 @@
 package com.teamrefund.gre.service.orchestrator;
 
+import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 
@@ -8,4 +9,9 @@ import lombok.Data;
 @AllArgsConstructor
 public class OrchestratorRunQueuedEvent {
   private long runId;
+  private List<Long> cancelledRunIds;
+
+  public OrchestratorRunQueuedEvent(long runId) {
+    this(runId, List.of());
+  }
 }

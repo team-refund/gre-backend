@@ -95,4 +95,19 @@ class OrchestratorEventServiceTest {
     events.publish(11);
     verifyNoInteractions(queries);
   }
+
+  @Test
+  void cancellationPublishesTerminalStateAndClosesSubscription() throws Exception {
+    var response =
+        mvc.perform(get("/api/orchestrator-runs/11/events").principal(() -> "test1"))
+            .andExpect(request().asyncStarted())
+            .andReturn();
+    run.setOrchestratorRunsStatus("CANCELLED");
+    events.publish(11);
+    mvc.perform(asyncDispatch(response)).andExpect(status().isOk());
+    assertThat(response.getResponse().getContentAsString()).contains("CANCELLED");
+    clearInvocations(queries);
+    events.publish(11);
+    verifyNoInteractions(queries);
+  }
 }

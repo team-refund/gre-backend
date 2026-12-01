@@ -5,6 +5,7 @@ import com.teamrefund.gre.ai.orchestrator.OrchestratorEngine;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.exception.OrchestratorExecutionException;
+import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -64,6 +65,8 @@ public class OrchestratorRunWorker {
           run.getCaseId(),
           result.getNextAction(),
           (System.nanoTime() - startedAt) / 1_000_000);
+    } catch (OrchestratorRunCancelledException exception) {
+      log.info("대체된 Run 정상 중단. runId={}", runId);
     } catch (Exception exception) {
       log.error("Orchestrator run {} failed", runId, exception);
       var errorCode =
@@ -80,9 +83,11 @@ public class OrchestratorRunWorker {
 
   /** 단계 스냅샷을 DB에 저장한 뒤 알립니다. 저장 실패는 실행 오류로 전달합니다. */
   private void recordProgress(long runId, AgentStepResult step) {
+    throwIfCancelled(runId);
     states.update(runId, step);
     var snapshot = Map.of("steps", states.getSteps(runId));
     if (runs.updateProgress(runId, jsonMapper.writeValueAsString(snapshot)) != 1) {
+      throwIfCancelled(runId);
       throw new IllegalStateException("Run progress was not saved");
     }
     log.info(
@@ -96,6 +101,10 @@ public class OrchestratorRunWorker {
 
   /** 실패 단계 저장이 실패해도 Run의 최종 실패 상태 기록은 시도합니다. */
   private void recordFailure(long runId, String errorCode) {
+    var run = runs.findById(runId);
+    if (run != null && "CANCELLED".equals(run.getOrchestratorRunsStatus())) {
+      return;
+    }
     try {
       states.update(
           runId,
@@ -111,6 +120,13 @@ public class OrchestratorRunWorker {
           runId, jsonMapper.writeValueAsString(Map.of("steps", states.getSteps(runId))));
     } finally {
       runs.markFailed(runId, errorCode);
+    }
+  }
+
+  private void throwIfCancelled(long runId) {
+    var run = runs.findById(runId);
+    if (run != null && "CANCELLED".equals(run.getOrchestratorRunsStatus())) {
+      throw new OrchestratorRunCancelledException(runId);
     }
   }
 }

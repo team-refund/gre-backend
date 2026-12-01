@@ -1,15 +1,20 @@
 package com.teamrefund.gre.controller.cases;
 
+import com.teamrefund.gre.ai.policy.ClauseReview;
+import com.teamrefund.gre.ai.policy.PolicyClause;
 import com.teamrefund.gre.dto.request.cases.CaseInteractionAnswerRequest;
 import com.teamrefund.gre.dto.request.cases.CaseRegistrationRequest;
 import com.teamrefund.gre.dto.request.cases.CaseRequirementUpdateRequest;
 import com.teamrefund.gre.dto.response.cases.CaseDetailResponse;
 import com.teamrefund.gre.dto.response.cases.CaseDetailResponse.EmailDraftSummary;
 import com.teamrefund.gre.dto.response.cases.CaseEvidenceResponse;
+import com.teamrefund.gre.dto.response.cases.CaseHistoryPageResponse;
 import com.teamrefund.gre.dto.response.cases.CaseInteractionPageResponse;
 import com.teamrefund.gre.dto.response.cases.CaseInteractionResponse;
 import com.teamrefund.gre.dto.response.cases.CaseListResponse;
 import com.teamrefund.gre.dto.response.cases.CaseListResponse.CaseSummary;
+import com.teamrefund.gre.dto.response.cases.CasePolicyReviewResponse;
+import com.teamrefund.gre.dto.response.cases.CasePolicyReviewResponse.PolicyEvidence;
 import com.teamrefund.gre.dto.response.cases.CaseRegistrationResponse;
 import com.teamrefund.gre.dto.response.cases.CaseRunAcceptedResponse;
 import com.teamrefund.gre.dto.response.orchestrator.OrchestratorRunResponse;
@@ -17,11 +22,13 @@ import com.teamrefund.gre.entity.cases.Case;
 import com.teamrefund.gre.service.cases.CaseInteractionService;
 import com.teamrefund.gre.service.cases.CaseRegistrationService;
 import com.teamrefund.gre.service.cases.CaseRequirementService;
+import com.teamrefund.gre.service.cases.CaseResultQueryService;
 import com.teamrefund.gre.service.cases.CaseService;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.security.Principal;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -47,6 +54,7 @@ public class CaseController {
   private final JsonMapper jsonMapper;
   private final CaseRegistrationService caseRegistrationService;
   private final CaseRequirementService caseRequirementService;
+  private final CaseResultQueryService resultQueryService;
 
   // 새 환불 사건을 등록합니다.
   @PostMapping
@@ -118,11 +126,24 @@ public class CaseController {
 
   // 사건 상태 변경 이력을 조회합니다.
   @GetMapping("/{caseId}/histories")
-  public ResponseEntity<Void> listHistories(
-      @PathVariable("caseId") Long caseId,
-      @RequestParam(name = "page", required = false) Integer page,
-      @RequestParam(name = "size", required = false) Integer size) {
-    return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+  public CaseHistoryPageResponse listHistories(
+      Principal principal,
+      @PathVariable("caseId") long caseId,
+      @RequestParam(name = "page", defaultValue = "0") int page,
+      @RequestParam(name = "size", defaultValue = "20") int size) {
+    var result = resultQueryService.listHistories(principal.getName(), caseId, page, size);
+    var items =
+        result.getItems().stream()
+            .map(
+                item ->
+                    new CaseHistoryPageResponse.History(
+                        item.getId(),
+                        item.getCaseId(),
+                        item.getCaseTimelineStatus(),
+                        item.getDescription(),
+                        item.getCreatedAt()))
+            .toList();
+    return new CaseHistoryPageResponse(items, page, size, result.getTotal());
   }
 
   // 사진 증빙을 사건에 연결하고 저장 후 분석을 시작합니다.
@@ -212,8 +233,52 @@ public class CaseController {
 
   // 사건의 정책 근거와 검토 결과를 조회합니다.
   @GetMapping("/{caseId}/policy-evidences")
-  public ResponseEntity<Void> listPolicyEvidences(@PathVariable("caseId") Long caseId) {
-    return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+  public CasePolicyReviewResponse listPolicyEvidences(
+      Principal principal,
+      @PathVariable("caseId") long caseId,
+      @RequestParam(name = "runId", required = false) Long runId) {
+    var result = resultQueryService.getPolicyReview(principal.getName(), caseId, runId);
+    var run = result.getRun();
+    var review = result.getReview();
+    var reviews =
+        review == null || review.getReviews() == null
+            ? List.<ClauseReview>of()
+            : review.getReviews();
+    var items =
+        review == null || review.getClauses() == null
+            ? List.<PolicyEvidence>of()
+            : review.getClauses().stream()
+                .map(clause -> toPolicyEvidence(clause, reviews))
+                .toList();
+    return new CasePolicyReviewResponse(
+        caseId,
+        run == null ? null : run.getId(),
+        run == null ? null : run.getOrchestratorRunsStatus(),
+        run == null ? null : run.getCompletedAt(),
+        review == null ? null : review.getPolicyRagResultId(),
+        review == null || review.getSearchStatus() == null ? null : review.getSearchStatus().name(),
+        review == null ? null : review.getSearchNote(),
+        review == null ? null : review.getEvidenceGaps(),
+        items);
+  }
+
+  /** Run 스냅샷의 정책 원문과 조항별 판단을 chunkId로 연결해 화면 DTO로 변환합니다. */
+  private PolicyEvidence toPolicyEvidence(PolicyClause clause, List<ClauseReview> reviews) {
+    var review =
+        reviews.stream()
+            .filter(item -> Objects.equals(item.getChunkId(), clause.getChunkId()))
+            .findFirst()
+            .orElse(null);
+    return new PolicyEvidence(
+        clause.getChunkId(),
+        clause.getPolicyName(),
+        clause.getOriginalTextEn(),
+        clause.getOfficialUrl(),
+        review == null || review.getApplicability() == null
+            ? null
+            : review.getApplicability().name(),
+        review == null ? null : review.getReason(),
+        review == null ? null : review.getMissingInformation());
   }
 
   // 판매자 회신 분석과 사건 재판단을 요청합니다.

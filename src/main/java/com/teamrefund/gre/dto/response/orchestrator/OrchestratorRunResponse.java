@@ -17,12 +17,19 @@ public class OrchestratorRunResponse {
   Instant updatedAt;
   Instant completedAt;
   List<RunStepResponse> steps;
+  String caseSummary;
 
   public OrchestratorRunResponse(OrchestratorRun run) {
     this(run, List.of());
   }
 
   public OrchestratorRunResponse(OrchestratorRun run, List<AgentStepResult> steps) {
+    this(run, steps, null);
+  }
+
+  public OrchestratorRunResponse(
+      OrchestratorRun run, List<AgentStepResult> steps, String caseSummary) {
+    this.caseSummary = caseSummary;
     this.steps = steps.stream().map(RunStepResponse::new).toList();
     id = run.getId();
     caseId = run.getCaseId();

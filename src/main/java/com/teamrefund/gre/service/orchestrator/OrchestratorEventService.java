@@ -70,7 +70,7 @@ public class OrchestratorEventService {
         var run = queries.getRun(subscription.loginId, runId);
         var response = createResponse(run);
         subscription.emitter.send(SseEmitter.event().name("run-updated").data(response));
-        if (Set.of("COMPLETED", "FAILED").contains(run.getOrchestratorRunsStatus())) {
+        if (Set.of("COMPLETED", "FAILED", "CANCELLED").contains(run.getOrchestratorRunsStatus())) {
           close(runId, subscription);
         }
       } catch (IOException | RuntimeException exception) {

@@ -29,6 +29,7 @@ public class OrchestratorDispatchService {
   private final OrchestratorRunWorker worker;
   private final TaskExecutor executor;
   private final ObjectProvider<OrchestratorEngine> engines;
+  private final OrchestratorEventService events;
   private final AtomicBoolean ready = new AtomicBoolean();
   // 실행기의 대기 작업까지 포함합니다. 영속 상태와 실제 실행 선점은 DB가 담당합니다.
   private final Set<Long> submittedRunIds = ConcurrentHashMap.newKeySet();
@@ -37,15 +38,19 @@ public class OrchestratorDispatchService {
       OrchestratorRunDao runs,
       OrchestratorRunWorker worker,
       @Qualifier("applicationTaskExecutor") TaskExecutor executor,
-      ObjectProvider<OrchestratorEngine> engines) {
+      ObjectProvider<OrchestratorEngine> engines,
+      OrchestratorEventService events) {
     this.runs = runs;
     this.worker = worker;
     this.executor = executor;
     this.engines = engines;
+    this.events = events;
   }
 
   @TransactionalEventListener
   public void dispatchCommitted(OrchestratorRunQueuedEvent event) {
+    // 취소 상태가 커밋된 뒤 이전 Run 구독을 종료합니다.
+    event.getCancelledRunIds().forEach(events::publish);
     if (ready.get()) {
       dispatch(event.getRunId());
     }
