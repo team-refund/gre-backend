@@ -40,6 +40,14 @@ public class ImageAnalysisService {
   // loginId: 요청 사용자, caseId: 사건 ID, evidenceId: 분석할 증빙자료 ID
   // 트랜잭션이 없는 호출 흐름에서 사용하며, AI 호출 전체를 트랜잭션으로 감싸지 않음
   public EvidenceAnalysisResult analyze(String loginId, long caseId, long evidenceId) {
+    // 추가 확인 요청이 없는 호출. 아래의 매개변수 4개짜리 메서드에 null을 전달해 기본 사진 설명을 요청
+    return analyze(loginId, caseId, evidenceId, null);
+  }
+
+  // analysisRequest: 관리자 AI가 사진에서 확인하려는 내용. 없으면 기본 사진 설명 작성
+  // 위 메서드와 이름은 같고 매개변수가 다른 오버로딩 메서드. 실제 분석과 저장은 여기서 처리
+  public EvidenceAnalysisResult analyze(
+      String loginId, long caseId, long evidenceId, String analysisRequest) {
     // 본인 사건에 속한 증빙인지 확인하고 DB에 저장된 사진을 조회
     CaseEvidence evidence = caseService.getEvidence(loginId, caseId, evidenceId);
     // description이 null이거나 빈 문자열·공백뿐이면 최초 설명을 저장할 분석으로 판단
@@ -60,8 +68,17 @@ public class ImageAnalysisService {
     // 사진을 AI에 전달
     try {
       // AI 호출 중에는 DB 트랜잭션을 유지하지 않음
-      String description =
-          imageAnalysisAgent.analyze(evidence.getFileData(), evidence.getContentType());
+      String description;
+      // 추가 요청이 null·빈 문자열·공백이 아니면 사진과 함께 Agent에 전달
+      if (StringUtils.hasText(analysisRequest)) {
+        // 예: "주문번호를 확인해 주세요." → 해당 항목을 중심으로 사진 분석
+        description =
+            imageAnalysisAgent.analyze(
+                evidence.getFileData(), evidence.getContentType(), analysisRequest);
+      } else {
+        // 추가 요청이 없으면 기존 방식대로 사진 전체의 설명을 작성
+        description = imageAnalysisAgent.analyze(evidence.getFileData(), evidence.getContentType());
+      }
       // AI가 설명을 반환하지 않으면 완료로 저장하지 않고 catch에서 실패 처리
       if (!StringUtils.hasText(description)) {
         throw new IllegalStateException("Image analysis returned no description");

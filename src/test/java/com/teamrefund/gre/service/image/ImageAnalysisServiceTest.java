@@ -115,6 +115,18 @@ class ImageAnalysisServiceTest {
   }
 
   @Test
+  void forwardsFocusedRequestAndPreservesOriginalDescription() {
+    evidence.setDescription("최초 설명");
+    when(agent.analyze(evidence.getFileData(), "image/png", "주문번호 확인")).thenReturn("주문번호는 123입니다.");
+    var result = service.analyze("user", 1, 2, "주문번호 확인");
+    assertEquals(AgentResultStatus.COMPLETED, result.getStatus());
+    assertEquals("주문번호는 123입니다.", result.getSummary());
+    verify(agent).analyze(evidence.getFileData(), "image/png", "주문번호 확인");
+    verifyNoInteractions(evidences);
+    assertEquals("최초 설명", evidence.getDescription());
+  }
+
+  @Test
   void failedReanalysisLeavesOriginalStateUntouched() {
     evidence.setDescription("최초 설명");
     when(agent.analyze(any(), any())).thenThrow(new IllegalStateException());
