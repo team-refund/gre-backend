@@ -1,5 +1,7 @@
 package com.teamrefund.gre.service.email;
 
+import com.teamrefund.gre.ai.email.EmailDraftResult;
+import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.dao.email.EmailDraftDao;
 import com.teamrefund.gre.dao.gmail.CaseEmailDao;
 import com.teamrefund.gre.dto.query.email.EmailDraftDetailResult;
@@ -22,6 +24,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
@@ -29,6 +32,36 @@ public class EmailDraftTransactionService {
   private final EmailDraftDao drafts;
   private final CaseEmailDao caseEmails;
   private final GmailConnectionService connections;
+
+  /** 생성된 최초 초안과 첨부를 함께 저장하고 초안 ID를 반환합니다. */
+  @Transactional
+  public long saveGeneratedDraft(EmailDraftResult result) {
+    if (result == null
+        || result.getStatus() != AgentResultStatus.COMPLETED
+        || result.isClarificationRequired()
+        || result.getCaseId() == null
+        || result.getCaseId() <= 0
+        || !StringUtils.hasText(result.getPurpose())
+        || !StringUtils.hasText(result.getRecipientEmail())
+        || !StringUtils.hasText(result.getSubject())
+        || !StringUtils.hasText(result.getBody())) {
+      throw new BusinessException(ErrorCode.INVALID_REQUEST);
+    }
+
+    var draft = new EmailDraft();
+    draft.setCaseId(result.getCaseId());
+    draft.setPurpose(result.getPurpose());
+    draft.setRecipientEmail(result.getRecipientEmail());
+    draft.setSubject(result.getSubject());
+    draft.setBody(result.getBody());
+    if (drafts.insert(draft) != 1 || draft.getId() == null) {
+      throw new IllegalStateException("이메일 초안 ID를 생성하지 못했습니다.");
+    }
+    if (result.getAttachmentEvidenceIds() != null) {
+      addAttachments(draft.getId(), draft.getCaseId(), result.getAttachmentEvidenceIds());
+    }
+    return draft.getId();
+  }
 
   /** 초안 행을 잠그고 사용자가 확인한 내용과 승인 상태를 함께 저장합니다. */
   @Transactional
@@ -78,9 +111,12 @@ public class EmailDraftTransactionService {
       return;
     }
     drafts.deleteAttachments(draft.getId());
+    addAttachments(draft.getId(), draft.getCaseId(), evidenceIds);
+  }
+
+  private void addAttachments(long draftId, long caseId, List<Long> evidenceIds) {
     for (var evidenceId : evidenceIds.stream().distinct().toList()) {
-      if (evidenceId == null
-          || drafts.addAttachment(draft.getId(), draft.getCaseId(), evidenceId) != 1) {
+      if (evidenceId == null || drafts.addAttachment(draftId, caseId, evidenceId) != 1) {
         throw new BusinessException(ErrorCode.INVALID_REQUEST);
       }
     }
