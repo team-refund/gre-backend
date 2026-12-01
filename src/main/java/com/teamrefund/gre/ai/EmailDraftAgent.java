@@ -28,15 +28,16 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class EmailDraftAgent {
   private final ChatClient chatClient;
+  private final String draftPrompt;
   private final JsonMapper jsonMapper;
   private final BeanOutputConverter<DraftContent> responseConverter =
       new BeanOutputConverter<>(DraftContent.class);
 
   public EmailDraftAgent(ChatClient.Builder chatClientBuilder, JsonMapper jsonMapper)
       throws IOException {
-    String draftPrompt =
+    this.draftPrompt =
         new ClassPathResource("prompts/email-draft.txt").getContentAsString(StandardCharsets.UTF_8);
-    this.chatClient = chatClientBuilder.defaultSystem(draftPrompt).build();
+    this.chatClient = chatClientBuilder.build();
     this.jsonMapper = jsonMapper;
   }
 
@@ -88,33 +89,35 @@ public class EmailDraftAgent {
     var context = buildContext(request, revision);
     DraftContent draft;
     try {
-      String response =
-          chatClient
-              .prompt()
-              .user(jsonMapper.writeValueAsString(context) + "\n\n" + responseConverter.getFormat())
-              .call()
-              .content();
+      String userMessage =
+          jsonMapper.writeValueAsString(context) + "\n\n" + responseConverter.getFormat();
+      String response = chatClient.prompt().system(draftPrompt).user(userMessage).call().content();
       draft = isBlank(response) ? null : responseConverter.convert(response);
     } catch (RuntimeException cause) {
       var failure = new BusinessException(ErrorCode.EMAIL_DRAFT_GENERATION_FAILED);
       failure.initCause(cause);
       throw failure;
     }
-    if (draft == null || isBlank(draft.subject()) || isBlank(draft.body())) {
+    boolean needsClarification = revision != null && draft != null && draft.clarificationRequired();
+    if (draft == null
+        || (!needsClarification && (isBlank(draft.subject()) || isBlank(draft.body())))) {
       throw new BusinessException(ErrorCode.EMAIL_DRAFT_GENERATION_FAILED);
     }
 
-    return new EmailDraftResult(
-        request.getExecutionContext().getCaseId(),
-        AgentResultStatus.COMPLETED,
-        request.getPurpose(),
-        request.getRecipientEmail(),
-        draft.subject(),
-        draft.body(),
-        request.getAttachmentEvidenceIds(),
-        draft.summary(),
-        emptyIfNull(draft.missingInformation()),
-        null);
+    var result =
+        new EmailDraftResult(
+            request.getExecutionContext().getCaseId(),
+            AgentResultStatus.COMPLETED,
+            request.getPurpose(),
+            request.getRecipientEmail(),
+            needsClarification ? revision.currentSubject() : draft.subject(),
+            needsClarification ? revision.currentBody() : draft.body(),
+            request.getAttachmentEvidenceIds(),
+            needsClarification ? "어떤 부분을 어떻게 수정할지 다시 알려 주세요." : draft.summary(),
+            needsClarification ? List.of() : emptyIfNull(draft.missingInformation()),
+            null);
+    result.setClarificationRequired(needsClarification);
+    return result;
   }
 
   private Map<String, Object> buildContext(EmailDraftRequest request, RevisionInput revision) {
@@ -200,5 +203,9 @@ public class EmailDraftAgent {
   private record RevisionInput(String currentSubject, String currentBody, String instructions) {}
 
   private record DraftContent(
-      String subject, String body, String summary, List<String> missingInformation) {}
+      String subject,
+      String body,
+      String summary,
+      List<String> missingInformation,
+      boolean clarificationRequired) {}
 }
