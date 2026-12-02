@@ -76,6 +76,18 @@ public class EmailDraftTransactionService {
         draftId, draft.getRecipientEmail(), draft.getSubject(), draft.getBody());
   }
 
+  /** 발송 시도가 없는 승인 초안을 편집 상태로 되돌립니다. */
+  @Transactional
+  public EmailDraftDetailResult reopenDraft(String loginId, long draftId) {
+    var draft = requireOwnedDraft(loginId, draftId);
+    if (draft.getStatus() != EmailDraftStatus.FINALIZED || drafts.findAttempt(draftId) != null) {
+      throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
+    }
+    drafts.updateDraftStatus(draftId, EmailDraftStatus.DRAFT);
+    return new EmailDraftDetailResult(
+        drafts.findOwnedDraft(draftId, loginId), drafts.findAttachmentEvidenceIds(draftId));
+  }
+
   @Transactional
   public EmailDraftDetailResult updateDraft(
       String loginId, long draftId, EmailDraftContentRequest request) {

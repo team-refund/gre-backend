@@ -92,6 +92,13 @@ public class EmailDraftController {
     return new DraftApprovalResponse(draftId, EmailDraftStatus.FINALIZED, savedAt);
   }
 
+  @PostMapping("/{draftId}/reopen")
+  public EmailDraftResponse reopenDraft(
+      Principal principal, @PathVariable("draftId") long draftId) {
+    var details = draftTransactionService.reopenDraft(principal.getName(), draftId);
+    return new EmailDraftResponse(details.getDraft(), details.getAttachmentEvidenceIds());
+  }
+
   // 승인된 초안의 Gmail 발송을 요청합니다.
   @PostMapping("/{draftId}/send")
   public ResponseEntity<EmailSendAttemptResponse> sendDraft(

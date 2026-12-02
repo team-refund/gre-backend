@@ -58,6 +58,38 @@ class EmailDraftWorkflowTest {
   }
 
   @Test
+  void reopensAnApprovedDraftWithoutChangingItsContents() {
+    var approved = draft();
+    approved.setStatus(EmailDraftStatus.FINALIZED);
+    var reopened = draft();
+    when(dao.lockOwnedDraft(DRAFT_ID, LOGIN_ID)).thenReturn(approved);
+    when(dao.findOwnedDraft(DRAFT_ID, LOGIN_ID)).thenReturn(reopened);
+    when(dao.findAttachmentEvidenceIds(DRAFT_ID)).thenReturn(List.of(2L));
+
+    var result = transactions.reopenDraft(LOGIN_ID, DRAFT_ID);
+
+    assertThat(result.getDraft()).isSameAs(reopened);
+    assertThat(result.getAttachmentEvidenceIds()).containsExactly(2L);
+    verify(dao).updateDraftStatus(DRAFT_ID, EmailDraftStatus.DRAFT);
+    verifyNoInteractions(connections);
+  }
+
+  @Test
+  void rejectsReopeningAfterASendAttempt() {
+    var approved = draft();
+    approved.setStatus(EmailDraftStatus.FINALIZED);
+    when(dao.lockOwnedDraft(DRAFT_ID, LOGIN_ID)).thenReturn(approved);
+    when(dao.findAttempt(DRAFT_ID)).thenReturn(attempt(EmailSendStatus.UNKNOWN));
+
+    assertThatThrownBy(() -> transactions.reopenDraft(LOGIN_ID, DRAFT_ID))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_CASE_STATE));
+
+    verify(dao, never()).updateDraftStatus(anyLong(), any(EmailDraftStatus.class));
+  }
+
+  @Test
   void sendClaimsAnApprovedDraft() {
     var draft = draft();
     draft.setStatus(EmailDraftStatus.FINALIZED);
