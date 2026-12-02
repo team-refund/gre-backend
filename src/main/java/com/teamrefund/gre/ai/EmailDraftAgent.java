@@ -335,7 +335,7 @@ public class EmailDraftAgent {
     return new EmailDraftRequest(
         new AgentExecutionContext(state.getRunId(), caseContext.getCaseId(), stepId, parentStepId),
         caseContext,
-        state.getCaseAnalysisResult(),
+        state.getCaseReviewResult(),
         state.getPolicyReviewResult(),
         purpose,
         recipientEmail,
