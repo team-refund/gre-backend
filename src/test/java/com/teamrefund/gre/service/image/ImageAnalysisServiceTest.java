@@ -3,14 +3,19 @@ package com.teamrefund.gre.service.image;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.teamrefund.gre.ai.analysis.EvidenceAnalysisRequest;
+import com.teamrefund.gre.ai.analysis.EvidenceAnalysisResult;
 import com.teamrefund.gre.ai.image.ImageAnalysisAgent;
+import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
+import com.teamrefund.gre.ai.orchestrator.CaseContext;
 import com.teamrefund.gre.dao.cases.CaseEvidenceDao;
 import com.teamrefund.gre.entity.cases.CaseEvidence;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.cases.CaseService;
 import java.sql.Connection;
+import java.util.List;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,7 +58,7 @@ class ImageAnalysisServiceTest {
     evidence.setFileData(new byte[] {1, 2, 3});
     evidence.setContentType("image/png");
     when(cases.getEvidence("user", 1, 2)).thenReturn(evidence);
-    when(evidences.startAnalysis(1, 2, "PROCESSING"))
+    when(evidences.startAnalysis(anyLong(), anyLong(), eq("PROCESSING")))
         .thenAnswer(
             invocation -> {
               assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
@@ -66,6 +71,7 @@ class ImageAnalysisServiceTest {
               return "사진 분석 결과";
             });
     when(evidences.completeAnalysis(1, 2, "사진 분석 결과", "COMPLETED")).thenReturn(1);
+    when(evidences.completeReanalysis(anyLong(), anyLong(), eq("COMPLETED"))).thenReturn(1);
   }
 
   @AfterEach
@@ -75,7 +81,7 @@ class ImageAnalysisServiceTest {
 
   @Test
   void savesFirstDescriptionWithAiCallOutsideTransaction() {
-    var result = service.analyze("user", 1, 2);
+    var result = analyze("user", 1, 2);
     assertEquals(AgentResultStatus.COMPLETED, result.getStatus());
     assertEquals("사진 분석 결과", result.getSummary());
     var order = inOrder(evidences, agent);
@@ -86,19 +92,23 @@ class ImageAnalysisServiceTest {
   }
 
   @Test
-  void reanalysisReturnsNewResultWithoutChangingOriginalDescriptionOrStatus() {
+  void reanalysisChangesStatusButPreservesOriginalDescription() {
     evidence.setDescription("최초 설명");
-    var result = service.analyze("user", 1, 2);
+    var result = analyze("user", 1, 2);
     assertEquals(AgentResultStatus.COMPLETED, result.getStatus());
     assertEquals("사진 분석 결과", result.getSummary());
     assertEquals("최초 설명", evidence.getDescription());
-    verifyNoInteractions(evidences);
+    var order = inOrder(evidences, agent);
+    order.verify(evidences).startAnalysis(1, 2, "PROCESSING");
+    order.verify(agent).analyze(evidence.getFileData(), "image/png");
+    order.verify(evidences).completeReanalysis(1, 2, "COMPLETED");
+    verify(evidences, never()).completeAnalysis(anyLong(), anyLong(), anyString(), anyString());
   }
 
   @Test
   void failedAiCallMarksFirstAnalysisFailedAndHidesExceptionDetails() {
     when(agent.analyze(any(), any())).thenThrow(new IllegalStateException("private error"));
-    var result = service.analyze("user", 1, 2);
+    var result = analyze("user", 1, 2);
     assertEquals(AgentResultStatus.FAILED, result.getStatus());
     assertEquals("EVIDENCE_ANALYSIS_FAILED", result.getSafeErrorCode());
     assertFalse(result.getSummary().contains("private error"));
@@ -109,35 +119,26 @@ class ImageAnalysisServiceTest {
   @Test
   void emptyAiResultIsNotSaved() {
     when(agent.analyze(any(), any())).thenReturn(" ");
-    assertEquals(AgentResultStatus.FAILED, service.analyze("user", 1, 2).getStatus());
+    assertEquals(AgentResultStatus.FAILED, analyze("user", 1, 2).getStatus());
     verify(evidences).failAnalysis(1, 2, "FAILED");
     verify(evidences, never()).completeAnalysis(anyLong(), anyLong(), anyString(), anyString());
   }
 
   @Test
-  void forwardsFocusedRequestAndPreservesOriginalDescription() {
-    evidence.setDescription("최초 설명");
-    when(agent.analyze(evidence.getFileData(), "image/png", "주문번호 확인")).thenReturn("주문번호는 123입니다.");
-    var result = service.analyze("user", 1, 2, "주문번호 확인");
-    assertEquals(AgentResultStatus.COMPLETED, result.getStatus());
-    assertEquals("주문번호는 123입니다.", result.getSummary());
-    verify(agent).analyze(evidence.getFileData(), "image/png", "주문번호 확인");
-    verifyNoInteractions(evidences);
-    assertEquals("최초 설명", evidence.getDescription());
-  }
-
-  @Test
-  void failedReanalysisLeavesOriginalStateUntouched() {
+  void failedReanalysisMarksFailedButPreservesOriginalDescription() {
     evidence.setDescription("최초 설명");
     when(agent.analyze(any(), any())).thenThrow(new IllegalStateException());
-    assertEquals(AgentResultStatus.FAILED, service.analyze("user", 1, 2).getStatus());
-    verifyNoInteractions(evidences);
+    assertEquals(AgentResultStatus.FAILED, analyze("user", 1, 2).getStatus());
+    verify(evidences).startAnalysis(1, 2, "PROCESSING");
+    verify(evidences).failAnalysis(1, 2, "FAILED");
+    verify(evidences, never()).completeAnalysis(anyLong(), anyLong(), anyString(), anyString());
+    assertEquals("최초 설명", evidence.getDescription());
   }
 
   @Test
   void cannotStartSameInitialAnalysisTwice() {
     doReturn(0).when(evidences).startAnalysis(1, 2, "PROCESSING");
-    assertEquals("EVIDENCE_ANALYSIS_NOT_STARTED", service.analyze("user", 1, 2).getSafeErrorCode());
+    assertEquals("EVIDENCE_ANALYSIS_NOT_STARTED", analyze("user", 1, 2).getSafeErrorCode());
     verifyNoInteractions(agent);
   }
 
@@ -145,8 +146,42 @@ class ImageAnalysisServiceTest {
   void rejectsUnownedEvidenceBeforeAnalysis() {
     when(cases.getEvidence("user", 1, 2))
         .thenThrow(new BusinessException(ErrorCode.CASE_NOT_FOUND));
-    assertThrows(BusinessException.class, () -> service.analyze("user", 1, 2));
+    assertThrows(BusinessException.class, () -> analyze("user", 1, 2));
     verifyNoInteractions(evidences, agent);
+  }
+
+  private EvidenceAnalysisRequest request(long caseId, List<Long> ids) {
+    var context =
+        new CaseContext(
+            caseId, null, null, null, null, null, null, null, null, List.of(), ids, List.of());
+    return new EvidenceAnalysisRequest(
+        new AgentExecutionContext(10L, caseId, "image-analysis", "orchestrator"), context, ids);
+  }
+
+  private EvidenceAnalysisResult analyze(String loginId, long caseId, long evidenceId) {
+    return service.analyze(loginId, request(caseId, List.of(evidenceId))).getFirst();
+  }
+
+  @Test
+  void handlesMultipleEvidenceIdsInRequestOrder() {
+    evidence.setDescription("original");
+    when(cases.getEvidence("user", 1, 3)).thenReturn(evidence);
+    var results = service.analyze("user", request(1, List.of(2L, 3L)));
+    assertEquals(
+        List.of(2L, 3L), results.stream().map(EvidenceAnalysisResult::getEvidenceId).toList());
+    verify(agent, times(2)).analyze(evidence.getFileData(), "image/png");
+    verify(evidences).startAnalysis(1, 2, "PROCESSING");
+    verify(evidences).startAnalysis(1, 3, "PROCESSING");
+    verify(evidences).completeReanalysis(1, 2, "COMPLETED");
+    verify(evidences).completeReanalysis(1, 3, "COMPLETED");
+  }
+
+  @Test
+  void rejectsMismatchedCaseContextsBeforeReadingEvidence() {
+    var request = request(1, List.of(2L));
+    request.getCaseContext().setCaseId(9L);
+    assertThrows(BusinessException.class, () -> service.analyze("user", request));
+    verifyNoInteractions(cases, evidences, agent);
   }
 
   @Configuration

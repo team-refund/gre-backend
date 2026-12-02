@@ -19,7 +19,7 @@ public interface CaseEvidenceDao {
       @Param("caseId") long caseId, @Param("userId") long userId);
 
   // 증빙자료의 상태: PENDING(저장 완료됬고, 검토 전), PROCESSING(검토 중), COMPLETED(성공), FAILED(실패)
-  // description이 없는 PENDING 또는 FAILED 증빙을 PROCESSING으로 전환할 때 사용.
+  // PENDING, COMPLETED, FAILED 증빙을 PROCESSING으로 전환. 이미 분석 중이면 변경하지 않음
   int startAnalysis(
       @Param("caseId") long caseId,
       @Param("evidenceId") long evidenceId,
@@ -33,7 +33,13 @@ public interface CaseEvidenceDao {
       @Param("description") String description,
       @Param("analysisStatus") String analysisStatus);
 
-  // 자동 검토에 실패하면 PROCESSING 상태인 증빙자료를 FAILED로 전환할 때 사용
+  // 재분석 성공 시 기존 description을 유지하고 상태만 COMPLETED로 전환
+  int completeReanalysis(
+      @Param("caseId") long caseId,
+      @Param("evidenceId") long evidenceId,
+      @Param("analysisStatus") String analysisStatus);
+
+  // 최초 분석·재분석 실패 시 description을 유지하고 PROCESSING을 FAILED로 전환
   int failAnalysis(
       @Param("caseId") long caseId,
       @Param("evidenceId") long evidenceId,

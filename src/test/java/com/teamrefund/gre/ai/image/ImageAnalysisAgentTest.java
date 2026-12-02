@@ -31,12 +31,5 @@ class ImageAnalysisAgentTest {
     var media = prompt.getUserMessage().getMedia().getFirst();
     assertEquals("image/png", media.getMimeType().toString());
     assertArrayEquals(bytes, media.getDataAsByteArray());
-
-    // 요청한 확인 항목이 시스템 규칙을 바꾸지 않고 사용자 메시지에 전달되는지 확인
-    agent.analyze(bytes, "image/png", "주문번호를 확인해 주세요.");
-    verify(client, times(2)).prompt(captor.capture());
-    Prompt focusedPrompt = captor.getValue();
-    assertTrue(focusedPrompt.getUserMessage().getText().contains("주문번호를 확인해 주세요."));
-    assertEquals(prompt.getSystemMessage().getText(), focusedPrompt.getSystemMessage().getText());
   }
 }

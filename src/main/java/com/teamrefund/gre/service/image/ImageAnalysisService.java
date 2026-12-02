@@ -1,28 +1,34 @@
 package com.teamrefund.gre.service.image;
 
+import com.teamrefund.gre.ai.analysis.EvidenceAnalysisRequest;
 import com.teamrefund.gre.ai.analysis.EvidenceAnalysisResult;
 import com.teamrefund.gre.ai.image.ImageAnalysisAgent;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.dao.cases.CaseEvidenceDao;
 import com.teamrefund.gre.entity.cases.CaseEvidence;
+import com.teamrefund.gre.exception.BusinessException;
+import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.cases.CaseService;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
-/** 테스트 컨트롤러와 관리자 AI의 Tool에서 공통으로 사용하는 증빙 사진 분석 서비스입니다. */
+/** 증빙 사진을 분석하고, 최초 설명과 현재 분석 상태를 DB에 저장합니다. */
 @Service
 @Slf4j
 public class ImageAnalysisService {
-  // 로그인한 사용자의 사건인지 확인하고 증빙자료를 조회
+  // 본인 사건인지 확인하고 증빙자료를 가져오는 서비스
   private final CaseService caseService;
-  // DB의 분석 상태 변경과 최초 description 저장
+  // 분석 상태와 최초 사진 설명을 DB에 저장하는 DAO
   private final CaseEvidenceDao caseEvidenceDao;
-  // 이미지 바이트를 AI에 전달하고 사진 설명을 반환
+  // 사진을 AI에 보내고 설명을 받는 Agent
   private final ImageAnalysisAgent imageAnalysisAgent;
-  // 상태 변경·결과 저장 작업을 트랜잭션으로 실행
+  // DB 변경 작업을 실행하고, 성공하면 커밋하는 객체
   private final TransactionTemplate transactionTemplate;
 
   public ImageAnalysisService(
@@ -36,91 +42,99 @@ public class ImageAnalysisService {
     this.transactionTemplate = new TransactionTemplate(transactionManager);
   }
 
-  // DB 상태 변경만 짧은 트랜잭션으로 처리
-  // loginId: 요청 사용자, caseId: 사건 ID, evidenceId: 분석할 증빙자료 ID
-  // 트랜잭션이 없는 호출 흐름에서 사용하며, AI 호출 전체를 트랜잭션으로 감싸지 않음
-  public EvidenceAnalysisResult analyze(String loginId, long caseId, long evidenceId) {
-    // 추가 확인 요청이 없는 호출. 아래의 매개변수 4개짜리 메서드에 null을 전달해 기본 사진 설명을 요청
-    return analyze(loginId, caseId, evidenceId, null);
+  // 요청에 담긴 증빙자료를 하나씩 분석하고 결과 목록을 반환
+  // loginId는 서버에서 확인한 로그인 ID
+  public List<EvidenceAnalysisResult> analyze(String loginId, EvidenceAnalysisRequest request) {
+    // 필요한 정보가 있는지, 요청 안의 두 사건 번호가 같은지 확인
+    if (request == null
+        || request.getExecutionContext() == null
+        || request.getExecutionContext().getCaseId() == null
+        || request.getCaseContext() == null
+        || !Objects.equals(
+            request.getExecutionContext().getCaseId(), request.getCaseContext().getCaseId())
+        || request.getEvidenceIds() == null
+        || request.getEvidenceIds().isEmpty()) {
+      throw new BusinessException(ErrorCode.INVALID_REQUEST);
+    }
+    long caseId = request.getExecutionContext().getCaseId();
+    // 본인 사건의 증빙자료를 DB에서 가져와 목록에 저장
+    List<CaseEvidence> evidences = new ArrayList<>();
+    for (Long evidenceId : request.getEvidenceIds()) {
+      if (evidenceId == null) throw new BusinessException(ErrorCode.INVALID_REQUEST);
+      evidences.add(caseService.getEvidence(loginId, caseId, evidenceId));
+    }
+    // 사진을 한 장씩 분석하고, 반환된 결과를 목록에 추가
+    List<EvidenceAnalysisResult> results = new ArrayList<>();
+    for (int index = 0; index < evidences.size(); index++) {
+      results.add(
+          analyzeEvidence(evidences.get(index), caseId, request.getEvidenceIds().get(index)));
+    }
+    return results;
   }
 
-  // analysisRequest: 관리자 AI가 사진에서 확인하려는 내용. 없으면 기본 사진 설명 작성
-  // 위 메서드와 이름은 같고 매개변수가 다른 오버로딩 메서드. 실제 분석과 저장은 여기서 처리
-  public EvidenceAnalysisResult analyze(
-      String loginId, long caseId, long evidenceId, String analysisRequest) {
-    // 본인 사건에 속한 증빙인지 확인하고 DB에 저장된 사진을 조회
-    CaseEvidence evidence = caseService.getEvidence(loginId, caseId, evidenceId);
-    // description이 null이거나 빈 문자열·공백뿐이면 최초 설명을 저장할 분석으로 판단
+  // 증빙자료 한 건을 분석. DB 변경은 짧게 처리하고 AI 응답은 트랜잭션 밖에서 기다림
+  private EvidenceAnalysisResult analyzeEvidence(
+      CaseEvidence evidence, long caseId, long evidenceId) {
+    // 기존 설명이 없거나 공백뿐이면 최초 분석
     boolean firstAnalysis = !StringUtils.hasText(evidence.getDescription());
 
-    if (firstAnalysis) {
-      // 최초 분석을 시작한 요청만 description을 저장할 수 있도록 상태 변경
-      int started =
-          transactionTemplate.execute(
-              status -> caseEvidenceDao.startAnalysis(caseId, evidenceId, "PROCESSING"));
-      // UPDATE된 행 수가 1이 아니면 분석을 시작하지 않음. 중복 실행 중인 경우도 해당
-      if (started != 1) {
-        return failed(
-            caseId, evidenceId, "증빙 사진의 최초 분석을 시작할 수 없습니다.", "EVIDENCE_ANALYSIS_NOT_STARTED");
-      }
+    // 최초 분석과 재분석 모두 DB 상태를 분석 중(PROCESSING)으로 변경
+    int started =
+        transactionTemplate.execute(
+            status -> caseEvidenceDao.startAnalysis(caseId, evidenceId, "PROCESSING"));
+    // 한 건을 변경하지 못하면 분석하지 않고 실패 결과를 반환. 이미 분석 중인 경우도 해당
+    if (started != 1) {
+      return failed(caseId, evidenceId, "증빙 사진 분석을 시작할 수 없습니다.", "EVIDENCE_ANALYSIS_NOT_STARTED");
     }
 
-    // 사진을 AI에 전달
     try {
-      // AI 호출 중에는 DB 트랜잭션을 유지하지 않음
-      String description;
-      // 추가 요청이 null·빈 문자열·공백이 아니면 사진과 함께 Agent에 전달
-      if (StringUtils.hasText(analysisRequest)) {
-        // 예: "주문번호를 확인해 주세요." → 해당 항목을 중심으로 사진 분석
-        description =
-            imageAnalysisAgent.analyze(
-                evidence.getFileData(), evidence.getContentType(), analysisRequest);
-      } else {
-        // 추가 요청이 없으면 기존 방식대로 사진 전체의 설명을 작성
-        description = imageAnalysisAgent.analyze(evidence.getFileData(), evidence.getContentType());
-      }
-      // AI가 설명을 반환하지 않으면 완료로 저장하지 않고 catch에서 실패 처리
+      // DB에서 가져온 사진 데이터와 MIME 타입을 AI에 보내 설명을 받음
+      String description =
+          imageAnalysisAgent.analyze(evidence.getFileData(), evidence.getContentType());
+      // 설명이 비어 있으면 아래 catch로 이동해 실패 처리
       if (!StringUtils.hasText(description)) {
         throw new IllegalStateException("Image analysis returned no description");
       }
 
-      // 최초 분석이면 결과를 description에 저장
+      int completed;
+      // 최초 분석이면 사진 설명도 저장
       if (firstAnalysis) {
-        // 최초 분석 결과만 저장. 기존 description이 있으면 Mapper에서도 덮어쓰지 않음
-        // description·COMPLETED 상태·수정 시각을 하나의 UPDATE문으로 함께 변경
-        int completed =
+        // 설명, 완료 상태(COMPLETED), 수정 시각을 함께 저장. 기존 설명은 덮어쓰지 않음
+        completed =
             transactionTemplate.execute(
                 status ->
                     caseEvidenceDao.completeAnalysis(caseId, evidenceId, description, "COMPLETED"));
-        if (completed != 1) {
-          // 대상 증빙 한 건이 변경되지 않았다면 결과 저장 실패로 처리
-          throw new IllegalStateException("Initial image analysis was not saved");
-        }
+      } else {
+        // 재분석이면 기존 설명은 그대로 두고 완료 상태와 수정 시각만 저장
+        completed =
+            transactionTemplate.execute(
+                status -> caseEvidenceDao.completeReanalysis(caseId, evidenceId, "COMPLETED"));
+      }
+      if (completed != 1) {
+        // 한 건을 변경하지 못했으면 완료 처리 실패
+        throw new IllegalStateException("Image analysis completion was not saved");
       }
 
-      // 재분석은 DB를 변경하지 않고 새로운 분석 결과만 호출한 쪽에 반환
-      // 최초 분석도 같은 결과 객체로 반환. description은 결과 객체의 summary에 들어감
-      // 마지막 null은 오류 코드가 없음을 의미
+      // 이번에 분석한 설명을 결과의 summary에 넣어 반환
+      // 재분석의 새 설명은 반환만 하며, DB의 최초 설명은 유지. null은 오류 코드 없음
       return new EvidenceAnalysisResult(
           caseId, evidenceId, AgentResultStatus.COMPLETED, description, null);
     } catch (RuntimeException exception) {
-      // AI 호출 또는 결과 저장 중 실패한 경우. 위의 권한 확인·분석 시작 예외는 여기서 처리하지 않음
-      if (firstAnalysis) {
-        // 최초 분석만 PROCESSING에서 FAILED로 변경. 재분석 실패는 기존 설명·상태를 유지
-        transactionTemplate.executeWithoutResult(
-            status -> caseEvidenceDao.failAnalysis(caseId, evidenceId, "FAILED"));
-      }
+      // AI 호출이나 완료 처리가 실패하면 DB 상태를 FAILED로 변경. 기존 설명은 유지
+      // try문 위에서 발생한 권한 확인·분석 시작 오류는 이 catch에서 처리하지 않음
+      transactionTemplate.executeWithoutResult(
+          status -> caseEvidenceDao.failAnalysis(caseId, evidenceId, "FAILED"));
       log.warn(
           "증빙 사진 분석 실패. caseId={}, evidenceId={}, exceptionType={}",
           caseId,
           evidenceId,
           exception.getClass().getSimpleName());
-      // 예외 원문 대신 한국어 안내와 공개 가능한 오류 코드를 반환
+      // 호출한 쪽에 실패 안내와 오류 코드를 전달
       return failed(caseId, evidenceId, "증빙 사진 분석을 완료하지 못했습니다.", "EVIDENCE_ANALYSIS_FAILED");
     }
   }
 
-  // 실패 결과 객체를 만드는 공통 메서드. 이 메서드 자체는 DB 상태를 변경하지 않음
+  // 실패 결과 객체를 만들어 반환. 여기서는 DB를 변경하지 않음
   private EvidenceAnalysisResult failed(
       long caseId, long evidenceId, String summary, String safeErrorCode) {
     return new EvidenceAnalysisResult(

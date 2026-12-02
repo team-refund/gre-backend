@@ -53,8 +53,7 @@
             updated_at = CURRENT_TIMESTAMP
         WHERE case_id = #{caseId}
           AND id = #{evidenceId}
-          AND case_evidences_analysis_status IN ('PENDING', 'FAILED')
-          AND (description IS NULL OR btrim(description) = '')
+          AND case_evidences_analysis_status IN ('PENDING', 'COMPLETED', 'FAILED')
     </update>
 
     <update id="completeAnalysis">
@@ -68,6 +67,15 @@
           AND (description IS NULL OR btrim(description) = '')
     </update>
 
+    <update id="completeReanalysis">
+        UPDATE case_evidences
+        SET case_evidences_analysis_status = #{analysisStatus},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE case_id = #{caseId}
+          AND id = #{evidenceId}
+          AND case_evidences_analysis_status = 'PROCESSING'
+    </update>
+
     <update id="failAnalysis">
         UPDATE case_evidences
         SET case_evidences_analysis_status = #{analysisStatus},
@@ -75,6 +83,5 @@
         WHERE case_id = #{caseId}
           AND id = #{evidenceId}
           AND case_evidences_analysis_status = 'PROCESSING'
-          AND (description IS NULL OR btrim(description) = '')
     </update>
 </mapper>

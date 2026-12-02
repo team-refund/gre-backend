@@ -3,18 +3,18 @@ package com.teamrefund.gre.tool.image;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.teamrefund.gre.ai.analysis.EvidenceAnalysisRequest;
 import com.teamrefund.gre.ai.analysis.EvidenceAnalysisResult;
+import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
-import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.ai.orchestrator.CaseContext;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.service.image.ImageAnalysisService;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.support.ToolCallbacks;
 import tools.jackson.databind.json.JsonMapper;
@@ -29,130 +29,100 @@ class ImageAnalysisToolsTest {
     return new OrchestratorState(10L, "TEST", caseContext, List.of());
   }
 
-  @Test
-  void callsServiceWithServerScopeAndUpdatesOnlyTargetEvidenceResult() {
-    var state = state();
-    var old = new EvidenceAnalysisResult(27L, 29L, AgentResultStatus.COMPLETED, "以前", null);
-    var other = new EvidenceAnalysisResult(27L, 30L, AgentResultStatus.COMPLETED, "他の写真", null);
-    state.setEvidenceAnalysisResults(List.of(old, other));
-    var result = new EvidenceAnalysisResult(27L, 29L, AgentResultStatus.COMPLETED, "注文番号123", null);
-    when(service.analyze("user", 27, 29, "注文番号確認")).thenReturn(result);
-    var context =
-        new ToolContext(
-            Map.of(ImageAnalysisTools.LOGIN_ID, "user", ImageAnalysisTools.STATE, state));
+  private EvidenceAnalysisRequest request(Long... ids) {
+    return new EvidenceAnalysisRequest(null, null, List.of(ids));
+  }
 
-    assertSame(result, tools.analyzeEvidenceImage(29, "注文番号確認", context));
-    verify(service).analyze("user", 27, 29, "注文番号確認");
+  private ToolContext context(OrchestratorState state) {
+    return new ToolContext(
+        Map.of(ImageAnalysisTools.LOGIN_ID, "user", ImageAnalysisTools.STATE, state));
+  }
+
+  @Test
+  void scopesRequestToServerStateAndReplacesOnlyTargetResult() {
+    var state = state();
+    var old = new EvidenceAnalysisResult(27L, 29L, AgentResultStatus.COMPLETED, "old", null);
+    var other = new EvidenceAnalysisResult(27L, 30L, AgentResultStatus.COMPLETED, "other", null);
+    var result = new EvidenceAnalysisResult(27L, 29L, AgentResultStatus.COMPLETED, "new", null);
+    state.setEvidenceAnalysisResults(List.of(old, other));
+    var request = request(29L);
+    request.setExecutionContext(new AgentExecutionContext(999L, 999L, "wrong", null));
+    when(service.analyze(eq("user"), any(EvidenceAnalysisRequest.class)))
+        .thenReturn(List.of(result));
+
+    assertEquals(List.of(result), tools.analyzeEvidenceImage(request, context(state)));
+    var captor = ArgumentCaptor.forClass(EvidenceAnalysisRequest.class);
+    verify(service).analyze(eq("user"), captor.capture());
+    var actual = captor.getValue();
+    assertEquals(10L, actual.getExecutionContext().getRunId());
+    assertEquals(27L, actual.getExecutionContext().getCaseId());
+    assertSame(state.getCaseContext(), actual.getCaseContext());
+    assertEquals(List.of(29L), actual.getEvidenceIds());
     assertEquals(List.of(other, result), state.getEvidenceAnalysisResults());
   }
 
   @Test
-  void toolCallbackAcceptsOmittedRequestAndHidesServerScopeFromModelSchema() throws Exception {
+  void toolCallbackAcceptsOriginalRequestContract() throws Exception {
     var state = state();
-    var result = new EvidenceAnalysisResult(27L, 29L, AgentResultStatus.COMPLETED, "사진 설명", null);
-    when(service.analyze("user", 27, 29, null)).thenReturn(result);
+    var result =
+        new EvidenceAnalysisResult(27L, 29L, AgentResultStatus.COMPLETED, "description", null);
+    when(service.analyze(eq("user"), any(EvidenceAnalysisRequest.class)))
+        .thenReturn(List.of(result));
     var callback = ToolCallbacks.from(tools)[0];
     var schema = new JsonMapper().readTree(callback.getToolDefinition().inputSchema());
-    assertTrue(schema.path("properties").has("evidenceId"));
-    assertTrue(schema.path("properties").has("analysisRequest"));
-    assertFalse(schema.path("properties").has("loginId"));
-    assertFalse(schema.path("properties").has("caseId"));
+    assertTrue(schema.path("properties").has("request"));
     assertFalse(schema.path("properties").has("context"));
-    assertFalse(schema.path("required").toString().contains("analysisRequest"));
-    var context =
-        new ToolContext(
-            Map.of(ImageAnalysisTools.LOGIN_ID, "user", ImageAnalysisTools.STATE, state));
-    String output = callback.call("{\"evidenceId\":29}", context);
-    assertTrue(output.contains("COMPLETED"));
-    verify(service).analyze("user", 27, 29, null);
+    String output = callback.call("{\"request\":{\"evidenceIds\":[29]}}", context(state));
+    assertEquals("COMPLETED", new JsonMapper().readTree(output).get(0).path("status").asString());
     assertEquals(List.of(result), state.getEvidenceAnalysisResults());
   }
 
   @Test
-  void publishesProgressBeforeAnalysisAndCompletionAfterStateUpdate() {
+  void updatesResultsForMultipleEvidenceIds() {
     var state = state();
-    var result = new EvidenceAnalysisResult(27L, 29L, AgentResultStatus.COMPLETED, "설명", null);
-    List<AgentStepResult> steps = new ArrayList<>();
-    Consumer<AgentStepResult> progress =
-        step -> {
-          if ("COMPLETED".equals(step.getStatus())) {
-            assertEquals(List.of(result), state.getEvidenceAnalysisResults());
-          }
-          steps.add(step);
-        };
-    when(service.analyze("user", 27, 29, null))
+    when(service.analyze(eq("user"), any(EvidenceAnalysisRequest.class)))
         .thenAnswer(
             invocation -> {
-              assertEquals(1, steps.size());
-              assertEquals("PROCESSING", steps.getFirst().getStatus());
-              return result;
+              EvidenceAnalysisRequest request = invocation.getArgument(1);
+              return List.of(
+                  new EvidenceAnalysisResult(
+                      27L,
+                      request.getEvidenceIds().getFirst(),
+                      AgentResultStatus.COMPLETED,
+                      "description",
+                      null));
             });
-    var context =
-        new ToolContext(
-            Map.of(
-                ImageAnalysisTools.LOGIN_ID,
-                "user",
-                ImageAnalysisTools.STATE,
-                state,
-                ImageAnalysisTools.PROGRESS,
-                progress));
-    tools.analyzeEvidenceImage(29, null, context);
+    var result = tools.analyzeEvidenceImage(request(29L, 30L), context(state));
     assertEquals(
-        List.of("PROCESSING", "COMPLETED"),
-        steps.stream().map(AgentStepResult::getStatus).toList());
-    assertEquals("image-analysis-29", steps.getLast().getStepId());
-    assertEquals("IMAGE_ANALYSIS", steps.getLast().getAgentOrTool());
+        List.of(29L, 30L), result.stream().map(EvidenceAnalysisResult::getEvidenceId).toList());
+    assertEquals(result, state.getEvidenceAnalysisResults());
   }
 
   @Test
-  void publishesFailureForFailedResultAndThrownException() {
+  void storesFailedResultAndPropagatesThrownException() {
     var state = state();
-    List<AgentStepResult> steps = new ArrayList<>();
-    Consumer<AgentStepResult> progress = steps::add;
-    var context =
-        new ToolContext(
-            Map.of(
-                ImageAnalysisTools.LOGIN_ID,
-                "user",
-                ImageAnalysisTools.STATE,
-                state,
-                ImageAnalysisTools.PROGRESS,
-                progress));
     var failed =
         new EvidenceAnalysisResult(
-            27L, 29L, AgentResultStatus.FAILED, "실패", "EVIDENCE_ANALYSIS_FAILED");
-    when(service.analyze("user", 27, 29, null)).thenReturn(failed);
-    tools.analyzeEvidenceImage(29, null, context);
-    assertEquals(
-        List.of("PROCESSING", "FAILED"), steps.stream().map(AgentStepResult::getStatus).toList());
-    assertEquals("EVIDENCE_ANALYSIS_FAILED", steps.getLast().getSafeErrorCode());
+            27L, 29L, AgentResultStatus.FAILED, "failed", "EVIDENCE_ANALYSIS_FAILED");
+    when(service.analyze(eq("user"), any(EvidenceAnalysisRequest.class)))
+        .thenReturn(List.of(failed));
+    assertEquals(List.of(failed), tools.analyzeEvidenceImage(request(29L), context(state)));
     assertEquals(List.of(failed), state.getEvidenceAnalysisResults());
-
-    steps.clear();
     var failure = new IllegalStateException("private error");
-    when(service.analyze("user", 27, 29, null)).thenThrow(failure);
+    when(service.analyze(eq("user"), any(EvidenceAnalysisRequest.class))).thenThrow(failure);
     assertSame(
         failure,
         assertThrows(
-            IllegalStateException.class, () -> tools.analyzeEvidenceImage(29, null, context)));
-    assertEquals(
-        List.of("PROCESSING", "FAILED"), steps.stream().map(AgentStepResult::getStatus).toList());
-    assertFalse(steps.getLast().getSummary().contains("private error"));
+            IllegalStateException.class,
+            () -> tools.analyzeEvidenceImage(request(29L), context(state))));
   }
 
   @Test
   void missingServerContextCannotInvokeAnalysis() {
-    assertThrows(BusinessException.class, () -> tools.analyzeEvidenceImage(29, null, null));
+    assertThrows(BusinessException.class, () -> tools.analyzeEvidenceImage(request(29L), null));
     assertThrows(
         BusinessException.class,
-        () ->
-            tools.analyzeEvidenceImage(
-                29, null, new ToolContext(Map.of(ImageAnalysisTools.STATE, state()))));
-    assertThrows(
-        BusinessException.class,
-        () ->
-            tools.analyzeEvidenceImage(
-                29, null, new ToolContext(Map.of(ImageAnalysisTools.LOGIN_ID, "user"))));
+        () -> tools.analyzeEvidenceImage(request(29L), new ToolContext(Map.of())));
     verifyNoInteractions(service);
   }
 }
