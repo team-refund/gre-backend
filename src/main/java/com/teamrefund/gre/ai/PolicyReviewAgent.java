@@ -54,7 +54,7 @@ public class PolicyReviewAgent {
     this.policySearchTool = policySearchTool;
     this.policyRagResultDao = policyRagResultDao;
     this.reviewPrompt =
-        new ClassPathResource("prompts/policy-review.txt")
+        new ClassPathResource("prompts/policy-review.md")
             .getContentAsString(StandardCharsets.UTF_8);
   }
 

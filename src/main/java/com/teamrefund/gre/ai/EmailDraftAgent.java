@@ -42,7 +42,7 @@ public class EmailDraftAgent {
     this.draftGenerationTool = draftGenerationTool;
     this.jsonMapper = jsonMapper;
     this.revisionPrompt =
-        new ClassPathResource("prompts/email-draft-revise.txt")
+        new ClassPathResource("prompts/email-draft-revise.md")
             .getContentAsString(StandardCharsets.UTF_8);
   }
 
@@ -103,39 +103,45 @@ public class EmailDraftAgent {
         () -> {
           var rawResponse = new StringBuilder();
           var extractor = new SummaryExtractor();
-          Flux<RevisionStreamEvent> deltas =
-              chatClient.prompt().system(revisionPrompt).user(userPrompt).stream()
-                  .content()
-                  .handle(
-                      (chunk, sink) -> {
-                        if (chunk == null || chunk.isEmpty()) {
-                          return;
-                        }
-                        rawResponse.append(chunk);
-                        String delta = extractor.append(chunk);
-                        if (!delta.isEmpty()) {
-                          sink.next(new RevisionStreamEvent(delta, null));
-                        }
-                      });
-          Mono<RevisionStreamEvent> completion =
-              Mono.fromSupplier(
-                  () ->
-                      new RevisionStreamEvent(
-                          null,
-                          toRevisionResult(
-                              draftContext, currentSubject, currentBody, rawResponse.toString())));
-          return deltas
-              .concatWith(completion)
-              .onErrorMap(
-                  cause -> {
-                    if (cause instanceof BusinessException failure) {
-                      return failure;
+          return chatClient.prompt().system(revisionPrompt).user(userPrompt).stream()
+              .content()
+              .<RevisionStreamEvent>handle(
+                  (chunk, sink) -> {
+                    String delta = appendSummary(chunk, rawResponse, extractor);
+                    if (!delta.isEmpty()) {
+                      sink.next(new RevisionStreamEvent(delta, null));
                     }
-                    var failure = new BusinessException(ErrorCode.EMAIL_DRAFT_GENERATION_FAILED);
-                    failure.initCause(cause);
-                    return failure;
-                  });
+                  })
+              .concatWith(
+                  Mono.fromSupplier(
+                      () ->
+                          new RevisionStreamEvent(
+                              null,
+                              toRevisionResult(
+                                  draftContext,
+                                  currentSubject,
+                                  currentBody,
+                                  rawResponse.toString()))))
+              .onErrorMap(this::revisionFailure);
         });
+  }
+
+  private String appendSummary(
+      String chunk, StringBuilder rawResponse, SummaryExtractor extractor) {
+    if (chunk == null || chunk.isEmpty()) {
+      return "";
+    }
+    rawResponse.append(chunk);
+    return extractor.append(chunk);
+  }
+
+  private BusinessException revisionFailure(Throwable cause) {
+    if (cause instanceof BusinessException failure) {
+      return failure;
+    }
+    var failure = new BusinessException(ErrorCode.EMAIL_DRAFT_GENERATION_FAILED);
+    failure.initCause(cause);
+    return failure;
   }
 
   private String buildRevisionPrompt(
@@ -217,107 +223,6 @@ public class EmailDraftAgent {
       String bodyReplacement,
       List<String> missingInformation,
       boolean clarificationRequired) {}
-
-  private static final class SummaryExtractor {
-    private static final String TARGET_KEY = "\"summary\"";
-
-    private enum State {
-      WAIT_KEY,
-      WAIT_COLON,
-      WAIT_VALUE_QUOTE,
-      IN_VALUE,
-      DONE
-    }
-
-    private State state = State.WAIT_KEY;
-    private final StringBuilder keyBuffer = new StringBuilder();
-    private final StringBuilder unicodeBuffer = new StringBuilder(4);
-    private boolean escaping;
-    private int unicodeRemaining;
-
-    String append(String chunk) {
-      if (state == State.DONE) {
-        return "";
-      }
-      var out = new StringBuilder();
-      for (int i = 0; i < chunk.length(); i++) {
-        char ch = chunk.charAt(i);
-        switch (state) {
-          case WAIT_KEY -> {
-            keyBuffer.append(ch);
-            if (keyBuffer.length() > TARGET_KEY.length()) {
-              keyBuffer.deleteCharAt(0);
-            }
-            if (keyBuffer.length() == TARGET_KEY.length()
-                && keyBuffer.toString().equals(TARGET_KEY)) {
-              state = State.WAIT_COLON;
-              keyBuffer.setLength(0);
-            }
-          }
-          case WAIT_COLON -> {
-            if (ch == ':') {
-              state = State.WAIT_VALUE_QUOTE;
-            } else if (!Character.isWhitespace(ch)) {
-              state = State.WAIT_KEY;
-              keyBuffer.append(ch);
-            }
-          }
-          case WAIT_VALUE_QUOTE -> {
-            if (ch == '"') {
-              state = State.IN_VALUE;
-            } else if (!Character.isWhitespace(ch)) {
-              state = State.DONE;
-            }
-          }
-          case IN_VALUE -> consumeValueChar(ch, out);
-          case DONE -> {
-            return out.toString();
-          }
-        }
-      }
-      return out.toString();
-    }
-
-    private void consumeValueChar(char ch, StringBuilder out) {
-      if (unicodeRemaining > 0) {
-        unicodeBuffer.append(ch);
-        unicodeRemaining--;
-        if (unicodeRemaining == 0) {
-          try {
-            out.append((char) Integer.parseInt(unicodeBuffer.toString(), 16));
-          } catch (NumberFormatException ignored) {
-            out.append("\\u").append(unicodeBuffer);
-          }
-          unicodeBuffer.setLength(0);
-        }
-        return;
-      }
-      if (escaping) {
-        escaping = false;
-        switch (ch) {
-          case 'n' -> out.append('\n');
-          case 'r' -> out.append('\r');
-          case 't' -> out.append('\t');
-          case 'b' -> out.append('\b');
-          case 'f' -> out.append('\f');
-          case '"', '\\', '/' -> out.append(ch);
-          case 'u' -> {
-            unicodeRemaining = 4;
-            unicodeBuffer.setLength(0);
-          }
-          default -> out.append(ch);
-        }
-        return;
-      }
-      if (ch == '\\') {
-        escaping = true;
-      } else if (ch == '"') {
-        state = State.DONE;
-      } else {
-        out.append(ch);
-      }
-    }
-  }
 
   /** 현재 Run의 사건과 분석 결과로 최초 이메일 초안 요청을 조립합니다. */
   public EmailDraftRequest createEmailDraftRequest(
