@@ -46,8 +46,7 @@ class GmailSendServiceTest {
             withSuccess(
                 "{\"id\":\"message-1\",\"threadId\":\"thread-1\"}", MediaType.APPLICATION_JSON));
 
-    var service =
-        new GmailSendService(tokens, new GmailMimeMessageEncoder("uploads"), builder.build());
+    var service = new GmailSendService(tokens, new GmailMimeMessageEncoder(), builder.build());
     var sent = service.send("buyer", connection, draft, List.of(), "<gre@example.test>");
 
     assertThat(sent).isEqualTo(new GmailSendService.SentMessage("message-1", "thread-1"));

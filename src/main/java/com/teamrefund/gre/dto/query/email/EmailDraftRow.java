@@ -17,7 +17,7 @@ public class EmailDraftRow {
 
   @Data
   public static class Attachment {
-    private String filePath;
+    private byte[] fileData;
     private String originalFilename;
   }
 }

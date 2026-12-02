@@ -71,16 +71,15 @@ class CaseReviewSourceServiceTest {
   }
 
   @Test
-  void hidesFilePathsAndReportsEvidenceLimitations() {
+  void hidesFileDataAndReportsEvidenceLimitations() {
     var evidence = new CaseEvidence();
     evidence.setId(9L);
-    evidence.setFilePath("secret/internal/path");
+    evidence.setFileData(new byte[] {1, 2, 3});
     evidence.setDescription("Receipt description");
     evidence.setCaseEvidencesAnalysisStatus("PENDING");
     when(evidences.findByCaseIdAndUserId(7, 2)).thenReturn(List.of(evidence));
     var source = service.load("test1", request);
-    assertThat(JsonMapper.builder().build().writeValueAsString(source))
-        .doesNotContain("secret/internal/path");
+    assertThat(JsonMapper.builder().build().writeValueAsString(source)).doesNotContain("fileData");
     assertThat(source.getLimitations()).isNotEmpty();
     assertThat(source.getEvidences().getFirst().getDescription()).isEqualTo("Receipt description");
   }

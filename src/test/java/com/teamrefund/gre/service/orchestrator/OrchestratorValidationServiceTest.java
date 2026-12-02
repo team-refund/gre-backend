@@ -85,8 +85,7 @@ class OrchestratorValidationServiceTest {
     var state = state();
     state.setEvidenceAnalysisResults(
         List.of(
-            new EvidenceAnalysisResult(
-                7L, 99L, AgentResultStatus.COMPLETED, "Evidence", List.of(), List.of(), null)));
+            new EvidenceAnalysisResult(7L, 99L, AgentResultStatus.COMPLETED, "Evidence", null)));
     assertThatThrownBy(() -> service.validateState(state))
         .isInstanceOf(IllegalArgumentException.class);
   }

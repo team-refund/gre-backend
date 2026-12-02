@@ -32,7 +32,8 @@ class CaseResultQueryControllerTest {
             JsonMapper.builder().build(),
             mock(CaseRegistrationService.class),
             mock(CaseRequirementService.class),
-            queries);
+            queries,
+            mock(CaseEvidenceService.class));
     mvc =
         MockMvcBuilders.standaloneSetup(controller)
             .setControllerAdvice(new GlobalExceptionHandler())

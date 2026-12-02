@@ -37,7 +37,7 @@
 
     <select id="findByCaseIdAndUserId" resultMap="caseEvidenceResultMap">
         SELECT evidence.id, evidence.case_id, evidence.evidence_type, evidence.description,
-               evidence.filename, evidence.file_data,
+               evidence.filename,
                evidence.file_size, evidence.content_type, evidence.case_evidences_analysis_status,
                evidence.created_at, evidence.updated_at
         FROM case_evidences evidence
