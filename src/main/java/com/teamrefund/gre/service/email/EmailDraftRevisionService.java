@@ -5,12 +5,15 @@ import com.teamrefund.gre.ai.email.EmailDraftRequest;
 import com.teamrefund.gre.ai.email.EmailDraftResult;
 import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
 import com.teamrefund.gre.ai.orchestrator.CaseContext;
+import com.teamrefund.gre.dao.cases.CaseDao;
+import com.teamrefund.gre.dao.cases.CaseInteractionDao;
+import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dto.query.email.EmailDraftDetailResult;
 import com.teamrefund.gre.dto.request.email.EmailDraftRevisionRequest;
 import com.teamrefund.gre.entity.email.EmailDraftStatus;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
-import com.teamrefund.gre.service.cases.CaseService;
+import com.teamrefund.gre.service.auth.ActiveUserService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
@@ -22,8 +25,13 @@ import org.springframework.util.StringUtils;
 @Service
 @RequiredArgsConstructor
 public class EmailDraftRevisionService {
+  private static final String REQUIREMENT_TRIGGER_PREFIX = "requirement:";
+
   private final EmailDraftQueryService draftQueryService;
-  private final CaseService caseService;
+  private final ActiveUserService activeUserService;
+  private final CaseDao caseDao;
+  private final CaseInteractionDao caseInteractionDao;
+  private final CaseStatusHistoryDao caseStatusHistoryDao;
   private final EmailDraftAgent emailAgent;
   private final EmailDraftMessageService messageService;
 
@@ -55,8 +63,16 @@ public class EmailDraftRevisionService {
   private EmailDraftRequest buildDraftContext(
       String loginId, EmailDraftDetailResult details, String language) {
     var draft = details.getDraft();
-    var caseDetails = caseService.getCaseDetail(loginId, draft.getCaseId());
-    var refundCase = caseDetails.getRefundCase();
+    var userId = activeUserService.requireActiveUserId(loginId);
+    var refundCase = caseDao.findByIdAndUserId(draft.getCaseId(), userId);
+    if (refundCase == null) {
+      throw new BusinessException(ErrorCode.CASE_NOT_FOUND);
+    }
+    var requirement =
+        caseInteractionDao.findLatestRequirement(refundCase.getId(), REQUIREMENT_TRIGGER_PREFIX);
+    if (requirement == null) {
+      requirement = caseStatusHistoryDao.findRegistrationPrompt(refundCase.getId());
+    }
     var caseContext =
         new CaseContext(
             refundCase.getId(),
@@ -67,7 +83,7 @@ public class EmailDraftRevisionService {
             refundCase.getOrderNumber(),
             refundCase.getPurchaseDate(),
             (long) refundCase.getPaymentAmount(),
-            caseDetails.getRequirement(),
+            requirement,
             List.of(),
             details.getAttachmentEvidenceIds(),
             List.of());
