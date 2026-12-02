@@ -60,7 +60,7 @@ class GmailDraftServiceTest {
         new GmailDraftService(
             new GmailAccessTokenService(connectionService, dao, cipher, refreshService),
             builder.build(),
-            new GmailMimeMessageEncoder("uploads"));
+            new GmailMimeMessageEncoder());
 
     assertThat(service.createDraft("test2", "seller@example.test", "환불 문의", "확인 부탁드립니다."))
         .isEqualTo("draft-1");

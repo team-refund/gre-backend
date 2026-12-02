@@ -1,4 +1,4 @@
-package com.teamrefund.gre.ai.analysis;
+package com.teamrefund.gre.ai.review;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -7,9 +7,9 @@ import com.teamrefund.gre.ai.orchestrator.CaseContext;
 import java.util.List;
 import lombok.Data;
 
-/** 사건 분석에서 확인한 사실과 출처, 추가로 필요한 정보 및 불확실성을 전달합니다. */
+/** 사건 검토에서 확인한 사실과 출처, 추가로 필요한 정보 및 불확실성을 전달합니다. */
 @Data
-public class CaseAnalysisResult {
+public class CaseReviewResult {
   /** DB 사건 ID입니다. */
   private Long caseId;
 
@@ -38,7 +38,7 @@ public class CaseAnalysisResult {
   private String safeErrorCode;
 
   @JsonCreator
-  public CaseAnalysisResult(
+  public CaseReviewResult(
       @JsonProperty("caseId") Long caseId,
       @JsonProperty("status") AgentResultStatus status,
       @JsonProperty("summary") String summary,

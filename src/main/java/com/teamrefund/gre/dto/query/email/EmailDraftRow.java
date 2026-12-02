@@ -17,7 +17,14 @@ public class EmailDraftRow {
 
   @Data
   public static class Attachment {
-    private String filePath;
+    private byte[] fileData;
     private String originalFilename;
+  }
+
+  @Data
+  public static class EvidenceOption {
+    private long id;
+    private String originalFilename;
+    private String evidenceType;
   }
 }

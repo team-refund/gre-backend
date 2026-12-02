@@ -5,14 +5,14 @@
     <resultMap id="attachmentFile" type="com.teamrefund.gre.dto.query.email.EmailAttachmentFile">
         <id property="evidenceId" column="evidence_id"/>
         <result property="originalFilename" column="original_filename"/>
-        <result property="filePath" column="file_path"/>
+        <result property="fileData" column="file_data"/>
         <result property="contentType" column="content_type"/>
     </resultMap>
 
     <!-- Gmail 발송에서 파일을 읽을 때 초안과 같은 사건의 첨부 증빙만 조회한다. -->
     <select id="findFilesByDraftId" resultMap="attachmentFile">
-        SELECT evidence.id AS evidence_id, evidence.original_filename,
-               evidence.file_path, evidence.content_type
+        SELECT evidence.id AS evidence_id, evidence.filename AS original_filename,
+               evidence.file_data, evidence.content_type
         FROM email_draft_attachments AS attachment
         JOIN email_drafts AS draft ON draft.id = attachment.email_draft_id
         JOIN case_evidences AS evidence ON evidence.id = attachment.evidence_id

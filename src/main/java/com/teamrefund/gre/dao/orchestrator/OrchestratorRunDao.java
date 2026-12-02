@@ -6,6 +6,15 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface OrchestratorRunDao {
+  java.util.List<Long> cancelOtherActiveRuns(
+      @Param("caseId") long caseId, @Param("runId") long runId);
+
+  OrchestratorRun lockById(@Param("runId") long runId);
+
+  int recoverInterrupted();
+
+  java.util.List<Long> findPendingIds(@Param("limit") int limit);
+
   // 새 실행을 PENDING으로 등록하고 생성된 ID를 run.id에 채운다. 같은 이벤트의 실행이 있으면 0을 반환한다.
   int insertPending(OrchestratorRun run);
 
@@ -22,6 +31,11 @@ public interface OrchestratorRunDao {
 
   // 사건 상세의 Run 카드에 표시할 가장 최근 실행을 조회한다. 실행이 없으면 null을 반환한다.
   OrchestratorRun findLatestByCaseId(@Param("caseId") long caseId);
+
+  java.util.List<OrchestratorRun> findPageByCaseId(
+      @Param("caseId") long caseId, @Param("limit") int limit, @Param("offset") long offset);
+
+  long countByCaseId(@Param("caseId") long caseId);
 
   // 대기 중인 실행을 PROCESSING으로 바꾼다. 1을 반환받은 요청만 실행을 시작한다.
   int claimPending(@Param("runId") long runId);

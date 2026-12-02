@@ -33,6 +33,9 @@ public class EmailDraftResult {
   /** 사용자에게 설명할 수 있는 한국어 결과 요약입니다. */
   private String summary;
 
+  /** 사용자가 수정할 부분을 다시 설명해야 하는지 나타냅니다. */
+  private boolean clarificationRequired;
+
   /** 판단에 필요한 추가 사실·증빙입니다. 사용자 질문 생성 여부는 지휘자가 결정합니다. */
   private List<String> missingInformation;
 

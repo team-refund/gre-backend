@@ -47,8 +47,14 @@
     </resultMap>
 
     <resultMap id="attachment" type="com.teamrefund.gre.dto.query.email.EmailDraftRow$Attachment">
-        <result property="filePath" column="file_path"/>
+        <result property="fileData" column="file_data"/>
         <result property="originalFilename" column="original_filename"/>
+    </resultMap>
+
+    <resultMap id="evidenceOption" type="com.teamrefund.gre.dto.query.email.EmailDraftRow$EvidenceOption">
+        <id property="id" column="id"/>
+        <result property="originalFilename" column="original_filename"/>
+        <result property="evidenceType" column="evidence_type"/>
     </resultMap>
 
     <sql id="ownedDraft">
@@ -104,11 +110,18 @@
     </insert>
 
     <select id="findAttachments" resultMap="attachment">
-        SELECT e.file_path, e.original_filename
+        SELECT e.file_data, e.filename AS original_filename
         FROM email_draft_attachments a
         JOIN case_evidences e ON e.id = a.evidence_id
         WHERE a.email_draft_id = #{draftId}
         ORDER BY a.id
+    </select>
+
+    <select id="findCaseEvidences" resultMap="evidenceOption">
+        SELECT id, filename AS original_filename, evidence_type
+        FROM case_evidences
+        WHERE case_id = #{caseId}
+        ORDER BY id
     </select>
 
     <!-- 발송 성공 메시지의 내부 ID는 같은 사건의 스레드에서 찾는다. -->

@@ -6,6 +6,6 @@ import lombok.Data;
 public class EmailAttachmentFile {
   private Long evidenceId;
   private String originalFilename;
-  private String filePath;
+  private byte[] fileData;
   private String contentType;
 }

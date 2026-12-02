@@ -7,6 +7,14 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface CaseStatusHistoryDao {
+  List<CaseStatusHistory> findPageByCaseIdAndUserId(
+      @Param("caseId") long caseId,
+      @Param("userId") long userId,
+      @Param("limit") int limit,
+      @Param("offset") long offset);
+
+  long countByCaseIdAndUserId(@Param("caseId") long caseId, @Param("userId") long userId);
+
   // 사건 등록 이력(history)에 상태(초기값(status)은 REGISTERED로 할거) 저장 +
   // 사건 등록 이력에 사용자 입력(사건 상황 + 요구사항) 저장(usertPrompt)
   default int insertRegistrationHistory(long caseId, String status, String userPrompt) {

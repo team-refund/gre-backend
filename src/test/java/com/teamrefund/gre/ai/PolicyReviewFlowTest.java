@@ -150,6 +150,9 @@ class PolicyReviewFlowTest {
       String modelJson)
       throws Exception {
     ChatClient.Builder builder = mock(ChatClient.Builder.class);
+    when(builder.clone()).thenReturn(builder);
+    when(builder.defaultOptions(any(org.springframework.ai.openai.OpenAiChatOptions.Builder.class)))
+        .thenReturn(builder);
     ChatClient client = mock(ChatClient.class);
     ChatClient.ChatClientRequestSpec request =
         mock(ChatClient.ChatClientRequestSpec.class, RETURNS_SELF);

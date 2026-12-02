@@ -73,5 +73,6 @@ spotless {
 }
 
 tasks.named('test') {
+    environment 'GRE_DEV_TEST_LOGIN_ENABLED', 'true'
     useJUnitPlatform()
 }

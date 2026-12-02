@@ -1,15 +1,15 @@
 package com.teamrefund.gre.dto.request.cases;
 
-import jakarta.validation.constraints.DecimalMax;
-import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.Digits;
+import com.fasterxml.jackson.annotation.JsonSetter;
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import lombok.Data;
+import tools.jackson.databind.JsonNode;
 
 @Data
 public class CaseRegistrationRequest {
@@ -35,14 +35,30 @@ public class CaseRegistrationRequest {
   @NotNull private LocalDate purchaseDate;
 
   @NotNull
-  @DecimalMin("1")
-  @DecimalMax("2147483647")
-  @Digits(integer = 10, fraction = 0)
-  private BigDecimal paymentAmount;
+  @Positive
+  @Max(9_999_999_999_999L)
+  private Long paymentAmount;
 
   @NotBlank
   @Size(max = 10000)
   private String requirement;
+
+  @JsonSetter("paymentAmount")
+  public void setPaymentAmount(JsonNode value) {
+    if (value == null || value.isNull()) {
+      paymentAmount = null;
+      return;
+    }
+    if (value.isIntegralNumber() && value.canConvertToLong()) {
+      paymentAmount = value.longValue();
+      return;
+    }
+    if (value.isString()) {
+      paymentAmount = Long.valueOf(value.asString());
+      return;
+    }
+    throw new IllegalArgumentException("paymentAmount must be a whole number in KRW");
+  }
 
   public enum CaseType {
     REFUND_DELAY,

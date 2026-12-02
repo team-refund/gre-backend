@@ -3,6 +3,7 @@ package com.teamrefund.gre.service.gmail;
 import com.teamrefund.gre.dto.query.email.EmailDraftRow;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
+import jakarta.activation.DataHandler;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
 import jakarta.mail.Session;
@@ -10,27 +11,19 @@ import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeBodyPart;
 import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.internet.MimeMultipart;
+import jakarta.mail.util.ByteArrayDataSource;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 import java.util.Properties;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
 class GmailMimeMessageEncoder {
   private static final String UTF_8 = StandardCharsets.UTF_8.name();
   private static final long MAX_ATTACHMENT_BYTES = 18 * 1024 * 1024;
-
-  private final Path evidenceDirectory;
-
-  GmailMimeMessageEncoder(@Value("${gre.evidence.directory:uploads}") String evidenceDirectory) {
-    this.evidenceDirectory = Path.of(evidenceDirectory).toAbsolutePath().normalize();
-  }
 
   /** 첨부파일 없이 Gmail 초안용 MIME 메시지를 인코딩합니다. */
   String encode(String to, String subject, String body) {
@@ -45,6 +38,18 @@ class GmailMimeMessageEncoder {
       String from,
       String messageId,
       List<EmailDraftRow.Attachment> attachments) {
+    return encode(to, subject, body, from, messageId, attachments, null, null);
+  }
+
+  String encode(
+      String to,
+      String subject,
+      String body,
+      String from,
+      String messageId,
+      List<EmailDraftRow.Attachment> attachments,
+      String inReplyTo,
+      String references) {
     try {
       var message = new MimeMessage(Session.getInstance(new Properties()));
       message.setRecipient(Message.RecipientType.TO, parseAddress(to));
@@ -60,6 +65,10 @@ class GmailMimeMessageEncoder {
       message.saveChanges();
       if (messageId != null) {
         message.setHeader("Message-ID", messageId);
+      }
+      if (inReplyTo != null) {
+        message.setHeader("In-Reply-To", inReplyTo);
+        message.setHeader("References", references);
       }
       var output = new ByteArrayOutputStream();
       message.writeTo(output);
@@ -81,32 +90,21 @@ class GmailMimeMessageEncoder {
 
   /** 텍스트 본문과 저장소 범위 및 크기를 검증한 첨부파일을 하나의 메시지로 구성합니다. */
   private MimeMultipart createMultipart(String body, List<EmailDraftRow.Attachment> attachments)
-      throws IOException, MessagingException {
+      throws MessagingException {
     var multipart = new MimeMultipart();
     var text = new MimeBodyPart();
     text.setText(body, UTF_8);
     multipart.addBodyPart(text);
-    var root = evidenceDirectory.toRealPath();
     long totalBytes = 0;
     for (var attachment : attachments) {
-      var storedPath = Path.of(attachment.getFilePath());
-      if (!storedPath.isAbsolute()) {
-        var workingPath = storedPath.toAbsolutePath().normalize();
-        storedPath =
-            workingPath.startsWith(evidenceDirectory)
-                ? workingPath
-                : evidenceDirectory.resolve(storedPath);
-      }
-      var path = storedPath.toRealPath();
-      if (!path.startsWith(root) || !Files.isRegularFile(path)) {
-        throw new BusinessException(ErrorCode.INVALID_REQUEST);
-      }
-      totalBytes += Files.size(path);
+      var data = attachment.getFileData();
+      totalBytes += data.length;
       if (totalBytes > MAX_ATTACHMENT_BYTES) {
         throw new BusinessException(ErrorCode.INVALID_REQUEST);
       }
       var part = new MimeBodyPart();
-      part.attachFile(path.toFile());
+      part.setDataHandler(
+          new DataHandler(new ByteArrayDataSource(data, "application/octet-stream")));
       part.setFileName(attachment.getOriginalFilename());
       multipart.addBodyPart(part);
     }

@@ -1,7 +1,10 @@
 package com.teamrefund.gre.dto.response.orchestrator;
 
+import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
+import com.teamrefund.gre.exception.OrchestratorFailure;
 import java.time.Instant;
+import java.util.List;
 import lombok.Value;
 
 @Value
@@ -14,8 +17,25 @@ public class OrchestratorRunResponse {
   Instant createdAt;
   Instant updatedAt;
   Instant completedAt;
+  List<RunStepResponse> steps;
+  String caseSummary;
+  boolean retryable;
 
   public OrchestratorRunResponse(OrchestratorRun run) {
+    this(run, List.of());
+  }
+
+  public OrchestratorRunResponse(OrchestratorRun run, List<AgentStepResult> steps) {
+    this(run, steps, null);
+  }
+
+  public OrchestratorRunResponse(
+      OrchestratorRun run, List<AgentStepResult> steps, String caseSummary) {
+    retryable =
+        "FAILED".equals(run.getOrchestratorRunsStatus())
+            && OrchestratorFailure.isRetryable(run.getErrorMessage());
+    this.caseSummary = caseSummary;
+    this.steps = steps.stream().map(RunStepResponse::new).toList();
     id = run.getId();
     caseId = run.getCaseId();
     triggerType = run.getTriggerType();
