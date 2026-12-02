@@ -28,6 +28,9 @@ public interface QuestionPostDao {
   // 게시글 상세 화면 열 때
   QuestionPost findById(@Param("postId") long postId);
 
+  // 게시글 조회수를 1 증가시키고 변경된 행 수를 반환
+  int increaseViewCount(@Param("postId") long postId);
+
   // 게시글 상태(채택여부) 바꿀 때
   int updateQuestionPostQEustionStatus(
       @Param("postId") long postId, @Param("questionStatus") String questionStatus);

@@ -11,5 +11,6 @@ public class PostSummaryResponse {
   private String title;
   private String questionStatus; // 질문게시판의 진행 상태
   private Long authorId;
+  private Integer viewCount; // 게시글 조회수
   private Instant createdAt;
 }
