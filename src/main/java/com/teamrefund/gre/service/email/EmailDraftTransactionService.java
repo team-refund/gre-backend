@@ -2,11 +2,14 @@ package com.teamrefund.gre.service.email;
 
 import com.teamrefund.gre.ai.email.EmailDraftResult;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
+import com.teamrefund.gre.dao.cases.CaseDao;
+import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dao.email.EmailDraftDao;
 import com.teamrefund.gre.dao.gmail.CaseEmailDao;
 import com.teamrefund.gre.dto.query.email.EmailDraftDetailResult;
 import com.teamrefund.gre.dto.query.email.EmailDraftRow;
 import com.teamrefund.gre.dto.query.email.EmailSendAttempt;
+import com.teamrefund.gre.dto.query.gmail.GmailReplyTarget;
 import com.teamrefund.gre.dto.query.gmail.GmailThreadMessage;
 import com.teamrefund.gre.dto.request.email.EmailDraftContentRequest;
 import com.teamrefund.gre.entity.email.EmailDraft;
@@ -32,6 +35,12 @@ public class EmailDraftTransactionService {
   private final EmailDraftDao drafts;
   private final CaseEmailDao caseEmails;
   private final GmailConnectionService connections;
+  private final CaseDao cases;
+  private final CaseStatusHistoryDao histories;
+
+  private static final String WAITING_APPROVAL = "WAITING_APPROVAL";
+  private static final String WAITING_SEND = "WAITING_SEND";
+  private static final String IN_PROGRESS = "IN_PROGRESS";
 
   /** 생성된 최초 초안과 첨부를 함께 저장하고 초안 ID를 반환합니다. */
   @Transactional
@@ -72,8 +81,13 @@ public class EmailDraftTransactionService {
     }
     applyContent(draft, request);
     updateAttachments(draft, request == null ? null : request.getAttachmentEvidenceIds());
-    return drafts.updateDraft(
-        draftId, draft.getRecipientEmail(), draft.getSubject(), draft.getBody());
+    var approvedAt =
+        drafts.updateDraft(draftId, draft.getRecipientEmail(), draft.getSubject(), draft.getBody());
+    if (approvedAt == null) {
+      throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
+    }
+    transitionCase(draft, WAITING_APPROVAL, WAITING_SEND, "이메일 초안이 승인되어 발송을 기다리고 있습니다.");
+    return approvedAt;
   }
 
   /** 발송 시도가 없는 승인 초안을 편집 상태로 되돌립니다. */
@@ -84,6 +98,7 @@ public class EmailDraftTransactionService {
       throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
     }
     drafts.updateDraftStatus(draftId, EmailDraftStatus.DRAFT);
+    transitionCase(draft, WAITING_SEND, WAITING_APPROVAL, "이메일 승인이 취소되어 다시 승인을 기다리고 있습니다.");
     var reopened = drafts.findOwnedDraft(draftId, loginId);
     return new EmailDraftDetailResult(
         reopened,
@@ -108,6 +123,9 @@ public class EmailDraftTransactionService {
       throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
     }
     updateAttachments(draft, request.getAttachmentEvidenceIds());
+    if (draft.getStatus() == EmailDraftStatus.FINALIZED) {
+      transitionCase(draft, WAITING_SEND, WAITING_APPROVAL, "이메일 초안이 수정되어 다시 승인을 기다리고 있습니다.");
+    }
     var updated = drafts.findOwnedDraft(draftId, loginId);
     return new EmailDraftDetailResult(
         updated,
@@ -143,12 +161,25 @@ public class EmailDraftTransactionService {
   /** 승인된 초안의 발송을 선점하고 반복 요청에는 기존 시도를 반환합니다. */
   @Transactional
   public SendClaim claimSend(String loginId, long draftId, String requestKey) {
+    return claimSend(loginId, draftId, requestKey, null);
+  }
+
+  @Transactional
+  public SendClaim claimSend(
+      String loginId, long draftId, String requestKey, String replyThreadId) {
     var draft = requireOwnedDraft(loginId, draftId);
     var existing = drafts.findAttempt(draftId);
     if (existing != null) {
       return new SendClaim(existing, null, null, List.of());
     }
     if (draft.getStatus() != EmailDraftStatus.FINALIZED) {
+      throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
+    }
+    var item = cases.findById(draft.getCaseId());
+    var currentCase = item == null ? null : cases.lockByIdAndUserId(item.getId(), item.getUserId());
+    if (currentCase == null
+        || "RESOLVED".equals(currentCase.getCasesStatus())
+        || "CLOSED".equals(currentCase.getCasesStatus())) {
       throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
     }
     validateContent(draft);
@@ -162,13 +193,32 @@ public class EmailDraftTransactionService {
         || connection.getGoogleEmail() == null) {
       throw new BusinessException(ErrorCode.GMAIL_NOT_CONNECTED);
     }
+    GmailReplyTarget replyTarget = null;
+    if (replyThreadId != null) {
+      var matches =
+          caseEmails.findReplyTargets(
+              draft.getCaseId(),
+              connection.getId(),
+              draft.getRecipientEmail(),
+              replyThreadId,
+              1,
+              0);
+      if (matches.isEmpty()) {
+        throw new BusinessException(ErrorCode.INVALID_REQUEST);
+      }
+      replyTarget = matches.getFirst();
+    }
     var key = requestKey == null ? UUID.randomUUID().toString() : requestKey;
     var messageId = "<" + UUID.randomUUID() + "@mail.gre.invalid>";
     if (drafts.insertSendAttempt(draftId, connection.getId(), key, messageId) != 1) {
       throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
     }
     return new SendClaim(
-        drafts.findAttempt(draftId), draft, connection, drafts.findAttachments(draftId));
+        drafts.findAttempt(draftId),
+        draft,
+        connection,
+        drafts.findAttachments(draftId),
+        replyTarget);
   }
 
   /** 발송 시도와 초안을 SENT로 갱신하고 사건 메일을 기록합니다. */
@@ -183,7 +233,25 @@ public class EmailDraftTransactionService {
         null);
     drafts.updateDraftStatus(draft.getId(), EmailDraftStatus.SENT);
     saveSentCaseMessage(claim, sent);
+    var sentNote = "판매자에게 이메일을 보냈습니다.";
+    if (!transitionCase(draft, WAITING_SEND, IN_PROGRESS, sentNote)) {
+      // 이전 버전에서 승인된 초안의 사건 상태는 아직 승인 대기일 수 있습니다.
+      transitionCase(draft, WAITING_APPROVAL, IN_PROGRESS, sentNote);
+    }
     return drafts.findAttempt(draft.getId());
+  }
+
+  private boolean transitionCase(
+      EmailDraftRow draft, String expectedStatus, String nextStatus, String description) {
+    if (cases.updateStatusForLatestDraft(
+            draft.getCaseId(), draft.getId(), expectedStatus, nextStatus)
+        == 0) {
+      return false;
+    }
+    if (histories.insertHistory(draft.getCaseId(), nextStatus, description) != 1) {
+      throw new IllegalStateException("Email case status history was not saved");
+    }
+    return true;
   }
 
   /** 발송 실패와 결과 미확인을 구분해 기록합니다. */
@@ -221,7 +289,7 @@ public class EmailDraftTransactionService {
             sent.messageId(),
             connection.getGoogleEmail(),
             draft.getRecipientEmail(),
-            draft.getSubject(),
+            sent.replySubject() == null ? draft.getSubject() : sent.replySubject(),
             draft.getBody(),
             "OUTBOUND",
             Instant.now()));
@@ -250,7 +318,16 @@ public class EmailDraftTransactionService {
       EmailSendAttempt attempt,
       EmailDraftRow draft,
       GmailConnection connection,
-      List<EmailDraftRow.Attachment> attachments) {
+      List<EmailDraftRow.Attachment> attachments,
+      GmailReplyTarget replyTarget) {
+    public SendClaim(
+        EmailSendAttempt attempt,
+        EmailDraftRow draft,
+        GmailConnection connection,
+        List<EmailDraftRow.Attachment> attachments) {
+      this(attempt, draft, connection, attachments, null);
+    }
+
     /** 이 요청이 새 발송을 선점했는지 확인합니다. */
     boolean shouldSend() {
       return draft != null;

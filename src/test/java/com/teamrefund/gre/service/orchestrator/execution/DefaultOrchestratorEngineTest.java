@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.teamrefund.gre.ai.EmailDraftAgent;
 import com.teamrefund.gre.ai.analysis.EvidenceAnalysisRequest;
+import com.teamrefund.gre.ai.email.EmailDraftResult;
 import com.teamrefund.gre.ai.orchestrator.*;
 import com.teamrefund.gre.ai.policy.PolicyReviewResult;
 import com.teamrefund.gre.ai.policy.PolicySearchStatus;
@@ -19,6 +21,8 @@ import com.teamrefund.gre.tool.review.CaseReviewTools;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.ai.chat.model.ToolContext;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -26,6 +30,7 @@ class DefaultOrchestratorEngineTest {
   private final OrchestratorDecisionModel model = mock(OrchestratorDecisionModel.class);
   private final OrchestratorContextService contexts = mock(OrchestratorContextService.class);
   private final ImageAnalysisTools imageTools = mock(ImageAnalysisTools.class);
+  private final EmailDraftAgent emailAgent = mock(EmailDraftAgent.class);
   private final DefaultOrchestratorEngine engine =
       new DefaultOrchestratorEngine(
           model,
@@ -33,7 +38,8 @@ class DefaultOrchestratorEngineTest {
           new OrchestratorValidationService(),
           JsonMapper.builder().build(),
           mock(OrchestratorRunService.class),
-          imageTools);
+          imageTools,
+          emailAgent);
 
   private OrchestratorState state() {
     when(contexts.requireLoginId(any())).thenReturn("test1");
@@ -163,16 +169,97 @@ class DefaultOrchestratorEngineTest {
         .isTrue();
   }
 
-  @Test
-  void preservesDraftPurposeForEmailProposal() {
+  @ParameterizedTest
+  @EnumSource(
+      value = NextAction.class,
+      names = {"DRAFT_EMAIL", "FINISH_RUN"})
+  void preservesWhetherSellerContactIsNeededWhenEvidenceIsSufficient(NextAction modelAction) {
     var state = state();
+    var review =
+        new CaseReviewResult(
+            7L,
+            AgentResultStatus.COMPLETED,
+            "Reviewed",
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            null);
+    var policy =
+        new PolicyReviewResult(
+            7L,
+            3L,
+            PolicySearchStatus.EVIDENCE_SUFFICIENT,
+            "No policy",
+            List.of(),
+            List.of(),
+            null,
+            List.of());
+    state.setCaseReviewResult(review);
+    state.setPolicyReviewResult(policy);
+    var draft =
+        new EmailDraftResult(
+            7L,
+            AgentResultStatus.COMPLETED,
+            "REFUND_REQUEST",
+            "seller@example.com",
+            "subject",
+            "body",
+            List.of(9L),
+            "summary",
+            List.of(),
+            null);
+    if (modelAction == NextAction.DRAFT_EMAIL) {
+      when(contexts.requireMerchantEmail(7L)).thenReturn("seller@example.com");
+      when(emailAgent.run(any())).thenReturn(draft);
+    }
     var decision =
         new OrchestratorDecision(
-            NextAction.DRAFT_EMAIL, "환불 요청 초안을 제안합니다.", List.of(), List.of(), "REQUEST_REFUND");
+            modelAction,
+            "환불 검토 완료",
+            List.of(9L, 9L),
+            List.of(),
+            modelAction == NextAction.DRAFT_EMAIL ? "REFUND_REQUEST" : null);
     when(model.decide(eq(state), anyString(), any())).thenReturn(decision);
     var result = engine.execute(state, "prompt", step -> {});
-    assertThat(result.getNextAction()).isEqualTo("DRAFT_EMAIL");
-    assertThat(state.getDecision().getDraftPurpose()).isEqualTo("REQUEST_REFUND");
+    assertThat(result.getNextAction()).isEqualTo(modelAction.name());
+    if (modelAction == NextAction.FINISH_RUN) {
+      assertThat(result.getEmailDraft()).isNull();
+      verifyNoInteractions(emailAgent);
+      return;
+    }
+    assertThat(result.getEmailDraft()).isSameAs(draft);
+    assertThat(result.getEmailDraft().getAttachmentEvidenceIds()).containsExactly(9L);
+    assertThat(result.getResultData()).doesNotContain("seller@example.com");
+    verify(emailAgent)
+        .run(
+            argThat(
+                request ->
+                    request.getCaseReviewResult() == review
+                        && request.getPolicyReviewResult() == policy
+                        && request.getAttachmentEvidenceIds().equals(List.of(9L))
+                        && request.getRecipientEmail().equals("seller@example.com")));
+  }
+
+  @Test
+  void waitsForExistingOutboundMailInsteadOfGeneratingAnotherDraft() {
+    var state = state();
+    when(contexts.isAwaitingSellerReply(7L)).thenReturn(true);
+    when(model.decide(eq(state), anyString(), any()))
+        .thenAnswer(
+            call -> {
+              assertThat(state.isAwaitingSellerReply()).isTrue();
+              return new OrchestratorDecision(
+                  NextAction.DRAFT_EMAIL, "판매자 문의 필요", List.of(), List.of(), "REFUND_REQUEST");
+            });
+
+    var result = engine.execute(state, "prompt", step -> {});
+
+    assertThat(result.getNextAction()).isEqualTo("WAIT_FOR_SELLER_REPLY");
+    assertThat(result.getEmailDraft()).isNull();
+    assertThat(state.getDecision().getDraftPurpose()).isNull();
+    verifyNoInteractions(emailAgent);
   }
 
   @Test

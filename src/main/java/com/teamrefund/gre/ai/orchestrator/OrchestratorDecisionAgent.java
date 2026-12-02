@@ -166,6 +166,10 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
           instanceof OrchestratorRunCancelledException cancelled) {
         throw cancelled;
       }
+      if (NestedExceptionUtils.getMostSpecificCause(exception)
+          instanceof OrchestratorExecutionException failure) {
+        throw failure;
+      }
       log.warn(
           "지휘자 도구 실행 오류. runId={}, tool={}, errorType={}, elapsedMs={}",
           runId,

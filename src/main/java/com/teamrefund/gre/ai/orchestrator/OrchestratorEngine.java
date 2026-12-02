@@ -2,6 +2,7 @@ package com.teamrefund.gre.ai.orchestrator;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.teamrefund.gre.ai.email.EmailDraftResult;
 import java.util.List;
 import java.util.function.Consumer;
 import lombok.Data;
@@ -21,6 +22,8 @@ public interface OrchestratorEngine {
 
     /** 사용자에게 추가로 요청할 질문 목록입니다. */
     private List<RequiredInformation> requiredInformation;
+
+    private EmailDraftResult emailDraft;
 
     public Result(OrchestratorDecision decision, String resultData) {
       this(decision.getNextAction().name(), resultData, decision.getRequiredInformation());

@@ -103,8 +103,7 @@ class CaseReviewAgentTest {
         .review(source);
     var prompt = capturedPrompt();
     var expectedSystem =
-        new ClassPathResource("prompts/case-review/system.st")
-            .getContentAsString(StandardCharsets.UTF_8);
+        new ClassPathResource("prompts/case-review.txt").getContentAsString(StandardCharsets.UTF_8);
     assertThat(prompt.getSystemMessage().getText()).isEqualTo(expectedSystem);
     // ChatClient가 구조화 응답 스키마를 사용자 메시지 뒤에 추가할 수 있습니다.
     assertThat(prompt.getUserMessage().getText()).contains(jsonMapper.writeValueAsString(source));

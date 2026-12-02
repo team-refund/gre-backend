@@ -91,7 +91,7 @@ TaskExecutor가 실제 Java 작업을 실행합니다. 최종 실행 선점은 D
 
 1. `OrchestratorRunDao.claimPending()`으로 `PENDING → PROCESSING` 선점. 선점 실패 시 종료.
 2. `OrchestratorStateService.start()`로 메모리 진행 상태 준비 후 SSE 알림.
-3. `prompts/orchestrator/system.st` 읽기.
+3. `prompts/orchestrator.txt` 읽기.
 4. `OrchestratorContextService.load()`로 사건의 현재 DB 정보를 읽어 `OrchestratorState` 구성.
 5. `DefaultOrchestratorEngine.execute()` 호출. 진행 콜백으로 `recordProgress()` 전달.
 6. 엔진 성공 시 `OrchestratorCompletionService.complete()` 호출.
@@ -177,7 +177,7 @@ CaseReviewTools.reviewCase()
 
 - `CaseReviewSourceService.load()`는 사용자·Run·사건 소유권을 확인하고 이메일·증빙 설명·답변 자료를 조회합니다.
 - `CaseReviewService.review()`는 입력 크기를 제한하고 진행 상태를 전달합니다. LLM 호출 중 DB 트랜잭션을 유지하지 않습니다.
-- `CaseReviewAgent.review()`는 `prompts/case-review/system.st`와 조회 자료를 ChatClient에 전달합니다.
+- `CaseReviewAgent.review()`는 `prompts/case-review.txt`와 조회 자료를 ChatClient에 전달합니다.
 - `StructuredOutputValidationAdvisor`가 JSON 형식·스키마 오류를 최대 한 번 교정 요청합니다.
 - 정상 응답의 `safeErrorCode: null`은 검증 스키마에서 허용합니다.
 - 서비스가 사건 ID·상태·필수 필드·자료 ID·사실 출처를 최종 검증합니다.

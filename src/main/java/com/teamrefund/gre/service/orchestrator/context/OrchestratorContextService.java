@@ -95,6 +95,20 @@ public class OrchestratorContextService {
   }
 
   @Transactional(readOnly = true)
+  public boolean isAwaitingSellerReply(long caseId) {
+    return messages.isAwaitingSellerReply(caseId);
+  }
+
+  @Transactional(readOnly = true)
+  public String requireMerchantEmail(long caseId) {
+    var refundCase = cases.findById(caseId);
+    if (refundCase == null || !StringUtils.hasText(refundCase.getMerchantEmail())) {
+      throw new IllegalStateException("Run case has no merchant email");
+    }
+    return refundCase.getMerchantEmail();
+  }
+
+  @Transactional(readOnly = true)
   public String requireLoginId(OrchestratorState state) {
     var run = runs.findById(state.getRunId());
     if (run == null || !Objects.equals(run.getCaseId(), state.getCaseContext().getCaseId())) {

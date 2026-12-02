@@ -35,7 +35,9 @@ class CaseResultQueryControllerTest {
             registration,
             mock(CaseRequirementService.class),
             queries,
-            mock(CaseEvidenceService.class));
+            mock(CaseEvidenceService.class),
+            mock(CaseLifecycleService.class),
+            mock(CaseReplySyncService.class));
     mvc =
         MockMvcBuilders.standaloneSetup(controller)
             .setControllerAdvice(new GlobalExceptionHandler())

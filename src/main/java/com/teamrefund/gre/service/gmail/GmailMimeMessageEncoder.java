@@ -38,6 +38,18 @@ class GmailMimeMessageEncoder {
       String from,
       String messageId,
       List<EmailDraftRow.Attachment> attachments) {
+    return encode(to, subject, body, from, messageId, attachments, null, null);
+  }
+
+  String encode(
+      String to,
+      String subject,
+      String body,
+      String from,
+      String messageId,
+      List<EmailDraftRow.Attachment> attachments,
+      String inReplyTo,
+      String references) {
     try {
       var message = new MimeMessage(Session.getInstance(new Properties()));
       message.setRecipient(Message.RecipientType.TO, parseAddress(to));
@@ -53,6 +65,10 @@ class GmailMimeMessageEncoder {
       message.saveChanges();
       if (messageId != null) {
         message.setHeader("Message-ID", messageId);
+      }
+      if (inReplyTo != null) {
+        message.setHeader("In-Reply-To", inReplyTo);
+        message.setHeader("References", references);
       }
       var output = new ByteArrayOutputStream();
       message.writeTo(output);

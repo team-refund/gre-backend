@@ -15,9 +15,11 @@ import com.teamrefund.gre.dao.gmail.GmailMessageDao;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.dto.query.gmail.CaseEmailMessageResult;
 import com.teamrefund.gre.entity.cases.Case;
+import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.auth.ActiveUserService;
+import com.teamrefund.gre.service.cases.CaseLifecycleService;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -52,10 +54,11 @@ public class CaseReviewSourceService {
   @Transactional(readOnly = true)
   public CaseReviewSource load(
       String loginId, CaseReviewRequest request, List<EvidenceAnalysisResult> analyses) {
-    var refundCase = requireCase(loginId, request);
+    var run = runs.findOwnedById(request.getExecutionContext().getRunId(), loginId);
+    var refundCase = requireCase(loginId, request, run);
     long caseId = refundCase.getId();
     var limitations = new ArrayList<String>();
-    var emails = loadMessages(caseId, limitations);
+    var emails = loadMessages(caseId, run, limitations);
     var runDescriptions = new HashMap<Long, String>();
     for (var analysis : analyses) {
       if (Objects.equals(analysis.getCaseId(), caseId)
@@ -94,10 +97,9 @@ public class CaseReviewSourceService {
   }
 
   /** 활성 사용자, Run 소유권, 요청 사건과 Run의 연결을 확인합니다. */
-  private Case requireCase(String loginId, CaseReviewRequest request) {
+  private Case requireCase(String loginId, CaseReviewRequest request, OrchestratorRun run) {
     var execution = request.getExecutionContext();
     long userId = users.requireActiveUserId(loginId);
-    var run = runs.findOwnedById(execution.getRunId(), loginId);
     if (run == null) {
       var storedRun = runs.findById(execution.getRunId());
       log.warn(
@@ -124,16 +126,44 @@ public class CaseReviewSourceService {
   }
 
   /** 저장된 메일을 최신순으로 조회합니다. 상한보다 한 건 더 읽어 생략 여부를 확인합니다. */
-  private List<CaseEmailMessageResult> loadMessages(long caseId, List<String> limitations) {
-    var emails = messages.findPageByCaseId(caseId, 0, MAX_ITEMS + 1);
-    if (emails.size() > MAX_ITEMS) {
-      limitations.add("이메일은 최근 100개만 조회했습니다. 이전 메일의 내용은 확인하지 못했습니다.");
+  private List<CaseEmailMessageResult> loadMessages(
+      long caseId, OrchestratorRun run, List<String> limitations) {
+    var recent = messages.findPageByCaseId(caseId, 0, MAX_ITEMS + 1);
+    var emails = new ArrayList<CaseEmailMessageResult>();
+    if (CaseLifecycleService.EMAIL_RECEIVED.equals(run.getTriggerType())) {
+      var message = messages.findByCaseIdAndMessageId(caseId, replyMessageId(run));
+      if (message == null || !"INBOUND".equals(message.getDirection())) {
+        throw new BusinessException(ErrorCode.CASE_EMAIL_MESSAGE_NOT_FOUND);
+      }
+      emails.add(message);
+      limitations.add("이번 검토는 선택한 수신 메일 ID " + message.getMessageId() + "의 후속 조치를 확인합니다.");
     }
-    emails = emails.stream().limit(MAX_ITEMS).toList();
+    var selectedId = emails.isEmpty() ? null : emails.getFirst().getMessageId();
+    var others =
+        recent.stream().filter(email -> !Objects.equals(email.getMessageId(), selectedId)).toList();
+    if (emails.size() + others.size() > MAX_ITEMS) {
+      limitations.add("선택한 메일과 최근 이메일을 합해 최대 100개를 검토했습니다.");
+    }
+    emails.addAll(others.stream().limit(MAX_ITEMS - emails.size()).toList());
     for (var email : emails) {
       email.setBody(limitText(email.getBody(), limitations));
     }
     return emails;
+  }
+
+  private long replyMessageId(OrchestratorRun run) {
+    while (run.getTriggerKey().startsWith("retry:")) {
+      var previous =
+          runs.findById(Long.parseLong(run.getTriggerKey().substring("retry:".length())));
+      if (previous == null
+          || previous.getId() >= run.getId()
+          || !Objects.equals(previous.getCaseId(), run.getCaseId())
+          || !CaseLifecycleService.EMAIL_RECEIVED.equals(previous.getTriggerType())) {
+        throw new IllegalStateException("Reply run retry does not match its source");
+      }
+      run = previous;
+    }
+    return Long.parseLong(run.getTriggerKey());
   }
 
   /** 증빙 설명과 기존 분석 상태만 사용하며 파일 경로·바이너리는 모델 입력에서 제외합니다. */

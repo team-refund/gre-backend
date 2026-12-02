@@ -55,7 +55,7 @@ public class OrchestratorRunWorker {
         return;
       }
       var prompt =
-          new ClassPathResource("prompts/orchestrator/system.st")
+          new ClassPathResource("prompts/orchestrator.txt")
               .getContentAsString(StandardCharsets.UTF_8);
       var state =
           new OrchestratorState(

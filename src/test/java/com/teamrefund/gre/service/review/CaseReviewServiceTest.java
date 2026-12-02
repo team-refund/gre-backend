@@ -123,8 +123,9 @@ class CaseReviewServiceTest {
     var result = result();
     result.getVerifiedFacts().getFirst().setSourceId("999");
     when(model.review(source)).thenReturn(result);
-    assertThat(service.review("test1", request, null).getStatus())
-        .isEqualTo(AgentResultStatus.FAILED);
+    var failed = service.review("test1", request, null);
+    assertThat(failed.getStatus()).isEqualTo(AgentResultStatus.FAILED);
+    assertThat(failed.getSafeErrorCode()).isEqualTo("AI_RESPONSE_INVALID");
     verify(model).review(source);
     verifyNoMoreInteractions(model);
   }

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.teamrefund.gre.ai.email.EmailDraftResult;
+import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorEngine;
 import com.teamrefund.gre.ai.orchestrator.RequiredInformation;
 import com.teamrefund.gre.dao.cases.CaseDao;
@@ -12,6 +14,7 @@ import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.entity.cases.Case;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
+import com.teamrefund.gre.service.email.EmailDraftTransactionService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -21,9 +24,10 @@ class OrchestratorCompletionServiceTest {
   private final CaseInteractionDao interactions = mock(CaseInteractionDao.class);
   private final CaseStatusHistoryDao histories = mock(CaseStatusHistoryDao.class);
   private final OrchestratorRunDao runs = mock(OrchestratorRunDao.class);
+  private final EmailDraftTransactionService drafts = mock(EmailDraftTransactionService.class);
   private final OrchestratorCompletionService service =
       new OrchestratorCompletionService(
-          cases, interactions, histories, runs, JsonMapper.builder().build());
+          cases, interactions, histories, runs, JsonMapper.builder().build(), drafts);
 
   private void prepare(String status) {
     var run = new OrchestratorRun();
@@ -36,8 +40,63 @@ class OrchestratorCompletionServiceTest {
     refundCase.setId(7L);
     refundCase.setUserId(2L);
     refundCase.setCasesStatus("ANALYZING");
+    refundCase.setMerchantEmail("seller@example.com");
     when(cases.findById(7)).thenReturn(refundCase);
     when(cases.lockByIdAndUserId(7, 2)).thenReturn(refundCase);
+  }
+
+  @Test
+  void movesCaseToWaitingRefundWhenUserMustConfirmRefund() {
+    prepare("PROCESSING");
+    when(cases.updateStatus(7, 2, "WAITING_REFUND")).thenReturn(1);
+    when(histories.insertHistory(eq(7L), eq("WAITING_REFUND"), anyString())).thenReturn(1);
+    when(runs.markCompleted(eq(1L), eq("REQUEST_REFUND_CONFIRMATION"), anyString())).thenReturn(1);
+
+    service.complete(
+        1, new OrchestratorEngine.Result("REQUEST_REFUND_CONFIRMATION", "{}"), List.of());
+
+    var order = inOrder(cases, histories, runs);
+    order.verify(cases).updateStatus(7, 2, "WAITING_REFUND");
+    order.verify(histories).insertHistory(eq(7L), eq("WAITING_REFUND"), anyString());
+    order.verify(runs).markCompleted(eq(1L), eq("REQUEST_REFUND_CONFIRMATION"), anyString());
+  }
+
+  @Test
+  void savesDraftAndRecordsItsIdBeforeCompletingRun() {
+    prepare("PROCESSING");
+    var draft =
+        new EmailDraftResult(
+            7L,
+            AgentResultStatus.COMPLETED,
+            "REFUND_REQUEST",
+            "seller@example.com",
+            "subject",
+            "body",
+            List.of(),
+            "summary",
+            List.of(),
+            null);
+    var result = new OrchestratorEngine.Result("DRAFT_EMAIL", "{}");
+    result.setEmailDraft(draft);
+    when(drafts.saveGeneratedDraft(draft)).thenReturn(24L);
+    when(cases.updateStatus(7, 2, "WAITING_APPROVAL")).thenReturn(1);
+    when(histories.insertHistory(eq(7L), eq("WAITING_APPROVAL"), anyString())).thenReturn(1);
+    when(runs.markCompleted(eq(1L), eq("DRAFT_EMAIL"), anyString())).thenReturn(1);
+
+    service.complete(1, result, List.of());
+
+    var order = inOrder(drafts, cases, runs);
+    order.verify(drafts).saveGeneratedDraft(draft);
+    order.verify(cases).updateStatus(7, 2, "WAITING_APPROVAL");
+    order
+        .verify(runs)
+        .markCompleted(
+            eq(1L),
+            eq("DRAFT_EMAIL"),
+            argThat(
+                snapshot ->
+                    snapshot.contains("\"emailDraftId\":24")
+                        && !snapshot.contains("seller@example.com")));
   }
 
   @Test

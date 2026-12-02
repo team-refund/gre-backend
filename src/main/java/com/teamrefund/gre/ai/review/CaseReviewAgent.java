@@ -57,8 +57,7 @@ public class CaseReviewAgent implements CaseReviewModel {
     this.jsonMapper = jsonMapper;
     // 역할과 출력 규칙은 Java 코드 대신 resources의 프롬프트에서 관리합니다.
     this.systemPrompt =
-        new ClassPathResource("prompts/case-review/system.st")
-            .getContentAsString(StandardCharsets.UTF_8);
+        new ClassPathResource("prompts/case-review.txt").getContentAsString(StandardCharsets.UTF_8);
   }
 
   @Override

@@ -69,6 +69,19 @@
     </select>
 
     <!-- PENDING인 행만 갱신하므로 다른 요청이 먼저 실행을 시작하면 0을 반환한다. -->
+    <select id="findPageByCaseId" resultMap="orchestratorRun">
+        SELECT id, case_id, trigger_type, orchestrator_runs_status, next_action,
+               error_message, created_at, updated_at, completed_at
+        FROM orchestrator_runs
+        WHERE case_id = #{caseId}
+        ORDER BY id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countByCaseId" resultType="long">
+        SELECT COUNT(*) FROM orchestrator_runs WHERE case_id = #{caseId}
+    </select>
+
     <update id="claimPending">
         UPDATE orchestrator_runs
         SET orchestrator_runs_status = 'PROCESSING',

@@ -3,6 +3,7 @@ package com.teamrefund.gre.service.review;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.review.CaseReviewResult;
 import com.teamrefund.gre.ai.review.CaseReviewSource;
+import com.teamrefund.gre.exception.AiResponseException;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -23,12 +24,12 @@ public class CaseReviewValidationService {
         || result.getReviewedEvidenceIds() == null
         || result.getMissingInformation() == null
         || result.getUncertainties() == null) {
-      throw new IllegalStateException("INVALID_REVIEW_RESPONSE_SHAPE");
+      throw new AiResponseException("INVALID_REVIEW_RESPONSE_SHAPE");
     }
     var context = source.getCaseContext();
     if (!context.getRelatedMessageIds().containsAll(result.getReviewedMessageIds())
         || !context.getEvidenceIds().containsAll(result.getReviewedEvidenceIds())) {
-      throw new IllegalStateException("UNRELATED_REVIEWED_MATERIAL");
+      throw new AiResponseException("UNRELATED_REVIEWED_MATERIAL");
     }
     Set<String> answerIds =
         source.getAnswers().stream()
@@ -46,7 +47,7 @@ public class CaseReviewValidationService {
           || fact.getValue() == null
           || fact.getSourceType() == null
           || fact.getSourceId() == null) {
-        throw new IllegalStateException("MISSING_FACT_PROVENANCE");
+        throw new AiResponseException("MISSING_FACT_PROVENANCE");
       }
       boolean knownSource =
           switch (fact.getSourceType()) {
@@ -57,7 +58,7 @@ public class CaseReviewValidationService {
             default -> false;
           };
       if (!knownSource) {
-        throw new IllegalStateException("UNKNOWN_FACT_SOURCE");
+        throw new AiResponseException("UNKNOWN_FACT_SOURCE");
       }
     }
   }

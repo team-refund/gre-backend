@@ -33,4 +33,10 @@ public interface CaseDao {
       @Param("caseId") long caseId,
       @Param("userId") long userId,
       @Param("newStatus") String newStatus);
+
+  int updateStatusForLatestDraft(
+      @Param("caseId") long caseId,
+      @Param("draftId") long draftId,
+      @Param("expectedStatus") String expectedStatus,
+      @Param("newStatus") String newStatus);
 }

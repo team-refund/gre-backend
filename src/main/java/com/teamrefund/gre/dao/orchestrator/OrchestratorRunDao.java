@@ -32,6 +32,11 @@ public interface OrchestratorRunDao {
   // 사건 상세의 Run 카드에 표시할 가장 최근 실행을 조회한다. 실행이 없으면 null을 반환한다.
   OrchestratorRun findLatestByCaseId(@Param("caseId") long caseId);
 
+  java.util.List<OrchestratorRun> findPageByCaseId(
+      @Param("caseId") long caseId, @Param("limit") int limit, @Param("offset") long offset);
+
+  long countByCaseId(@Param("caseId") long caseId);
+
   // 대기 중인 실행을 PROCESSING으로 바꾼다. 1을 반환받은 요청만 실행을 시작한다.
   int claimPending(@Param("runId") long runId);
 

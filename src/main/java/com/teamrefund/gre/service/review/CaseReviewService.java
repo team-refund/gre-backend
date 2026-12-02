@@ -6,6 +6,7 @@ import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.ai.review.CaseReviewModel;
 import com.teamrefund.gre.ai.review.CaseReviewRequest;
 import com.teamrefund.gre.ai.review.CaseReviewResult;
+import com.teamrefund.gre.exception.AiResponseException;
 import com.teamrefund.gre.exception.OrchestratorFailure;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,13 +55,17 @@ public class CaseReviewService {
         source.getAnswers().size());
     publish(request, progress, "PROCESSING", "사건과 연결된 자료를 정리하고 있습니다.", null);
     CaseReviewResult result;
+    String phase = "INPUT_BUDGET";
     try {
       if (jsonMapper.writeValueAsString(source).length() > MAX_SOURCE_LENGTH) {
         throw new IllegalStateException("Case review input exceeds the model budget");
       }
       // 일시적인 통신 오류는 모델 요청의 SDK 재시도 이후에만 여기로 전파됩니다.
+      phase = "MODEL_CALL";
       result = model.review(source);
+      phase = "RESPONSE_VALIDATION";
       validation.validateResult(source, result);
+      phase = "RESULT_NORMALIZATION";
       // 모델이 누락하더라도 조회 생략·파일 원문 미분석 등의 한계는 결과에 남깁니다.
       var uncertainties = new ArrayList<>(result.getUncertainties());
       uncertainties.addAll(source.getLimitations());
@@ -69,11 +74,17 @@ public class CaseReviewService {
       result.getVerifiedFacts().forEach(fact -> fact.setVerified(false));
     } catch (Exception exception) {
       // Run의 최종 실패 여부는 지휘자가 결정합니다. 여기서는 안전한 하위 작업 결과만 반환합니다.
+      var code = OrchestratorFailure.classify(exception, FAILURE_CODE);
       log.warn(
-          "사건 검토 실패. runId={}, caseId={}, errorType={}",
+          "사건 검토 실패. runId={}, caseId={}, phase={}, errorType={}, safeErrorCode={}, validationReason={}",
           request.getExecutionContext().getRunId(),
           source.getCaseContext().getCaseId(),
-          exception.getClass().getSimpleName());
+          phase,
+          exception.getClass().getSimpleName(),
+          code,
+          "RESPONSE_VALIDATION".equals(phase) && exception instanceof AiResponseException
+              ? exception.getMessage()
+              : null);
       result =
           new CaseReviewResult(
               source.getCaseContext().getCaseId(),
@@ -84,7 +95,7 @@ public class CaseReviewService {
               List.of(),
               List.of(),
               source.getLimitations(),
-              OrchestratorFailure.classify(exception, FAILURE_CODE));
+              code);
     }
     // 콜백의 저장·전송 오류를 모델 실패로 오인하지 않도록 모델 처리 예외 범위 밖에서 호출합니다.
     publish(

@@ -3,7 +3,10 @@ package com.teamrefund.gre.controller.cases;
 import com.teamrefund.gre.ai.policy.ClauseReview;
 import com.teamrefund.gre.ai.policy.PolicyClause;
 import com.teamrefund.gre.dto.request.cases.CaseInteractionAnswerRequest;
+import com.teamrefund.gre.dto.request.cases.CaseRefundConfirmationRequest;
 import com.teamrefund.gre.dto.request.cases.CaseRegistrationRequest;
+import com.teamrefund.gre.dto.request.cases.CaseReplyAnalysisRequest;
+import com.teamrefund.gre.dto.request.cases.CaseReplyThreadRequest;
 import com.teamrefund.gre.dto.request.cases.CaseRequirementUpdateRequest;
 import com.teamrefund.gre.dto.response.cases.CaseDetailResponse;
 import com.teamrefund.gre.dto.response.cases.CaseDetailResponse.EmailDraftSummary;
@@ -16,13 +19,18 @@ import com.teamrefund.gre.dto.response.cases.CaseListResponse.CaseSummary;
 import com.teamrefund.gre.dto.response.cases.CasePolicyReviewResponse;
 import com.teamrefund.gre.dto.response.cases.CasePolicyReviewResponse.PolicyEvidence;
 import com.teamrefund.gre.dto.response.cases.CaseRegistrationResponse;
+import com.teamrefund.gre.dto.response.cases.CaseReplyThreadsResponse;
 import com.teamrefund.gre.dto.response.cases.CaseRunAcceptedResponse;
+import com.teamrefund.gre.dto.response.cases.CaseRunPageResponse;
+import com.teamrefund.gre.dto.response.cases.CaseStatusResponse;
 import com.teamrefund.gre.dto.response.orchestrator.OrchestratorRunResponse;
 import com.teamrefund.gre.entity.cases.Case;
 import com.teamrefund.gre.entity.cases.CaseEvidence;
 import com.teamrefund.gre.service.cases.CaseEvidenceService;
 import com.teamrefund.gre.service.cases.CaseInteractionService;
+import com.teamrefund.gre.service.cases.CaseLifecycleService;
 import com.teamrefund.gre.service.cases.CaseRegistrationService;
+import com.teamrefund.gre.service.cases.CaseReplySyncService;
 import com.teamrefund.gre.service.cases.CaseRequirementService;
 import com.teamrefund.gre.service.cases.CaseResultQueryService;
 import com.teamrefund.gre.service.cases.CaseService;
@@ -50,7 +58,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @RestController
@@ -64,6 +71,8 @@ public class CaseController {
   private final CaseRequirementService caseRequirementService;
   private final CaseResultQueryService resultQueryService;
   private final CaseEvidenceService caseEvidenceService;
+  private final CaseLifecycleService lifecycle;
+  private final CaseReplySyncService replySync;
 
   // 새 환불 사건을 등록합니다.
   @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -272,8 +281,17 @@ public class CaseController {
 
   // 사건의 AI 실행 이력을 조회합니다.
   @GetMapping("/{caseId}/runs")
-  public ResponseEntity<Void> listRuns(@PathVariable("caseId") Long caseId) {
-    return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+  public CaseRunPageResponse listRuns(
+      Principal principal,
+      @PathVariable("caseId") long caseId,
+      @RequestParam(name = "page", defaultValue = "0") int page,
+      @RequestParam(name = "size", defaultValue = "20") int size) {
+    var result = lifecycle.listRuns(principal.getName(), caseId, page, size);
+    return new CaseRunPageResponse(
+        result.items().stream().map(OrchestratorRunResponse::new).toList(),
+        page,
+        size,
+        result.total());
   }
 
   // 사건의 정책 근거와 검토 결과를 조회합니다.
@@ -328,23 +346,73 @@ public class CaseController {
 
   // 판매자 회신 분석과 사건 재판단을 요청합니다.
   @PostMapping("/{caseId}/replies/analyze")
-  public ResponseEntity<Void> analyzeReply(
-      @PathVariable("caseId") Long caseId, @RequestBody(required = false) JsonNode request) {
-    return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+  public ResponseEntity<CaseRunAcceptedResponse> analyzeReply(
+      Principal principal,
+      @PathVariable("caseId") long caseId,
+      @Valid @RequestBody CaseReplyAnalysisRequest request) {
+    var run = lifecycle.analyzeReply(principal.getName(), caseId, request.getMessageId());
+    return ResponseEntity.accepted()
+        .body(new CaseRunAcceptedResponse(run.getId(), run.getOrchestratorRunsStatus()));
+  }
+
+  @PostMapping("/{caseId}/replies/check")
+  public ResponseEntity<CaseRunAcceptedResponse> checkReply(
+      Principal principal, @PathVariable("caseId") long caseId) {
+    var run = replySync.check(principal.getName(), caseId);
+    if (run == null) {
+      return ResponseEntity.noContent().build();
+    }
+    return ResponseEntity.accepted()
+        .body(new CaseRunAcceptedResponse(run.getId(), run.getOrchestratorRunsStatus()));
+  }
+
+  @GetMapping("/{caseId}/replies/threads")
+  public CaseReplyThreadsResponse listReplyThreads(
+      Principal principal,
+      @PathVariable("caseId") long caseId,
+      @RequestParam(name = "pageToken", required = false) String pageToken) {
+    var result = replySync.listCandidates(principal.getName(), caseId, pageToken);
+    return new CaseReplyThreadsResponse(
+        result.getMessages().stream()
+            .map(
+                item ->
+                    new CaseReplyThreadsResponse.Message(
+                        item.getMessageId(),
+                        item.getThreadId(),
+                        item.getFrom(),
+                        item.getSubject(),
+                        item.getReceivedAt()))
+            .toList(),
+        result.getNextPageToken());
+  }
+
+  @PostMapping("/{caseId}/replies/threads")
+  public ResponseEntity<CaseRunAcceptedResponse> analyzeReplyThread(
+      Principal principal,
+      @PathVariable("caseId") long caseId,
+      @Valid @RequestBody CaseReplyThreadRequest request) {
+    var run =
+        replySync.analyzeSelectedThread(
+            principal.getName(), caseId, request.getThreadId(), request.getMessageId());
+    return ResponseEntity.accepted()
+        .body(new CaseRunAcceptedResponse(run.getId(), run.getOrchestratorRunsStatus()));
   }
 
   // 사용자가 확인한 환불 결과를 제출합니다.
   @PostMapping("/{caseId}/refund-confirmation")
-  public ResponseEntity<Void> confirmRefund(
-      @PathVariable("caseId") Long caseId, @RequestBody JsonNode request) {
-    return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+  public CaseStatusResponse confirmRefund(
+      Principal principal,
+      @PathVariable("caseId") long caseId,
+      @Valid @RequestBody CaseRefundConfirmationRequest request) {
+    var item = lifecycle.confirmRefund(principal.getName(), caseId, request.getRefunded());
+    return new CaseStatusResponse(item.getId(), item.getCasesStatus());
   }
 
   // 환불 확인 이후 사건을 종료합니다.
   @PostMapping("/{caseId}/close")
-  public ResponseEntity<Void> closeCase(
-      @PathVariable("caseId") Long caseId, @RequestBody(required = false) JsonNode request) {
-    return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+  public CaseStatusResponse closeCase(Principal principal, @PathVariable("caseId") long caseId) {
+    var item = lifecycle.closeCase(principal.getName(), caseId);
+    return new CaseStatusResponse(item.getId(), item.getCasesStatus());
   }
 
   private CaseEvidenceResponse toEvidenceResponse(CaseEvidence evidence) {

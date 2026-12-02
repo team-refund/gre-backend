@@ -15,7 +15,15 @@ public class EmailDraftSendService {
 
   /** 발송을 선점한 요청만 Gmail에 전달하고 결과를 별도 트랜잭션에 기록합니다. */
   public EmailSendAttempt send(String loginId, long draftId, String requestKey) {
-    var claim = transactions.claimSend(loginId, draftId, requestKey);
+    return send(loginId, draftId, requestKey, null);
+  }
+
+  public EmailSendAttempt send(
+      String loginId, long draftId, String requestKey, String replyThreadId) {
+    var claim =
+        replyThreadId == null
+            ? transactions.claimSend(loginId, draftId, requestKey)
+            : transactions.claimSend(loginId, draftId, requestKey, replyThreadId);
     if (!claim.shouldSend()) {
       return claim.attempt();
     }
@@ -28,7 +36,8 @@ public class EmailDraftSendService {
               claim.connection(),
               claim.draft(),
               claim.attachments(),
-              claim.attempt().getMessageIdHeader());
+              claim.attempt().getMessageIdHeader(),
+              claim.replyTarget());
     } catch (BusinessException exception) {
       return transactions.recordSendFailure(claim, exception.getErrorCode());
     }

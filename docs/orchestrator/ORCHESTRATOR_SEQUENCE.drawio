@@ -309,7 +309,7 @@
                 <mxCell id="row12" parent="1" style="rounded=1;arcSize=10;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;spacingLeft=13;fontSize=14;fillColor=#eaf1fa;strokeColor=#b1c6df;fontColor=#18334e;" value="&lt;b&gt;else&lt;/b&gt;  ·  엔진 사용 가능" vertex="1">
                     <mxGeometry height="30" width="1680" x="48" y="810" as="geometry"/>
                 </mxCell>
-                <mxCell id="self13" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;spacingLeft=10;align=left;verticalAlign=middle;fontSize=13;strokeColor=#b1c6df;fillColor=#f1f6fd;fontColor=#17364e;" value="↳ system.st 로드" vertex="1">
+                <mxCell id="self13" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;spacingLeft=10;align=left;verticalAlign=middle;fontSize=13;strokeColor=#b1c6df;fillColor=#f1f6fd;fontColor=#17364e;" value="↳ orchestrator.txt 로드" vertex="1">
                     <mxGeometry height="30" width="260" x="447" y="837" as="geometry"/>
                 </mxCell>
                 <mxCell id="m14" edge="1" parent="1" style="noEdgeStyle=1;html=1;endArrow=block;endFill=1;dashed=0;strokeColor=#3f668c;fontColor=#3f668c;fontSize=13;strokeWidth=1.3;defaultLabelBackgroundColor=page;" value="load(caseId) · 최신 사건 컨텍스트">

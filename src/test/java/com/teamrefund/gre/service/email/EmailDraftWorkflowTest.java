@@ -12,11 +12,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.teamrefund.gre.dao.cases.CaseDao;
+import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dao.email.EmailDraftDao;
 import com.teamrefund.gre.dao.gmail.CaseEmailDao;
 import com.teamrefund.gre.dto.query.email.EmailDraftRow;
 import com.teamrefund.gre.dto.query.email.EmailSendAttempt;
 import com.teamrefund.gre.dto.request.email.EmailDraftContentRequest;
+import com.teamrefund.gre.entity.cases.Case;
 import com.teamrefund.gre.entity.email.EmailDraftStatus;
 import com.teamrefund.gre.entity.email.EmailSendStatus;
 import com.teamrefund.gre.entity.gmail.GmailConnection;
@@ -36,8 +39,11 @@ class EmailDraftWorkflowTest {
 
   private final EmailDraftDao dao = mock(EmailDraftDao.class);
   private final GmailConnectionService connections = mock(GmailConnectionService.class);
+  private final CaseDao cases = mock(CaseDao.class);
+  private final CaseStatusHistoryDao histories = mock(CaseStatusHistoryDao.class);
+  private final CaseEmailDao caseEmails = mock(CaseEmailDao.class);
   private final EmailDraftTransactionService transactions =
-      new EmailDraftTransactionService(dao, mock(CaseEmailDao.class), connections);
+      new EmailDraftTransactionService(dao, caseEmails, connections, cases, histories);
 
   @Test
   void approvalSavesEditsWithoutCallingGmail() {
@@ -50,10 +56,14 @@ class EmailDraftWorkflowTest {
     when(dao.lockOwnedDraft(DRAFT_ID, LOGIN_ID)).thenReturn(draft);
     when(dao.updateDraft(DRAFT_ID, request.getTo(), request.getSubject(), request.getBody()))
         .thenReturn(savedAt);
+    when(cases.updateStatusForLatestDraft(10, DRAFT_ID, "WAITING_APPROVAL", "WAITING_SEND"))
+        .thenReturn(1);
+    when(histories.insertHistory(eq(10L), eq("WAITING_SEND"), anyString())).thenReturn(1);
 
     assertThat(transactions.approveDraft(LOGIN_ID, DRAFT_ID, request)).isEqualTo(savedAt);
 
     verify(dao, never()).updateDraftStatus(anyLong(), any(EmailDraftStatus.class));
+    verify(histories).insertHistory(eq(10L), eq("WAITING_SEND"), anyString());
     verifyNoInteractions(connections);
   }
 
@@ -65,12 +75,16 @@ class EmailDraftWorkflowTest {
     when(dao.lockOwnedDraft(DRAFT_ID, LOGIN_ID)).thenReturn(approved);
     when(dao.findOwnedDraft(DRAFT_ID, LOGIN_ID)).thenReturn(reopened);
     when(dao.findAttachmentEvidenceIds(DRAFT_ID)).thenReturn(List.of(2L));
+    when(cases.updateStatusForLatestDraft(10, DRAFT_ID, "WAITING_SEND", "WAITING_APPROVAL"))
+        .thenReturn(1);
+    when(histories.insertHistory(eq(10L), eq("WAITING_APPROVAL"), anyString())).thenReturn(1);
 
     var result = transactions.reopenDraft(LOGIN_ID, DRAFT_ID);
 
     assertThat(result.getDraft()).isSameAs(reopened);
     assertThat(result.getAttachmentEvidenceIds()).containsExactly(2L);
     verify(dao).updateDraftStatus(DRAFT_ID, EmailDraftStatus.DRAFT);
+    verify(histories).insertHistory(eq(10L), eq("WAITING_APPROVAL"), anyString());
     verifyNoInteractions(connections);
   }
 
@@ -98,6 +112,12 @@ class EmailDraftWorkflowTest {
     connection.setStatus(GmailConnectionStatus.CONNECTED);
     connection.setGoogleEmail("buyer@example.test");
     var attempt = attempt(EmailSendStatus.SENDING);
+    var item = new Case();
+    item.setId(10L);
+    item.setUserId(11L);
+    item.setCasesStatus("WAITING_SEND");
+    when(cases.findById(10)).thenReturn(item);
+    when(cases.lockByIdAndUserId(10, 11)).thenReturn(item);
     when(dao.lockOwnedDraft(DRAFT_ID, LOGIN_ID)).thenReturn(draft);
     when(dao.findAttempt(DRAFT_ID)).thenReturn(null, attempt);
     when(connections.getConnection(LOGIN_ID)).thenReturn(connection);
@@ -106,6 +126,8 @@ class EmailDraftWorkflowTest {
     var claim = transactions.claimSend(LOGIN_ID, DRAFT_ID, "click-123");
 
     assertThat(claim.attempt()).isSameAs(attempt);
+    assertThat(claim.replyTarget()).isNull();
+    verifyNoInteractions(caseEmails);
     verify(dao).insertSendAttempt(eq(DRAFT_ID), eq(3L), eq("click-123"), anyString());
   }
 
@@ -137,6 +159,28 @@ class EmailDraftWorkflowTest {
   }
 
   @Test
+  void confirmedSendUpdatesDraftAndCaseTimeline() {
+    var sending = attempt(EmailSendStatus.SENDING);
+    sending.setAttemptId(4L);
+    var connection = new GmailConnection();
+    connection.setId(3L);
+    connection.setGoogleEmail("buyer@example.test");
+    var claim = new SendClaim(sending, draft(), connection, List.of());
+    var sent = new GmailSendService.SentMessage("message", "thread");
+    when(dao.updateAttempt(4L, EmailSendStatus.SENT, "message", "thread", null)).thenReturn(1);
+    when(caseEmails.upsertCaseThread(10, 3, "thread")).thenReturn(8L);
+    when(cases.updateStatusForLatestDraft(10, DRAFT_ID, "WAITING_SEND", "IN_PROGRESS"))
+        .thenReturn(1);
+    when(histories.insertHistory(eq(10L), eq("IN_PROGRESS"), anyString())).thenReturn(1);
+
+    transactions.recordSent(claim, sent);
+
+    verify(dao).updateDraftStatus(DRAFT_ID, EmailDraftStatus.SENT);
+    verify(caseEmails).insertMessage(eq(8L), any());
+    verify(histories).insertHistory(eq(10L), eq("IN_PROGRESS"), anyString());
+  }
+
+  @Test
   void uncertainGmailResponseIsPersistedAsUnknown() {
     var tx = mock(EmailDraftTransactionService.class);
     var gmail = mock(GmailSendService.class);
@@ -150,7 +194,8 @@ class EmailDraftWorkflowTest {
             claim.connection(),
             claim.draft(),
             claim.attachments(),
-            sending.getMessageIdHeader()))
+            sending.getMessageIdHeader(),
+            null))
         .thenThrow(new BusinessException(ErrorCode.EMAIL_SEND_UNCONFIRMED));
     when(tx.recordSendFailure(claim, ErrorCode.EMAIL_SEND_UNCONFIRMED)).thenReturn(unknown);
 

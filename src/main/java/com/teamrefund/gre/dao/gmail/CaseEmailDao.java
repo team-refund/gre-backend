@@ -1,12 +1,22 @@
 package com.teamrefund.gre.dao.gmail;
 
+import com.teamrefund.gre.dto.query.gmail.GmailReplyTarget;
 import com.teamrefund.gre.dto.query.gmail.GmailThreadMessage;
+import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface CaseEmailDao {
   boolean existsOwnedCase(@Param("caseId") long caseId, @Param("userId") long userId);
+
+  List<GmailReplyTarget> findReplyTargets(
+      @Param("caseId") long caseId,
+      @Param("connectionId") long connectionId,
+      @Param("recipient") String recipient,
+      @Param("threadId") String threadId,
+      @Param("limit") int limit,
+      @Param("offset") long offset);
 
   Long lockOwnedGmailConnection(
       @Param("caseId") long caseId,

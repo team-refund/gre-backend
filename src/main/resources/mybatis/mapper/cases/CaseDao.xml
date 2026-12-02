@@ -76,6 +76,14 @@
           AND cases_status &lt;&gt; #{newStatus}
     </update>
 
+    <update id="updateStatusForLatestDraft">
+        UPDATE cases AS item
+        SET cases_status = #{newStatus}, updated_at = CURRENT_TIMESTAMP
+        WHERE item.id = #{caseId}
+          AND item.cases_status = #{expectedStatus}
+          AND #{draftId} = (SELECT max(id) FROM email_drafts WHERE case_id = item.id)
+    </update>
+
     <select id="lockByIdAndUserId" resultMap="caseResultMap" useCache="false" flushCache="true">
         SELECT <include refid="caseColumns"/>
         FROM cases
