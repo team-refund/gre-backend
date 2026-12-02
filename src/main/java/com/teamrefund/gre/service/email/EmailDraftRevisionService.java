@@ -60,21 +60,18 @@ public class EmailDraftRevisionService {
                 return Mono.just(new RevisionStreamChunk(event.delta(), null));
               }
               return Mono.fromCallable(
-                      () -> saveRevisionResult(loginId, draftId, request, event.result()))
+                      () -> {
+                        var revisedDraft = event.result();
+                        String summary = revisedDraft.getSummary();
+                        String reply = StringUtils.hasText(summary) ? summary : "이메일 수정안을 생성했습니다.";
+                        long assistantMessageId =
+                            messageService.saveExchange(
+                                loginId, draftId, request.getInstructions(), reply);
+                        return new RevisionStreamChunk(
+                            null, new RevisionResult(assistantMessageId, revisedDraft));
+                      })
                   .subscribeOn(Schedulers.boundedElastic());
             });
-  }
-
-  private RevisionStreamChunk saveRevisionResult(
-      String loginId,
-      long draftId,
-      EmailDraftRevisionRequest request,
-      EmailDraftResult revisedDraft) {
-    String summary = revisedDraft.getSummary();
-    String reply = StringUtils.hasText(summary) ? summary : "이메일 수정안을 생성했습니다.";
-    long assistantMessageId =
-        messageService.saveExchange(loginId, draftId, request.getInstructions(), reply);
-    return new RevisionStreamChunk(null, new RevisionResult(assistantMessageId, revisedDraft));
   }
 
   // 저장된 사건 정보와 초안 메타데이터로 AI 수정에 필요한 맥락을 구성합니다.
