@@ -21,6 +21,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 @Service
 @RequiredArgsConstructor
@@ -35,9 +38,9 @@ public class EmailDraftRevisionService {
   private final EmailDraftAgent emailAgent;
   private final EmailDraftMessageService messageService;
 
-  /** 초안 수정안을 생성하고 사용자 요청과 AI 답변을 대화 이력에 기록합니다. */
+  /** 초안 수정 요약은 실시간 스트리밍하고 완료 시 대화 이력을 저장해 최종 수정안을 반환합니다. */
   @Transactional(propagation = Propagation.NEVER)
-  public RevisionResult reviseDraft(
+  public Flux<RevisionStreamChunk> reviseDraftStream(
       String loginId, long draftId, EmailDraftRevisionRequest request) {
     var details = draftQueryService.getDraft(loginId, draftId);
     if (details.getDraft().getStatus() != EmailDraftStatus.DRAFT) {
@@ -45,18 +48,30 @@ public class EmailDraftRevisionService {
     }
 
     var draftContext = buildDraftContext(loginId, details, request.getLanguage());
-    var revisedDraft =
-        emailAgent.revise(
+    return emailAgent
+        .reviseStream(
             draftContext,
             request.getCurrentSubject(),
             request.getCurrentBody(),
-            request.getInstructions());
-
-    String summary = revisedDraft.getSummary();
-    String reply = StringUtils.hasText(summary) ? summary : "이메일 수정안을 생성했습니다.";
-    long assistantMessageId =
-        messageService.saveExchange(loginId, draftId, request.getInstructions(), reply);
-    return new RevisionResult(assistantMessageId, revisedDraft);
+            request.getInstructions())
+        .concatMap(
+            event -> {
+              if (event.result() == null) {
+                return Mono.just(new RevisionStreamChunk(event.delta(), null));
+              }
+              return Mono.fromCallable(
+                      () -> {
+                        var revisedDraft = event.result();
+                        String summary = revisedDraft.getSummary();
+                        String reply = StringUtils.hasText(summary) ? summary : "이메일 수정안을 생성했습니다.";
+                        long assistantMessageId =
+                            messageService.saveExchange(
+                                loginId, draftId, request.getInstructions(), reply);
+                        return new RevisionStreamChunk(
+                            null, new RevisionResult(assistantMessageId, revisedDraft));
+                      })
+                  .subscribeOn(Schedulers.boundedElastic());
+            });
   }
 
   // 저장된 사건 정보와 초안 메타데이터로 AI 수정에 필요한 맥락을 구성합니다.
@@ -97,6 +112,8 @@ public class EmailDraftRevisionService {
         language,
         details.getAttachmentEvidenceIds());
   }
+
+  public record RevisionStreamChunk(String delta, RevisionResult result) {}
 
   @Value
   public static class RevisionResult {

@@ -20,4 +20,11 @@ public class EmailDraftRow {
     private String filePath;
     private String originalFilename;
   }
+
+  @Data
+  public static class EvidenceOption {
+    private long id;
+    private String originalFilename;
+    private String evidenceType;
+  }
 }

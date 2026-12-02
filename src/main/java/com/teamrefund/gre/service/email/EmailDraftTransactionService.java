@@ -84,8 +84,11 @@ public class EmailDraftTransactionService {
       throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
     }
     drafts.updateDraftStatus(draftId, EmailDraftStatus.DRAFT);
+    var reopened = drafts.findOwnedDraft(draftId, loginId);
     return new EmailDraftDetailResult(
-        drafts.findOwnedDraft(draftId, loginId), drafts.findAttachmentEvidenceIds(draftId));
+        reopened,
+        drafts.findAttachmentEvidenceIds(draftId),
+        drafts.findCaseEvidences(reopened.getCaseId()));
   }
 
   @Transactional
@@ -105,8 +108,11 @@ public class EmailDraftTransactionService {
       throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
     }
     updateAttachments(draft, request.getAttachmentEvidenceIds());
+    var updated = drafts.findOwnedDraft(draftId, loginId);
     return new EmailDraftDetailResult(
-        drafts.findOwnedDraft(draftId, loginId), drafts.findAttachmentEvidenceIds(draftId));
+        updated,
+        drafts.findAttachmentEvidenceIds(draftId),
+        drafts.findCaseEvidences(updated.getCaseId()));
   }
 
   private void applyContent(EmailDraftRow draft, EmailDraftContentRequest request) {

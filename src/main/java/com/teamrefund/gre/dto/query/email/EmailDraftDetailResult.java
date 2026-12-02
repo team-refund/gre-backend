@@ -7,4 +7,5 @@ import lombok.Value;
 public class EmailDraftDetailResult {
   EmailDraftRow draft;
   List<Long> attachmentEvidenceIds;
+  List<EmailDraftRow.EvidenceOption> availableEvidences;
 }

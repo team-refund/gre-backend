@@ -18,7 +18,10 @@ public class EmailDraftQueryService {
 
   public EmailDraftDetailResult getDraft(String loginId, long draftId) {
     var draft = requireOwnedDraft(loginId, draftId);
-    return new EmailDraftDetailResult(draft, emailDraftDao.findAttachmentEvidenceIds(draftId));
+    return new EmailDraftDetailResult(
+        draft,
+        emailDraftDao.findAttachmentEvidenceIds(draftId),
+        emailDraftDao.findCaseEvidences(draft.getCaseId()));
   }
 
   public EmailSendAttempt getSendAttempt(String loginId, long draftId) {

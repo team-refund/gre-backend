@@ -55,6 +55,8 @@ public interface EmailDraftDao {
 
   List<EmailDraftRow.Attachment> findAttachments(long draftId);
 
+  List<EmailDraftRow.EvidenceOption> findCaseEvidences(long caseId);
+
   boolean existsOwnedDraft(@Param("draftId") long draftId, @Param("loginId") String loginId);
 
   EmailSendAttempt findAttempt(long draftId);

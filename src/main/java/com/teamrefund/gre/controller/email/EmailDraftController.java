@@ -10,6 +10,8 @@ import com.teamrefund.gre.dto.response.email.EmailDraftRevisionResponse;
 import com.teamrefund.gre.dto.response.email.EmailSendAttemptResponse;
 import com.teamrefund.gre.entity.email.EmailDraftStatus;
 import com.teamrefund.gre.entity.email.EmailSendStatus;
+import com.teamrefund.gre.exception.BusinessException;
+import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.email.EmailDraftMessageService;
 import com.teamrefund.gre.service.email.EmailDraftQueryService;
 import com.teamrefund.gre.service.email.EmailDraftRevisionService;
@@ -18,8 +20,10 @@ import com.teamrefund.gre.service.email.EmailDraftTransactionService;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,6 +32,9 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import tools.jackson.databind.json.JsonMapper;
 
 @RestController
 @RequestMapping("/api/email-drafts")
@@ -38,12 +45,14 @@ public class EmailDraftController {
   private final EmailDraftSendService sendService;
   private final EmailDraftRevisionService revisionService;
   private final EmailDraftMessageService messageService;
+  private final JsonMapper jsonMapper;
 
   // 최신 이메일 초안의 상세 정보와 미리보기를 조회합니다.
   @GetMapping("/{draftId}")
   public EmailDraftResponse getDraft(Principal principal, @PathVariable("draftId") Long draftId) {
     var details = draftQueryService.getDraft(principal.getName(), draftId);
-    return new EmailDraftResponse(details.getDraft(), details.getAttachmentEvidenceIds());
+    return new EmailDraftResponse(
+        details.getDraft(), details.getAttachmentEvidenceIds(), details.getAvailableEvidences());
   }
 
   // 현재 이메일 초안의 내용을 직접 수정합니다.
@@ -53,24 +62,47 @@ public class EmailDraftController {
       @PathVariable("draftId") long draftId,
       @Valid @RequestBody EmailDraftContentRequest request) {
     var details = draftTransactionService.updateDraft(principal.getName(), draftId, request);
-    return new EmailDraftResponse(details.getDraft(), details.getAttachmentEvidenceIds());
+    return new EmailDraftResponse(
+        details.getDraft(), details.getAttachmentEvidenceIds(), details.getAvailableEvidences());
   }
 
-  // 현재 편집 내용에 AI 수정 지시를 반영한 초안을 반환합니다.
-  @PostMapping("/{draftId}/messages")
-  public EmailDraftRevisionResponse createMessage(
+  // 현재 편집 내용에 AI 수정 지시를 반영한 초안을 NDJSON 스트림으로 반환합니다.
+  @PostMapping(value = "/{draftId}/messages", produces = MediaType.APPLICATION_NDJSON_VALUE)
+  public Flux<String> createMessage(
       Principal principal,
       @PathVariable("draftId") long draftId,
       @Valid @RequestBody EmailDraftRevisionRequest request) {
-    var result = revisionService.reviseDraft(principal.getName(), draftId, request);
-    var draft = result.getDraft();
-    return new EmailDraftRevisionResponse(
-        result.getAssistantMessageId(),
-        draft.getSubject(),
-        draft.getBody(),
-        draft.getSummary(),
-        draft.getMissingInformation(),
-        draft.isClarificationRequired());
+    return revisionService
+        .reviseDraftStream(principal.getName(), draftId, request)
+        .map(
+            chunk -> {
+              if (chunk.result() == null) {
+                return toNdjsonLine(Map.of("type", "delta", "delta", chunk.delta()));
+              }
+              var result = chunk.result();
+              var draft = result.getDraft();
+              var response =
+                  new EmailDraftRevisionResponse(
+                      result.getAssistantMessageId(),
+                      draft.getSubject(),
+                      draft.getBody(),
+                      draft.getSummary(),
+                      draft.getMissingInformation(),
+                      draft.isClarificationRequired());
+              return toNdjsonLine(Map.of("type", "done", "result", response));
+            })
+        .onErrorResume(
+            error -> {
+              String message =
+                  error instanceof BusinessException ex
+                      ? ex.getErrorCode().getMessage()
+                      : ErrorCode.EMAIL_DRAFT_GENERATION_FAILED.getMessage();
+              return Mono.just(toNdjsonLine(Map.of("type", "error", "message", message)));
+            });
+  }
+
+  private String toNdjsonLine(Map<String, Object> payload) {
+    return jsonMapper.writeValueAsString(payload) + "\n";
   }
 
   // 이메일 초안 작성 대화 이력 전체를 조회합니다.
@@ -96,7 +128,8 @@ public class EmailDraftController {
   public EmailDraftResponse reopenDraft(
       Principal principal, @PathVariable("draftId") long draftId) {
     var details = draftTransactionService.reopenDraft(principal.getName(), draftId);
-    return new EmailDraftResponse(details.getDraft(), details.getAttachmentEvidenceIds());
+    return new EmailDraftResponse(
+        details.getDraft(), details.getAttachmentEvidenceIds(), details.getAvailableEvidences());
   }
 
   // 승인된 초안의 Gmail 발송을 요청합니다.
