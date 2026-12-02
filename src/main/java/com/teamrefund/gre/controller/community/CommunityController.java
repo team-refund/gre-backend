@@ -58,6 +58,7 @@ public class CommunityController {
       summary.setBoardType("FREE");
       summary.setTitle(post.getTitle());
       summary.setAuthorId(post.getUserId());
+      summary.setViewCount(post.getViewCount());
       summary.setCreatedAt(post.getCreatedAt());
       free.add(summary);
     }
@@ -70,6 +71,7 @@ public class CommunityController {
       summary.setBoardType("QUESTIONS");
       summary.setTitle(post.getTitle());
       summary.setAuthorId(post.getUserId());
+      summary.setViewCount(post.getViewCount());
       summary.setCreatedAt(post.getCreatedAt());
       summary.setQuestionStatus(post.getQuestionPostsQuestionStatus());
       questions.add(summary);
@@ -83,6 +85,7 @@ public class CommunityController {
       summary.setBoardType("DISPUTES");
       summary.setTitle(post.getTitle());
       summary.setAuthorId(post.getUserId());
+      summary.setViewCount(post.getViewCount());
       summary.setCreatedAt(post.getCreatedAt());
       disputes.add(summary);
     }
@@ -110,6 +113,7 @@ public class CommunityController {
           summary.setBoardType("FREE");
           summary.setTitle(dbPost.getTitle());
           summary.setAuthorId(dbPost.getUserId());
+          summary.setViewCount(dbPost.getViewCount());
           summary.setCreatedAt(dbPost.getCreatedAt());
           items.add(summary);
         }
@@ -126,6 +130,7 @@ public class CommunityController {
           summary.setQuestionStatus(dbPost.getQuestionPostsQuestionStatus());
           summary.setTitle(dbPost.getTitle());
           summary.setAuthorId(dbPost.getUserId());
+          summary.setViewCount(dbPost.getViewCount());
           summary.setCreatedAt(dbPost.getCreatedAt());
           items.add(summary);
         }
@@ -141,6 +146,7 @@ public class CommunityController {
           summary.setBoardType("DISPUTES");
           summary.setTitle(dbPost.getTitle());
           summary.setAuthorId(dbPost.getUserId());
+          summary.setViewCount(dbPost.getViewCount());
           summary.setCreatedAt(dbPost.getCreatedAt());
           items.add(summary);
         }
@@ -190,16 +196,30 @@ public class CommunityController {
       default:
         throw new BusinessException(ErrorCode.INVALID_REQUEST);
     }
-    return ResponseEntity.status(HttpStatus.CREATED).body(getPost(boardType, savedId).getBody());
+    // 등록 결과를 보여주기 위한 조회이므로 조회수는 늘리지 않음(false)
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(getPostResponse(boardType, savedId, false).getBody());
   }
 
   // 게시글 상세 정보를 조회합니다.
   @GetMapping("/{boardType:free|questions|disputes}/posts/{postId}")
   public ResponseEntity<?> getPost(
       @PathVariable("boardType") String boardType, @PathVariable("postId") Long postId) {
+    // 사용자가 상세 조회를 요청했으므로 조회수 증가(true)
+    return getPostResponse(boardType, postId, true);
+  }
+
+  // 상세 GET만 조회수를 증가. 등록·수정·채택 후 응답 조회에서는 증가하지 않음
+  // increaseViewCount가 true면 조회수 증가, false면 기존 조회수로 응답 구성
+  private ResponseEntity<?> getPostResponse(
+      String boardType, Long postId, boolean increaseViewCount) {
     switch (boardType) {
       case "free":
         FreePost freePost = communityService.getFreePost(postId);
+        if (increaseViewCount) {
+          communityService.increaseViewCount(boardType, postId);
+          freePost.setViewCount(freePost.getViewCount() + 1);
+        }
         FreePostResponse freeResponse = new FreePostResponse();
         freeResponse.setBoardType("FREE");
         freeResponse.setPostId(freePost.getId());
@@ -213,6 +233,10 @@ public class CommunityController {
 
       case "questions":
         QuestionPost questionsPost = communityService.getQuestionPost(postId);
+        if (increaseViewCount) {
+          communityService.increaseViewCount(boardType, postId);
+          questionsPost.setViewCount(questionsPost.getViewCount() + 1);
+        }
         QuestionPostResponse questionsResponse = new QuestionPostResponse();
         questionsResponse.setBoardType("QUESTIONS");
         questionsResponse.setPostId(questionsPost.getId());
@@ -230,6 +254,10 @@ public class CommunityController {
 
       case "disputes":
         DisputePost disputesPost = communityService.getDisputePost(postId);
+        if (increaseViewCount) {
+          communityService.increaseViewCount(boardType, postId);
+          disputesPost.setViewCount(disputesPost.getViewCount() + 1);
+        }
         DisputePostResponse disputesResponse = new DisputePostResponse();
         disputesResponse.setBoardType("DISPUTES");
         disputesResponse.setPostId(disputesPost.getId());
@@ -293,7 +321,8 @@ public class CommunityController {
       default:
         throw new BusinessException(ErrorCode.INVALID_REQUEST);
     }
-    return getPost(boardType, savedId);
+    // 수정 결과를 다시 보여주는 것이므로 조회수는 늘리지 않음
+    return getPostResponse(boardType, savedId, false);
   }
 
   // 본인이 작성한 게시글을 삭제합니다.
@@ -330,7 +359,8 @@ public class CommunityController {
         communityService.getUserId(authentication.getName()),
         request.getQuestionStatus(),
         request.getCheckedCommentId());
-    return getPost("questions", postId);
+    // 채택·해제 결과를 다시 보여주는 것이므로 조회수는 늘리지 않음
+    return getPostResponse("questions", postId, false);
   }
 
   // 게시글의 댓글 목록을 조회합니다.

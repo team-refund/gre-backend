@@ -11,6 +11,40 @@
         )
     </select>
 
+    <resultMap id="replyTarget" type="com.teamrefund.gre.dto.query.gmail.GmailReplyTarget">
+        <constructor>
+            <arg column="thread_id" javaType="string"/>
+            <arg column="message_id" javaType="string"/>
+            <arg column="subject" javaType="string"/>
+            <arg column="sender_email" javaType="string"/>
+            <arg column="occurred_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findReplyTargets" resultMap="replyTarget">
+        SELECT thread_id, message_id, subject, sender_email, occurred_at FROM (
+        SELECT DISTINCT ON (thread.gmail_thread_id)
+               thread.gmail_thread_id AS thread_id, message.gmail_message_id AS message_id,
+               message.subject, message.sender_email,
+               COALESCE(message.received_at, message.created_at) AS occurred_at,
+               message.id AS row_id
+        FROM case_email_threads thread
+        JOIN email_messages message ON message.case_email_thread_id = thread.id
+        WHERE thread.case_id = #{caseId}
+          AND thread.gmail_connection_id = #{connectionId}
+          <if test="threadId != null">AND thread.gmail_thread_id = #{threadId}</if>
+          AND (
+              (message.direction = 'INBOUND' AND lower(message.sender_email) = lower(#{recipient}))
+              OR (message.direction = 'OUTBOUND' AND lower(#{recipient}) = ANY(
+                  regexp_split_to_array(lower(trim(message.recipient_email)), '[[:space:]]*,[[:space:]]*')
+              ))
+          )
+        ORDER BY thread.gmail_thread_id, occurred_at DESC, message.id DESC
+        ) AS matches
+        ORDER BY occurred_at DESC, row_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
     <select id="lockOwnedGmailConnection" resultType="long">
         SELECT g.id
         FROM cases c

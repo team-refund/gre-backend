@@ -94,4 +94,10 @@
                 AND question_post_id = #{postId}
           ))
     </update>
+    <!-- 해당 게시글의 조회수를 1 증가 -->
+    <update id="increaseViewCount">
+        UPDATE question_posts
+        SET view_count = view_count + 1
+        WHERE id = #{postId}
+    </update>
 </mapper>

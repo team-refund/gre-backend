@@ -33,6 +33,7 @@ public class GmailThreadService {
   private static final String MERCHANT_QUERY = "{from:%1$s to:%1$s cc:%1$s bcc:%1$s} -in:drafts";
   private static final Pattern SEARCHABLE_EMAIL = Pattern.compile("[a-z0-9._+%'-]+@[a-z0-9.-]+");
   private static final Pattern THREAD_ID = Pattern.compile("[a-zA-Z0-9_-]{1,255}");
+  private static final Pattern SEARCHABLE_ORDER_NUMBER = Pattern.compile("[a-zA-Z0-9_-]{1,100}");
 
   private final GmailConnectionService connectionService;
   private final GmailAccessTokenService accessTokenService;
@@ -89,6 +90,61 @@ public class GmailThreadService {
     }
     var messages = readMessages(thread, email, connection.getGoogleEmail());
     return storageService.save(caseId, connection, gmailThreadId, messages);
+  }
+
+  /** 새 스레드에서는 판매자, 주문번호, 발신 이후 수신 시각이 모두 맞는 메일만 연결합니다. */
+  public void saveReplyFromAnotherThread(
+      String loginId,
+      long caseId,
+      String merchantEmail,
+      String orderNumber,
+      String originalThreadId,
+      Instant sentAt) {
+    if (sentAt == null
+        || orderNumber == null
+        || !SEARCHABLE_ORDER_NUMBER.matcher(orderNumber).matches()) {
+      return;
+    }
+    var email = validateMerchantEmail(merchantEmail);
+    var connection = connectionService.getConnection(loginId);
+    if (!caseEmailDao.existsOwnedCase(caseId, connection.getUserId())) {
+      throw new BusinessException(ErrorCode.FORBIDDEN);
+    }
+    var token = accessTokenService.getReadToken(loginId);
+    var query = "from:" + email + " \"" + orderNumber + "\" -in:drafts";
+    var page = fetchThreadPage(token, query, null);
+    var orderPattern =
+        Pattern.compile(
+            "(?<![a-zA-Z0-9_-])" + Pattern.quote(orderNumber) + "(?![a-zA-Z0-9_-])",
+            Pattern.CASE_INSENSITIVE);
+    String matchedThread = null;
+    GmailThreadMessage matchedReply = null;
+    for (var candidate : page.path("threads")) {
+      var threadId = requiredString(candidate, "id");
+      if (threadId.equals(originalThreadId)) {
+        continue;
+      }
+      var thread = fetchThread(token, threadId);
+      if (!threadId.equals(requiredString(thread, "id"))) {
+        throw new BusinessException(ErrorCode.GMAIL_SEARCH_FAILED);
+      }
+      for (var message : readMessages(thread, email, connection.getGoogleEmail())) {
+        if ("INBOUND".equals(message.getDirection())
+            && email.equalsIgnoreCase(message.getSenderEmail())
+            && message.getReceivedAt() != null
+            && message.getReceivedAt().isAfter(sentAt)
+            && (orderPattern.matcher(java.util.Objects.toString(message.getSubject(), "")).find()
+                || orderPattern.matcher(java.util.Objects.toString(message.getBody(), "")).find())
+            && (matchedReply == null
+                || message.getReceivedAt().isAfter(matchedReply.getReceivedAt()))) {
+          matchedThread = threadId;
+          matchedReply = message;
+        }
+      }
+    }
+    if (matchedReply != null) {
+      storageService.save(caseId, connection, matchedThread, List.of(matchedReply));
+    }
   }
 
   /** 검색어와 페이지 토큰을 사용해 Gmail 스레드 목록 한 페이지를 가져옵니다. */

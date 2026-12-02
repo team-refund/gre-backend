@@ -1,12 +1,13 @@
 package com.teamrefund.gre.ai.orchestrator;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.teamrefund.gre.ai.analysis.CaseAnalysisResult;
 import com.teamrefund.gre.ai.analysis.EvidenceAnalysisResult;
 import com.teamrefund.gre.ai.email.EmailDraftResult;
 import com.teamrefund.gre.ai.policy.PolicyReviewResult;
 import com.teamrefund.gre.ai.relief.ReliefDocumentResult;
+import com.teamrefund.gre.ai.review.CaseReviewResult;
 import java.util.List;
 import lombok.Builder;
 import lombok.Data;
@@ -23,14 +24,17 @@ public class OrchestratorState {
   /** 사건의 기본 정보와 사실·증빙·메일 참조입니다. */
   private CaseContext caseContext;
 
+  /** 최근 발신 메일 이후 같은 스레드에 저장된 수신 메일이 없는 상태입니다. */
+  private boolean awaitingSellerReply;
+
   /** Run 안에서 수행한 단계별 진행 정보입니다. */
   private List<AgentStepResult> steps;
 
   /** 판단에 필요한 추가 사실·증빙입니다. 사용자 질문 생성 여부는 지휘자가 결정합니다. */
   private List<RequiredInformation> missingInformation;
 
-  /** 사건 분석 에이전트가 반환한 구조화 결과입니다. */
-  private CaseAnalysisResult caseAnalysisResult;
+  /** 사건 검토 에이전트가 반환한 구조화 결과입니다. */
+  private CaseReviewResult caseReviewResult;
 
   /** 개별 증빙의 분석 결과 목록입니다. */
   private List<EvidenceAnalysisResult> evidenceAnalysisResults;
@@ -61,7 +65,8 @@ public class OrchestratorState {
       @JsonProperty("caseContext") CaseContext caseContext,
       @JsonProperty("steps") List<AgentStepResult> steps,
       @JsonProperty("missingInformation") List<RequiredInformation> missingInformation,
-      @JsonProperty("caseAnalysisResult") CaseAnalysisResult caseAnalysisResult,
+      @JsonProperty("caseReviewResult") @JsonAlias("caseAnalysisResult")
+          CaseReviewResult caseReviewResult,
       @JsonProperty("evidenceAnalysisResults") List<EvidenceAnalysisResult> evidenceAnalysisResults,
       @JsonProperty("policyReviewResult") PolicyReviewResult policyReviewResult,
       @JsonProperty("emailDraftResult") EmailDraftResult emailDraftResult,
@@ -72,7 +77,7 @@ public class OrchestratorState {
     this.caseContext = caseContext;
     this.steps = steps;
     this.missingInformation = missingInformation;
-    this.caseAnalysisResult = caseAnalysisResult;
+    this.caseReviewResult = caseReviewResult;
     this.evidenceAnalysisResults = evidenceAnalysisResults;
     this.policyReviewResult = policyReviewResult;
     this.emailDraftResult = emailDraftResult;

@@ -40,7 +40,7 @@
         VALUES (
             #{userId}, #{title}, #{caseType}, COALESCE(#{casesStatus, jdbcType=VARCHAR}, 'REGISTERED'),
             #{merchantName}, #{purchaseSite}, #{merchantEmail}, #{orderNumber, jdbcType=VARCHAR},
-            #{purchaseDate, jdbcType=DATE}, #{paymentAmount, jdbcType=DECIMAL}
+            #{purchaseDate, jdbcType=DATE}, #{paymentAmount, jdbcType=BIGINT}
         )
     </insert>
 
@@ -76,11 +76,24 @@
           AND cases_status &lt;&gt; #{newStatus}
     </update>
 
+    <update id="updateStatusForLatestDraft">
+        UPDATE cases AS item
+        SET cases_status = #{newStatus}, updated_at = CURRENT_TIMESTAMP
+        WHERE item.id = #{caseId}
+          AND item.cases_status = #{expectedStatus}
+          AND #{draftId} = (SELECT max(id) FROM email_drafts WHERE case_id = item.id)
+    </update>
+
     <select id="lockByIdAndUserId" resultMap="caseResultMap" useCache="false" flushCache="true">
         SELECT <include refid="caseColumns"/>
         FROM cases
         WHERE id = #{caseId}
           AND user_id = #{userId}
         FOR UPDATE
+    </select>
+    <select id="findById" resultMap="caseResultMap">
+        SELECT <include refid="caseColumns"/>
+        FROM cases
+        WHERE id = #{caseId}
     </select>
 </mapper>

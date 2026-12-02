@@ -7,12 +7,13 @@ import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.auth.ActiveUserService;
-import com.teamrefund.gre.service.orchestrator.OrchestratorRunService;
+import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 요구사항 수정과 답변 이력·새 Run·사건 상태를 한 트랜잭션으로 저장합니다. */
 @Service
 @RequiredArgsConstructor
 public class CaseRequirementService {
@@ -34,6 +35,7 @@ public class CaseRequirementService {
       throw new BusinessException(ErrorCode.INVALID_REQUEST);
     }
     var userId = activeUserService.requireActiveUserId(loginId);
+    // 같은 사건의 동시 수정을 직렬화해 중복 Run이나 상태 이력이 생성되지 않게 합니다.
     var refundCase = caseDao.lockByIdAndUserId(caseId, userId);
     if (refundCase == null) {
       throw new BusinessException(ErrorCode.CASE_NOT_FOUND);
@@ -41,6 +43,7 @@ public class CaseRequirementService {
 
     var text = requirement.strip();
     var triggerKey = TRIGGER_KEY_PREFIX + requestKey;
+    // 동일 요청 키와 동일 내용의 재전송은 기존 Run을 반환하고, 내용이 다르면 충돌로 처리합니다.
     var existingRun = orchestratorRunService.findByTrigger(caseId, USER_INFO_UPDATED, triggerKey);
     if (existingRun != null) {
       if (!text.equals(
@@ -56,6 +59,7 @@ public class CaseRequirementService {
       throw new BusinessException(ErrorCode.CASE_REQUIREMENT_CONFLICT);
     }
 
+    // 이전 Run을 재개하지 않고 수정된 요구사항을 분석할 새로운 Run을 등록합니다.
     var run = orchestratorRunService.enqueue(caseId, USER_INFO_UPDATED, triggerKey);
     if (run == null) {
       throw new BusinessException(ErrorCode.CASE_REQUIREMENT_CONFLICT);

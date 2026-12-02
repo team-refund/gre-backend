@@ -1,11 +1,11 @@
 package com.teamrefund.gre.tool.email;
 
-import com.teamrefund.gre.ai.analysis.CaseAnalysisResult;
 import com.teamrefund.gre.ai.email.EmailDraftRequest;
 import com.teamrefund.gre.ai.email.EmailDraftResult;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.policy.PolicyApplicability;
 import com.teamrefund.gre.ai.policy.PolicyReviewResult;
+import com.teamrefund.gre.ai.review.CaseReviewResult;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import java.io.IOException;
@@ -40,7 +40,7 @@ public class EmailDraftGenerationTool {
   public EmailDraftGenerationTool(ChatClient.Builder chatClientBuilder, JsonMapper jsonMapper)
       throws IOException {
     this.draftPrompt =
-        new ClassPathResource("prompts/email-draft-generate.md")
+        new ClassPathResource("prompts/email-draft-generate.txt")
             .getContentAsString(StandardCharsets.UTF_8);
     this.chatClient = chatClientBuilder.build();
     this.jsonMapper = jsonMapper;
@@ -151,7 +151,7 @@ public class EmailDraftGenerationTool {
               caseContext.getPurchasedAt(),
               caseContext.getPaymentAmountKrw(),
               caseContext.getRequestedResolution()));
-      var analysis = request.getCaseAnalysisResult();
+      var analysis = request.getCaseReviewResult();
       if (analysis != null && analysis.getStatus() == AgentResultStatus.COMPLETED) {
         context.put("caseAnalysisResult", selectCaseAnalysis(analysis));
       }
@@ -161,18 +161,20 @@ public class EmailDraftGenerationTool {
       }
       context.put("purpose", request.getPurpose());
       context.put("language", request.getLanguage());
+      context.put("attachmentCount", emptyIfNull(request.getAttachmentEvidenceIds()).size());
       return context;
     }
 
-    // 검증된 사실과 적용 가능한 조항은 입력에서 나타난 순서대로 중복을 제거합니다.
-    private static AnalysisInput selectCaseAnalysis(CaseAnalysisResult analysis) {
+    // 출처가 있는 진술과 검증 여부를 함께 전달해 사실과 당사자 주장을 구분할 수 있게 합니다.
+    private static AnalysisInput selectCaseAnalysis(CaseReviewResult analysis) {
       Set<FactInput> facts = new LinkedHashSet<>();
       for (var fact : emptyIfNull(analysis.getVerifiedFacts())) {
-        if (fact.isVerified()) {
-          facts.add(new FactInput(fact.getField(), fact.getValue()));
-        }
+        facts.add(
+            new FactInput(
+                fact.getField(), fact.getValue(), fact.getSourceType(), fact.isVerified()));
       }
-      return new AnalysisInput(List.copyOf(facts));
+      return new AnalysisInput(
+          analysis.getSummary(), List.copyOf(facts), emptyIfNull(analysis.getUncertainties()));
     }
 
     private static List<PolicyInput> selectApplicableClauses(PolicyReviewResult policy) {
@@ -199,9 +201,10 @@ public class EmailDraftGenerationTool {
         Long paymentAmountKrw,
         String requestedResolution) {}
 
-    private record AnalysisInput(List<FactInput> verifiedFacts) {}
+    private record AnalysisInput(
+        String summary, List<FactInput> facts, List<String> uncertainties) {}
 
-    private record FactInput(String field, String value) {}
+    private record FactInput(String field, String value, String sourceType, boolean verified) {}
 
     private record PolicyInput(String policyName, String originalTextEn) {}
   }

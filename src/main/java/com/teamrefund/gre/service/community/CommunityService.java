@@ -147,10 +147,18 @@ public class CommunityService {
     requireChanged(disputePostDao.deletePost(postId, userId));
   }
 
-  // 본인 댓글인지 확인하고 수정. 대상 없음·권한 없음·변경 실패 시 예외 발생
+  // 본인 댓글인지 확인하고 수정. 질문에서 채택된 댓글은 수정 불가
   public CommunityComment updateComment(long commentId, long userId, String content) {
     CommunityComment existing = requireComment(commentId);
     if (existing.getUserId() != userId) throw new BusinessException(ErrorCode.FORBIDDEN);
+    // 질문글인 경우 답변(댓글)이 채택된 경우 수정 불가
+    if (existing.getQuestionPostId() != null) {
+      QuestionPost post = getQuestionPost(existing.getQuestionPostId());
+      if (post.getCheckedCommentId() != null
+          && post.getCheckedCommentId().longValue() == commentId) {
+        throw new BusinessException(ErrorCode.COMMUNITY_ACCEPTED_COMMENT_UPDATE_FORBIDDEN);
+      }
+    }
     if (communityCommentDao.updateComment(commentId, userId, content) == 0) {
       throw new BusinessException(ErrorCode.COMMUNITY_WRITE_CONFLICT);
     }
@@ -261,5 +269,24 @@ public class CommunityService {
       default:
         throw new BusinessException(ErrorCode.INVALID_REQUEST);
     }
+  }
+
+  // 게시판의 게시글의 조회수를 1 증가
+  public void increaseViewCount(String boardType, long postId) {
+    int changedRows;
+    switch (boardType) {
+      case "free":
+        changedRows = freePostDao.increaseViewCount(postId);
+        break;
+      case "questions":
+        changedRows = questionPostDao.increaseViewCount(postId);
+        break;
+      case "disputes":
+        changedRows = disputePostDao.increaseViewCount(postId);
+        break;
+      default:
+        throw new BusinessException(ErrorCode.INVALID_REQUEST);
+    }
+    requireChanged(changedRows);
   }
 }

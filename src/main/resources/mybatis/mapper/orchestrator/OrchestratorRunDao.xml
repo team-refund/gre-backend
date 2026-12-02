@@ -69,6 +69,19 @@
     </select>
 
     <!-- PENDING인 행만 갱신하므로 다른 요청이 먼저 실행을 시작하면 0을 반환한다. -->
+    <select id="findPageByCaseId" resultMap="orchestratorRun">
+        SELECT id, case_id, trigger_type, orchestrator_runs_status, next_action,
+               error_message, created_at, updated_at, completed_at
+        FROM orchestrator_runs
+        WHERE case_id = #{caseId}
+        ORDER BY id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countByCaseId" resultType="long">
+        SELECT COUNT(*) FROM orchestrator_runs WHERE case_id = #{caseId}
+    </select>
+
     <update id="claimPending">
         UPDATE orchestrator_runs
         SET orchestrator_runs_status = 'PROCESSING',
@@ -108,4 +121,32 @@
         WHERE id = #{runId}
           AND orchestrator_runs_status = 'PROCESSING'
     </update>
+    <update id="recoverInterrupted">
+        UPDATE orchestrator_runs
+        SET orchestrator_runs_status = 'PENDING', result_data = NULL,
+            error_message = NULL, next_action = NULL, completed_at = NULL, updated_at = now()
+        WHERE orchestrator_runs_status = 'PROCESSING'
+    </update>
+
+    <select id="findPendingIds" resultType="long">
+        SELECT id FROM orchestrator_runs
+        WHERE orchestrator_runs_status = 'PENDING'
+        ORDER BY created_at, id
+        LIMIT #{limit}
+    </select>
+    <select id="lockById" resultMap="orchestratorRun" useCache="false" flushCache="true">
+        SELECT <include refid="runColumns"/>
+        FROM orchestrator_runs
+        WHERE id = #{runId}
+        FOR UPDATE
+    </select>
+    <!-- 사건 잠금을 보유한 등록 트랜잭션에서 실행합니다. 이미 종료된 Run은 보존합니다. -->
+    <select id="cancelOtherActiveRuns" resultType="long" affectData="true" flushCache="true">
+        UPDATE orchestrator_runs
+        SET orchestrator_runs_status = 'CANCELLED', next_action = NULL,
+            error_message = NULL, completed_at = now(), updated_at = now()
+        WHERE case_id = #{caseId} AND id != #{runId}
+          AND orchestrator_runs_status IN ('PENDING', 'PROCESSING')
+        RETURNING id
+    </select>
 </mapper>

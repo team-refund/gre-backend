@@ -7,6 +7,7 @@ import com.teamrefund.gre.dto.response.email.DraftApprovalResponse;
 import com.teamrefund.gre.dto.response.email.EmailDraftMessageResponse;
 import com.teamrefund.gre.dto.response.email.EmailDraftResponse;
 import com.teamrefund.gre.dto.response.email.EmailDraftRevisionResponse;
+import com.teamrefund.gre.dto.response.email.EmailReplyThreadResponse;
 import com.teamrefund.gre.dto.response.email.EmailSendAttemptResponse;
 import com.teamrefund.gre.entity.email.EmailDraftStatus;
 import com.teamrefund.gre.entity.email.EmailSendStatus;
@@ -31,6 +32,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -140,10 +142,30 @@ public class EmailDraftController {
       @Valid @RequestBody(required = false) EmailSendRequest request) {
     var key = request == null ? null : request.getRequestKey();
     var attempt =
-        sendService.send(principal.getName(), draftId, key == null || key.isBlank() ? null : key);
+        sendService.send(
+            principal.getName(),
+            draftId,
+            key == null || key.isBlank() ? null : key,
+            request == null ? null : request.getReplyThreadId());
     var status =
         attempt.getStatus() == EmailSendStatus.SENDING ? HttpStatus.ACCEPTED : HttpStatus.OK;
     return ResponseEntity.status(status).body(new EmailSendAttemptResponse(attempt));
+  }
+
+  @GetMapping("/{draftId}/reply-threads")
+  public EmailReplyThreadResponse.Page listReplyThreads(
+      Principal principal,
+      @PathVariable("draftId") long draftId,
+      @RequestParam(name = "page", defaultValue = "0") int page) {
+    var result = draftQueryService.listReplyThreads(principal.getName(), draftId, page);
+    var items =
+        result.items().stream()
+            .map(
+                item ->
+                    new EmailReplyThreadResponse(
+                        item.threadId(), item.subject(), item.sender(), item.occurredAt()))
+            .toList();
+    return new EmailReplyThreadResponse.Page(items, page, result.hasNext());
   }
 
   // 이메일 발송 시도와 상태를 조회합니다.

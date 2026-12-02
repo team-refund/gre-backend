@@ -42,7 +42,7 @@ public class EmailDraftAgent {
     this.draftGenerationTool = draftGenerationTool;
     this.jsonMapper = jsonMapper;
     this.revisionPrompt =
-        new ClassPathResource("prompts/email-draft-revise.md")
+        new ClassPathResource("prompts/email-draft-revise.txt")
             .getContentAsString(StandardCharsets.UTF_8);
   }
 
@@ -335,7 +335,7 @@ public class EmailDraftAgent {
     return new EmailDraftRequest(
         new AgentExecutionContext(state.getRunId(), caseContext.getCaseId(), stepId, parentStepId),
         caseContext,
-        state.getCaseAnalysisResult(),
+        state.getCaseReviewResult(),
         state.getPolicyReviewResult(),
         purpose,
         recipientEmail,

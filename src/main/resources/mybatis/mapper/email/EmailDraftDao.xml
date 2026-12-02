@@ -47,7 +47,7 @@
     </resultMap>
 
     <resultMap id="attachment" type="com.teamrefund.gre.dto.query.email.EmailDraftRow$Attachment">
-        <result property="filePath" column="file_path"/>
+        <result property="fileData" column="file_data"/>
         <result property="originalFilename" column="original_filename"/>
     </resultMap>
 
@@ -110,7 +110,7 @@
     </insert>
 
     <select id="findAttachments" resultMap="attachment">
-        SELECT e.file_path, e.original_filename
+        SELECT e.file_data, e.filename AS original_filename
         FROM email_draft_attachments a
         JOIN case_evidences e ON e.id = a.evidence_id
         WHERE a.email_draft_id = #{draftId}
