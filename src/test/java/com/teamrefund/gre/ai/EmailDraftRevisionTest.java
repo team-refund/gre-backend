@@ -10,6 +10,7 @@ import com.teamrefund.gre.ai.email.EmailDraftRequest;
 import com.teamrefund.gre.tool.email.EmailDraftGenerationTool;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
+import reactor.core.publisher.Flux;
 import tools.jackson.databind.json.JsonMapper;
 
 class EmailDraftRevisionTest {
@@ -54,15 +55,47 @@ class EmailDraftRevisionTest {
     assertThat(result.getBody()).isEqualTo("기존 본문");
   }
 
+  @Test
+  void reviseStreamEmitsSummaryDeltasBeforeFinalResult() throws Exception {
+    var agent =
+        agentStreaming(
+            "{\"sum",
+            "mary\": \"제목을 ",
+            "줄였\\n습니다.\", ",
+            "\"subjectReplacement\": \"환불 요청\", ",
+            "\"bodyReplacement\": \"\", ",
+            "\"missingInformation\": [], ",
+            "\"clarificationRequired\": false}");
+
+    var events =
+        agent.reviseStream(draftContext(), "기존 제목", "기존 본문", "제목만 줄여줘").collectList().block();
+
+    assertThat(events).isNotNull();
+    var streamedSummary =
+        events.stream()
+            .filter(event -> event.delta() != null)
+            .map(EmailDraftAgent.RevisionStreamEvent::delta)
+            .reduce("", String::concat);
+    var finalResult = events.getLast().result();
+    assertThat(streamedSummary).isEqualTo("제목을 줄였\n습니다.");
+    assertThat(finalResult).isNotNull();
+    assertThat(finalResult.getSubject()).isEqualTo("환불 요청");
+    assertThat(finalResult.getBody()).isEqualTo("기존 본문");
+  }
+
   private static EmailDraftAgent agentReturning(String response) throws Exception {
+    return agentStreaming(response);
+  }
+
+  private static EmailDraftAgent agentStreaming(String... chunks) throws Exception {
     var builder = mock(ChatClient.Builder.class);
     var client = mock(ChatClient.class);
     var request = mock(ChatClient.ChatClientRequestSpec.class, RETURNS_SELF);
-    var call = mock(ChatClient.CallResponseSpec.class);
+    var stream = mock(ChatClient.StreamResponseSpec.class);
     when(builder.build()).thenReturn(client);
     when(client.prompt()).thenReturn(request);
-    when(request.call()).thenReturn(call);
-    when(call.content()).thenReturn(response);
+    when(request.stream()).thenReturn(stream);
+    when(stream.content()).thenReturn(Flux.fromArray(chunks));
     return new EmailDraftAgent(
         builder, mock(EmailDraftGenerationTool.class), JsonMapper.builder().build());
   }

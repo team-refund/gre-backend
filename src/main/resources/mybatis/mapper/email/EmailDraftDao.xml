@@ -51,6 +51,12 @@
         <result property="originalFilename" column="original_filename"/>
     </resultMap>
 
+    <resultMap id="evidenceOption" type="com.teamrefund.gre.dto.query.email.EmailDraftRow$EvidenceOption">
+        <id property="id" column="id"/>
+        <result property="originalFilename" column="original_filename"/>
+        <result property="evidenceType" column="evidence_type"/>
+    </resultMap>
+
     <sql id="ownedDraft">
         SELECT d.id, d.case_id, d.purpose, d.recipient_email, d.subject, d.body,
                d.email_drafts_status, d.updated_at
@@ -109,6 +115,13 @@
         JOIN case_evidences e ON e.id = a.evidence_id
         WHERE a.email_draft_id = #{draftId}
         ORDER BY a.id
+    </select>
+
+    <select id="findCaseEvidences" resultMap="evidenceOption">
+        SELECT id, filename AS original_filename, evidence_type
+        FROM case_evidences
+        WHERE case_id = #{caseId}
+        ORDER BY id
     </select>
 
     <!-- 발송 성공 메시지의 내부 ID는 같은 사건의 스레드에서 찾는다. -->
