@@ -40,7 +40,7 @@ public class EmailDraftGenerationTool {
   public EmailDraftGenerationTool(ChatClient.Builder chatClientBuilder, JsonMapper jsonMapper)
       throws IOException {
     this.draftPrompt =
-        new ClassPathResource("prompts/email-draft-generate.txt")
+        new ClassPathResource("prompts/email-draft-generate.md")
             .getContentAsString(StandardCharsets.UTF_8);
     this.chatClient = chatClientBuilder.build();
     this.jsonMapper = jsonMapper;
