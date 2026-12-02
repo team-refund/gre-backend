@@ -1,6 +1,5 @@
 package com.teamrefund.gre.ai;
 
-import com.teamrefund.gre.ai.analysis.CaseAnalysisResult;
 import com.teamrefund.gre.ai.email.EmailDraftRequest;
 import com.teamrefund.gre.ai.email.EmailDraftResult;
 import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
@@ -8,6 +7,7 @@ import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.ai.policy.PolicyApplicability;
 import com.teamrefund.gre.ai.policy.PolicyReviewResult;
+import com.teamrefund.gre.ai.review.CaseReviewResult;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import java.io.IOException;
@@ -88,7 +88,7 @@ public class EmailDraftAgent {
     return new EmailDraftRequest(
         new AgentExecutionContext(state.getRunId(), caseContext.getCaseId(), stepId, parentStepId),
         caseContext,
-        state.getCaseAnalysisResult(),
+        state.getCaseReviewResult(),
         state.getPolicyReviewResult(),
         purpose,
         recipientEmail,
@@ -194,7 +194,7 @@ public class EmailDraftAgent {
               caseContext.getPurchasedAt(),
               caseContext.getPaymentAmountKrw(),
               caseContext.getRequestedResolution()));
-      var analysis = request.getCaseAnalysisResult();
+      var analysis = request.getCaseReviewResult();
       if (analysis != null && analysis.getStatus() == AgentResultStatus.COMPLETED) {
         context.put("caseAnalysisResult", selectCaseAnalysis(analysis));
       }
@@ -211,7 +211,7 @@ public class EmailDraftAgent {
     }
 
     // 검증된 사실과 적용 가능한 조항은 입력에서 나타난 순서대로 중복을 제거합니다.
-    private static AnalysisInput selectCaseAnalysis(CaseAnalysisResult analysis) {
+    private static AnalysisInput selectCaseAnalysis(CaseReviewResult analysis) {
       Set<FactInput> facts = new LinkedHashSet<>();
       for (var fact : emptyIfNull(analysis.getVerifiedFacts())) {
         if (fact.isVerified()) {
