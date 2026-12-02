@@ -54,6 +54,33 @@ class CommunityServiceTest {
   }
 
   @Test
+  void acceptedCommentCannotBeUpdatedByItsAuthor() {
+    CommunityComment comment = new CommunityComment();
+    comment.setUserId(2L);
+    comment.setQuestionPostId(10L);
+    when(comments.findById(5L)).thenReturn(comment);
+    QuestionPost post = new QuestionPost();
+    post.setCheckedCommentId(5);
+    when(questions.findById(10L)).thenReturn(post);
+    assertCode(
+        ErrorCode.COMMUNITY_ACCEPTED_COMMENT_UPDATE_FORBIDDEN,
+        () -> service.updateComment(5, 2, "changed"));
+    verify(comments, never()).updateComment(anyLong(), anyLong(), anyString());
+  }
+
+  @Test
+  void commentCanBeUpdatedAfterAcceptanceIsCleared() {
+    CommunityComment comment = new CommunityComment();
+    comment.setUserId(2L);
+    comment.setQuestionPostId(10L);
+    when(comments.findById(5L)).thenReturn(comment);
+    when(questions.findById(10L)).thenReturn(new QuestionPost());
+    when(comments.updateComment(5, 2, "changed")).thenReturn(1);
+    assertSame(comment, service.updateComment(5, 2, "changed"));
+    verify(comments).updateComment(5, 2, "changed");
+  }
+
+  @Test
   void commentCanBeDeletedAfterAcceptanceIsCleared() {
     CommunityComment comment = new CommunityComment();
     comment.setUserId(2L);

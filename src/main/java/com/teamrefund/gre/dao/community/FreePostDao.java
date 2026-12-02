@@ -28,5 +28,8 @@ public interface FreePostDao {
   // 게시글 상세 화면 열 때
   FreePost findById(@Param("postId") long postId);
 
+  // 게시글 조회수를 1 증가시키고 변경된 행 수를 반환
+  int increaseViewCount(@Param("postId") long postId);
+
   // 자유게시판 좋아요는 추후 검토
 }
