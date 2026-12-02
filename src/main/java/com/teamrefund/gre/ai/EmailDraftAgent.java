@@ -42,7 +42,7 @@ public class EmailDraftAgent {
     this.draftGenerationTool = draftGenerationTool;
     this.jsonMapper = jsonMapper;
     this.revisionPrompt =
-        new ClassPathResource("prompts/email-draft-revise.txt")
+        new ClassPathResource("prompts/email-draft-revise.md")
             .getContentAsString(StandardCharsets.UTF_8);
   }
 
