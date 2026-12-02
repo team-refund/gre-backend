@@ -7,9 +7,10 @@ import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.image.ImageAnalysisService;
-import java.util.ArrayList;
+import com.teamrefund.gre.tool.review.CaseReviewTools;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
@@ -46,39 +47,46 @@ public class ImageAnalysisTools {
     if (request == null || request.getEvidenceIds() == null || request.getEvidenceIds().isEmpty()) {
       throw new BusinessException(ErrorCode.INVALID_REQUEST);
     }
+    var ids = new LinkedHashSet<Long>();
+    var allowedIds = state.getCaseContext().getEvidenceIds();
     for (Long evidenceId : request.getEvidenceIds()) {
       if (evidenceId == null || evidenceId <= 0)
         throw new BusinessException(ErrorCode.INVALID_REQUEST);
+      if (allowedIds == null || !allowedIds.contains(evidenceId))
+        throw new BusinessException(ErrorCode.FORBIDDEN);
+      ids.add(evidenceId);
     }
 
-    List<EvidenceAnalysisResult> analyzed = new ArrayList<>();
-    for (long evidenceId : request.getEvidenceIds()) {
-      // 모델이 보낸 실행·사건 정보는 사용하지 않고 현재 Run의 같은 상태 객체에서 구성
-      EvidenceAnalysisRequest scopedRequest =
-          new EvidenceAnalysisRequest(
-              new AgentExecutionContext(
-                  state.getRunId(),
-                  state.getCaseContext().getCaseId(),
-                  "image-analysis-" + evidenceId,
-                  "orchestrator"),
-              state.getCaseContext(),
-              List.of(evidenceId));
+    var scopedRequest =
+        new EvidenceAnalysisRequest(
+            new AgentExecutionContext(
+                state.getRunId(),
+                state.getCaseContext().getCaseId(),
+                "image-analysis",
+                "orchestrator"),
+            state.getCaseContext(),
+            List.copyOf(ids));
+    var analyzed =
+        context.getContext().get(CaseReviewTools.PROGRESS)
+                instanceof CaseReviewTools.Progress progress
+            ? imageAnalysisService.analyze(
+                loginId, scopedRequest, () -> CaseReviewTools.checkCancellation(context), progress)
+            : imageAnalysisService.analyze(loginId, scopedRequest);
 
-      EvidenceAnalysisResult result =
-          imageAnalysisService.analyze(loginId, scopedRequest).getFirst();
-
-      // 현재 Run의 상태에 결과를 반영. 같은 증빙의 이전 도구 결과는 새 결과로 교체
-      List<EvidenceAnalysisResult> results = new ArrayList<>();
-      if (state.getEvidenceAnalysisResults() != null) {
-        for (EvidenceAnalysisResult previous : state.getEvidenceAnalysisResults()) {
-          if (!Objects.equals(previous.getEvidenceId(), evidenceId)) {
-            results.add(previous);
-          }
-        }
-      }
-      results.add(result);
-      state.setEvidenceAnalysisResults(results);
-      analyzed.add(result);
+    var results = new LinkedHashMap<Long, EvidenceAnalysisResult>();
+    if (state.getEvidenceAnalysisResults() != null) {
+      state
+          .getEvidenceAnalysisResults()
+          .forEach(result -> results.put(result.getEvidenceId(), result));
+    }
+    for (var result : analyzed) {
+      results.remove(result.getEvidenceId());
+      results.put(result.getEvidenceId(), result);
+    }
+    state.setEvidenceAnalysisResults(List.copyOf(results.values()));
+    if (!analyzed.isEmpty()) {
+      state.setCaseReviewResult(null);
+      state.setPolicyReviewResult(null);
     }
     return analyzed;
   }

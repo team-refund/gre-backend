@@ -6,8 +6,10 @@ import static org.mockito.Mockito.*;
 
 import com.teamrefund.gre.ai.review.CaseReviewResult;
 import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
-import com.teamrefund.gre.service.orchestrator.OrchestratorPolicyService;
+import com.teamrefund.gre.service.image.ImageAnalysisService;
+import com.teamrefund.gre.service.orchestrator.policy.OrchestratorPolicyService;
 import com.teamrefund.gre.service.review.CaseReviewService;
+import com.teamrefund.gre.tool.image.ImageAnalysisTools;
 import com.teamrefund.gre.tool.policy.PolicyReviewTools;
 import com.teamrefund.gre.tool.review.CaseReviewTools;
 import java.util.List;
@@ -44,6 +46,7 @@ class OrchestratorDecisionAgentTest {
           json,
           new CaseReviewTools(reviews),
           new PolicyReviewTools(mock(OrchestratorPolicyService.class)),
+          new ImageAnalysisTools(mock(ImageAnalysisService.class)),
           "gpt-6.2-sol",
           "low");
 
@@ -120,7 +123,8 @@ class OrchestratorDecisionAgentTest {
     assertThat(initial.path("reasoning").path("effort").asString()).isEqualTo("low");
     assertThat(initial.path("store").asBoolean()).isFalse();
     assertThat(initial.path("parallel_tool_calls").asBoolean()).isFalse();
-    assertThat(initial.path("tools").toString()).contains("review_case", "review_policy");
+    assertThat(initial.path("tools").toString())
+        .contains("review_case", "review_policy", "analyze_evidence_image");
     assertThat(initial.has("reasoning_effort")).isFalse();
     var continued = json.valueToTree(requests.getAllValues().getLast()).path("input");
     assertThat(continued.toString()).contains("encrypted-test", "function_call_output", "call_1");

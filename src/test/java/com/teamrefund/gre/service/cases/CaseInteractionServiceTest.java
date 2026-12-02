@@ -17,7 +17,7 @@ import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.auth.ActiveUserService;
-import com.teamrefund.gre.service.orchestrator.OrchestratorRunService;
+import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -107,12 +107,15 @@ class CaseInteractionServiceTest {
   @ValueSource(strings = {"TEXT", "SELECT", "FILE_UPLOAD"})
   void answersQuestionAndEnqueuesAnalysis(String type) {
     var interaction = prepare(type);
+    interaction.setPrompt("추가 확인 질문");
+    when(interactions.findLatestRequirement(7, "requirement:")).thenReturn("기존 요구사항");
     interaction.setOptions("[{\"value\":\"yes\",\"label\":\"Yes\"}]");
     var request = request("\"yes\"");
     if ("FILE_UPLOAD".equals(type)) {
       request = request("\"yes\"", 9L, 9L);
       var evidence = new CaseEvidence();
       evidence.setContentType("image/jpeg");
+      evidence.setFilename("receipt.jpg");
       when(evidences.findByCaseIdAndEvidenceId(7, 9)).thenReturn(evidence);
     }
     when(interactions.answerInteraction(eq(7L), eq(3L), eq(2L), anyString())).thenReturn(1);
@@ -132,11 +135,35 @@ class CaseInteractionServiceTest {
                 stored -> {
                   var data = json.readTree(stored);
                   return data.path("response").asString().equals("yes")
+                      && data.path("requirement").asString().startsWith("기존 요구사항\n\n")
+                      && data.path("requirement").asString().contains("확인 항목: 추가 확인 질문")
+                      && data.path("requirement")
+                          .asString()
+                          .contains("사용자 답변: " + ("SELECT".equals(type) ? "Yes" : "yes"))
+                      && data.path("requirement").asString().contains("제출한 증빙: receipt.jpg")
+                          == "FILE_UPLOAD".equals(type)
                       && data.path("evidenceIds").size() == ("FILE_UPLOAD".equals(type) ? 1 : 0);
                 }));
     order.verify(runs).enqueue(7, "USER_INFO_UPDATED", "interaction:3");
     order.verify(cases).updateStatus(7, 2, "ANALYZING");
     order.verify(histories).insertHistory(eq(7L), eq("ANALYZING"), anyString());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"TEXT,false", "TEXT,true", "FILE_UPLOAD,false", "FILE_UPLOAD,true"})
+  void acceptsTextOrPhotoRegardlessOfQuestionType(String type, boolean photoOnly) {
+    prepare(type);
+    var answer = photoOnly ? request("\"\"", 9L) : request("\"Delivered November 16\"");
+    if (photoOnly) {
+      var evidence = new CaseEvidence();
+      evidence.setContentType("image/jpeg");
+      when(evidences.findByCaseIdAndEvidenceId(7, 9)).thenReturn(evidence);
+    }
+    when(interactions.answerInteraction(eq(7L), eq(3L), eq(2L), anyString())).thenReturn(1);
+    when(cases.updateStatus(7, 2, "ANALYZING")).thenReturn(1);
+    var run = new OrchestratorRun();
+    when(runs.enqueue(7, "USER_INFO_UPDATED", "interaction:3")).thenReturn(run);
+    assertThat(service.answer("test1", 7, 3, answer)).isSameAs(run);
   }
 
   @Test

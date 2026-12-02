@@ -2,9 +2,9 @@ package com.teamrefund.gre.controller.orchestrator;
 
 import com.teamrefund.gre.dto.response.cases.CaseRunAcceptedResponse;
 import com.teamrefund.gre.dto.response.orchestrator.OrchestratorRunResponse;
-import com.teamrefund.gre.service.orchestrator.OrchestratorEventService;
-import com.teamrefund.gre.service.orchestrator.OrchestratorRetryService;
-import com.teamrefund.gre.service.orchestrator.OrchestratorRunQueryService;
+import com.teamrefund.gre.service.orchestrator.event.OrchestratorEventService;
+import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunQueryService;
+import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
 import java.security.Principal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -22,12 +22,12 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class OrchestratorRunController {
   private final OrchestratorRunQueryService runQueryService;
   private final OrchestratorEventService eventService;
-  private final OrchestratorRetryService retryService;
+  private final OrchestratorRunService runService;
 
   @PostMapping("/{runId}/retry")
   public ResponseEntity<CaseRunAcceptedResponse> retry(
       Principal principal, @PathVariable("runId") long runId) {
-    var run = retryService.retry(principal.getName(), runId);
+    var run = runService.retry(principal.getName(), runId);
     return ResponseEntity.accepted()
         .body(new CaseRunAcceptedResponse(run.getId(), run.getOrchestratorRunsStatus()));
   }

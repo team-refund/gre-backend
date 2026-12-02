@@ -7,7 +7,7 @@ import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.auth.ActiveUserService;
-import com.teamrefund.gre.service.orchestrator.OrchestratorRunService;
+import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

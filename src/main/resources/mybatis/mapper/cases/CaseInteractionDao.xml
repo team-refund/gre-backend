@@ -2,8 +2,12 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.teamrefund.gre.dao.cases.CaseInteractionDao">
+    <sql id="publicResponse">
+        CASE WHEN response -> 'response' IS NOT NULL THEN response - 'requirement'
+             ELSE response END AS response
+    </sql>
     <select id="findAnsweredByCaseId" resultMap="caseInteractionResultMap">
-        SELECT id, case_id, run_id, interaction_type, prompt, options, response,
+        SELECT id, case_id, run_id, interaction_type, prompt, options, <include refid="publicResponse"/>,
                case_interactions_status, created_at, responded_at
         FROM case_interactions
         WHERE case_id = #{caseId} AND case_interactions_status = 'ANSWERED'
@@ -55,7 +59,7 @@
         UPDATE case_interactions
         SET response = CAST(#{response, jdbcType=VARCHAR} AS jsonb),
             case_interactions_status = 'ANSWERED',
-            responded_at = CURRENT_TIMESTAMP
+            responded_at = clock_timestamp()
         WHERE <include refid="ownedCaseFilter"/>
           AND id = #{interactionId}
           AND case_interactions_status = 'PENDING'
@@ -69,7 +73,7 @@
         VALUES (
             #{caseId}, #{runId}, 'TEXT', #{prompt},
             jsonb_build_object('requirement', CAST(#{requirement} AS text)),
-            'ANSWERED', CURRENT_TIMESTAMP
+            'ANSWERED', clock_timestamp()
         )
     </insert>
 
@@ -86,8 +90,12 @@
         SELECT interaction.response ->> 'requirement'
         FROM case_interactions interaction
         JOIN orchestrator_runs run ON run.id = interaction.run_id
-        WHERE <include refid="requirementFilter"/>
-        ORDER BY interaction.id DESC
+        WHERE (<include refid="requirementFilter"/>)
+           OR (interaction.case_id = #{caseId}
+               AND interaction.case_interactions_status = 'ANSWERED'
+               AND interaction.response ->> 'requirement' IS NOT NULL
+               AND interaction.response -> 'response' IS NOT NULL)
+        ORDER BY interaction.responded_at DESC NULLS LAST, interaction.id DESC
         LIMIT 1
     </select>
 
@@ -105,7 +113,7 @@
         <if test="status != null">AND case_interactions_status = #{status}</if>
     </sql>
     <select id="findPage" resultMap="caseInteractionResultMap">
-        SELECT id, case_id, run_id, interaction_type, prompt, options, response,
+        SELECT id, case_id, run_id, interaction_type, prompt, options, <include refid="publicResponse"/>,
                case_interactions_status, created_at, responded_at
         FROM case_interactions
         WHERE <include refid="interactionFilter"/>

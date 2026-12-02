@@ -66,10 +66,18 @@ public class CaseController {
   private final CaseEvidenceService caseEvidenceService;
 
   // 새 환불 사건을 등록합니다.
-  @PostMapping
+  @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<CaseRegistrationResponse> createCase(
       Principal principal, @Valid @RequestBody CaseRegistrationRequest request) {
-    var result = caseRegistrationService.registerCase(principal.getName(), request);
+    return createCaseWithEvidence(principal, request, List.of());
+  }
+
+  @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public ResponseEntity<CaseRegistrationResponse> createCaseWithEvidence(
+      Principal principal,
+      @Valid @RequestPart("case") CaseRegistrationRequest request,
+      @RequestPart("files") List<MultipartFile> photos) {
+    var result = caseRegistrationService.registerCase(principal.getName(), request, photos);
     return ResponseEntity.accepted()
         .location(URI.create("/api/cases/" + result.getCaseId()))
         .body(new CaseRegistrationResponse(result.getCaseId(), result.getRunId()));

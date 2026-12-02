@@ -1,10 +1,11 @@
-package com.teamrefund.gre.service.orchestrator;
+package com.teamrefund.gre.service.orchestrator.run;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.teamrefund.gre.dao.cases.CaseDao;
+import com.teamrefund.gre.dao.cases.CaseInteractionDao;
 import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.entity.cases.Case;
@@ -16,15 +17,22 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.context.ApplicationEventPublisher;
 
-class OrchestratorRetryServiceTest {
+class OrchestratorRunRetryTest {
   private final ActiveUserService users = mock(ActiveUserService.class);
   private final CaseDao cases = mock(CaseDao.class);
   private final CaseStatusHistoryDao histories = mock(CaseStatusHistoryDao.class);
   private final OrchestratorRunDao runs = mock(OrchestratorRunDao.class);
-  private final OrchestratorRunService registration = mock(OrchestratorRunService.class);
-  private final OrchestratorRetryService service =
-      new OrchestratorRetryService(users, cases, histories, runs, registration);
+
+  private final OrchestratorRunService service =
+      new OrchestratorRunService(
+          runs,
+          mock(ApplicationEventPublisher.class),
+          mock(CaseInteractionDao.class),
+          users,
+          cases,
+          histories);
   private OrchestratorRun failed;
   private Case refundCase;
 
@@ -54,8 +62,14 @@ class OrchestratorRetryServiceTest {
   void registersNewRunWithoutChangingFailedRun(String code) {
     failed.setErrorMessage(code);
     var next = run(12, "PENDING");
-    when(registration.enqueue(7, "CASE_CREATED", "retry:11")).thenReturn(next);
-    assertThat(service.retry("test1", 11)).isSameAs(next);
+    when(runs.insertPending(any()))
+        .thenAnswer(
+            call -> {
+              OrchestratorRun inserted = call.getArgument(0);
+              inserted.setId(12L);
+              return 1;
+            });
+    assertThat(service.retry("test1", 11).getId()).isEqualTo(next.getId());
     assertThat(failed.getOrchestratorRunsStatus()).isEqualTo("FAILED");
     verifyNoInteractions(histories);
   }
@@ -63,10 +77,10 @@ class OrchestratorRetryServiceTest {
   @Test
   void repeatedRequestReturnsExistingRetry() {
     var next = run(12, "PROCESSING");
-    when(registration.findByTrigger(7, "CASE_CREATED", "retry:11")).thenReturn(next);
+    when(runs.findByTrigger(7, "CASE_CREATED", "retry:11")).thenReturn(next);
     when(runs.findLatestByCaseId(7)).thenReturn(next);
-    assertThat(service.retry("test1", 11)).isSameAs(next);
-    verify(registration, never()).enqueue(anyLong(), anyString(), anyString());
+    assertThat(service.retry("test1", 11).getId()).isEqualTo(next.getId());
+    verify(runs, never()).insertPending(any());
   }
 
   @ParameterizedTest
@@ -110,7 +124,8 @@ class OrchestratorRetryServiceTest {
             BusinessException.class,
             error ->
                 assertThat(error.getErrorCode()).isEqualTo(ErrorCode.ORCHESTRATOR_RUN_NOT_FOUND));
-    verifyNoInteractions(cases, registration);
+    verifyNoInteractions(cases);
+    verify(runs, never()).insertPending(any());
   }
 
   private void assertConflict() {
@@ -119,6 +134,6 @@ class OrchestratorRetryServiceTest {
             BusinessException.class,
             error ->
                 assertThat(error.getErrorCode()).isEqualTo(ErrorCode.ORCHESTRATOR_RETRY_CONFLICT));
-    verify(registration, never()).enqueue(anyLong(), anyString(), anyString());
+    verify(runs, never()).insertPending(any());
   }
 }

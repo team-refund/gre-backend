@@ -1,9 +1,7 @@
-package com.teamrefund.gre.service.orchestrator;
+package com.teamrefund.gre.service.orchestrator.execution;
 
-import com.teamrefund.gre.ai.orchestrator.NextAction;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorDecision;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
-import com.teamrefund.gre.ai.policy.PolicyReviewRequest;
 import com.teamrefund.gre.exception.AiResponseException;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
@@ -24,16 +22,6 @@ public class OrchestratorValidationService {
             .getEvidenceIds()
             .containsAll(decision.getSupportingEvidenceIds())) {
       throw new IllegalArgumentException("Decision cites unrelated evidence");
-    }
-    if (decision.getNextAction() == NextAction.REQUEST_USER_INFO
-        && (decision.getRequiredInformation() == null
-            || decision.getRequiredInformation().size() != 1)) {
-      throw new AiResponseException("Exactly one question is required");
-    }
-    if (decision.getNextAction() != NextAction.REQUEST_USER_INFO
-        && decision.getRequiredInformation() != null
-        && !decision.getRequiredInformation().isEmpty()) {
-      throw new AiResponseException("Unexpected questions");
     }
   }
 
@@ -69,16 +57,6 @@ public class OrchestratorValidationService {
     }
     if (state.getReliefDocumentResult() != null) {
       requireSameCase(caseId, state.getReliefDocumentResult().getCaseId());
-    }
-  }
-
-  public void validatePolicyReviewRequest(PolicyReviewRequest request) {
-    if (request == null
-        || request.getCaseAnalysis() == null
-        || request.getCaseAnalysis().isBlank()
-        || request.getPlatform() == null
-        || request.getPlatform().isBlank()) {
-      throw new IllegalArgumentException("Case analysis and platform are required");
     }
   }
 

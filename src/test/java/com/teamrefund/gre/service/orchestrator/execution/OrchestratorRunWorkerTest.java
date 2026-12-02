@@ -1,14 +1,20 @@
-package com.teamrefund.gre.service.orchestrator;
+package com.teamrefund.gre.service.orchestrator.execution;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.openai.errors.OpenAIIoException;
 import com.teamrefund.gre.ai.orchestrator.*;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
+import com.teamrefund.gre.exception.AiResponseException;
 import com.teamrefund.gre.exception.OrchestratorExecutionException;
 import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
+import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextService;
+import com.teamrefund.gre.service.orchestrator.context.OrchestratorStateService;
+import com.teamrefund.gre.service.orchestrator.event.OrchestratorEventService;
+import com.teamrefund.gre.service.orchestrator.run.OrchestratorCompletionService;
 import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
@@ -93,8 +99,7 @@ class OrchestratorRunWorkerTest {
 
   @Test
   void recordsRecoverableNetworkFailureAfterSdkRetries() {
-    when(engine.execute(any(), anyString(), any()))
-        .thenThrow(new com.openai.errors.OpenAIIoException("timeout"));
+    when(engine.execute(any(), anyString(), any())).thenThrow(new OpenAIIoException("timeout"));
     worker.execute(11);
     verify(runs).markFailed(11, "AI_REQUEST_FAILED");
     verifyNoInteractions(completion);
@@ -103,7 +108,7 @@ class OrchestratorRunWorkerTest {
   @Test
   void recordsInvalidModelDecisionAsRecoverable() {
     when(engine.execute(any(), anyString(), any()))
-        .thenThrow(new com.teamrefund.gre.exception.AiResponseException("invalid question"));
+        .thenThrow(new AiResponseException("invalid question"));
     worker.execute(11);
     verify(runs).markFailed(11, "AI_RESPONSE_INVALID");
   }

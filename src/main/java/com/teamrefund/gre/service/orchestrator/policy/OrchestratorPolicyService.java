@@ -1,15 +1,16 @@
-package com.teamrefund.gre.service.orchestrator;
+package com.teamrefund.gre.service.orchestrator.policy;
 
 import com.teamrefund.gre.ai.PolicyReviewAgent;
 import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
-import com.teamrefund.gre.ai.policy.PolicyReviewRequest;
 import com.teamrefund.gre.ai.policy.PolicyReviewResult;
 import com.teamrefund.gre.ai.policy.PolicySearchStatus;
 import com.teamrefund.gre.exception.OrchestratorExecutionException;
 import com.teamrefund.gre.exception.OrchestratorFailure;
 import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
+import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextService;
+import com.teamrefund.gre.service.orchestrator.execution.OrchestratorValidationService;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
@@ -42,14 +43,14 @@ public class OrchestratorPolicyService {
           "ebay.nl",
           "ebay.pl");
   private final PolicyReviewAgent agent;
-  private final OrchestratorOwnerService owners;
+  private final OrchestratorContextService contexts;
   private final OrchestratorValidationService validation;
   private final JsonMapper json;
   private final OrchestratorPolicyPersistenceService persistence;
 
   public PolicyReviewResult review(OrchestratorState state) {
     validation.validateState(state);
-    owners.requireLoginId(state);
+    contexts.requireLoginId(state);
     var review = state.getCaseReviewResult();
     if (review == null || review.getStatus() != AgentResultStatus.COMPLETED) {
       throw new IllegalStateException("Case review must complete before policy review");
@@ -68,11 +69,9 @@ public class OrchestratorPolicyService {
           "현재 정책 검색은 eBay만 지원하므로 해당 구매 사이트의 정책은 검토하지 않았습니다.");
     }
     try {
-      var request = new PolicyReviewRequest(json.writeValueAsString(review), "EBAY");
-      validation.validatePolicyReviewRequest(request);
       var execution =
           new AgentExecutionContext(state.getRunId(), caseId, "policy-review", "orchestrator");
-      var response = agent.reviewPolicy(request.getCaseAnalysis());
+      var response = agent.reviewPolicy(json.writeValueAsString(review));
       var result = persistence.save(response, execution);
       if (result == null
           || !Objects.equals(result.getCaseId(), caseId)

@@ -1,4 +1,4 @@
-package com.teamrefund.gre.service.orchestrator;
+package com.teamrefund.gre.service.orchestrator.policy;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -8,6 +8,8 @@ import com.teamrefund.gre.ai.PolicyReviewAgent;
 import com.teamrefund.gre.ai.orchestrator.*;
 import com.teamrefund.gre.ai.policy.*;
 import com.teamrefund.gre.ai.review.CaseReviewResult;
+import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextService;
+import com.teamrefund.gre.service.orchestrator.execution.OrchestratorValidationService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -16,13 +18,13 @@ import tools.jackson.databind.json.JsonMapper;
 
 class OrchestratorPolicyServiceTest {
   private final PolicyReviewAgent agent = mock(PolicyReviewAgent.class);
-  private final OrchestratorOwnerService owners = mock(OrchestratorOwnerService.class);
+  private final OrchestratorContextService contexts = mock(OrchestratorContextService.class);
   private final OrchestratorPolicyPersistenceService persistence =
       mock(OrchestratorPolicyPersistenceService.class);
   private final OrchestratorPolicyService service =
       new OrchestratorPolicyService(
           agent,
-          owners,
+          contexts,
           new OrchestratorValidationService(),
           JsonMapper.builder().build(),
           persistence);
@@ -71,8 +73,8 @@ class OrchestratorPolicyServiceTest {
     when(persistence.save(any(), any())).thenReturn(result(PolicySearchStatus.POLICY_NOT_FOUND));
     assertThat(service.review(state).getSearchStatus())
         .isEqualTo(PolicySearchStatus.POLICY_NOT_FOUND);
-    var order = inOrder(owners, agent, persistence);
-    order.verify(owners).requireLoginId(state);
+    var order = inOrder(contexts, agent, persistence);
+    order.verify(contexts).requireLoginId(state);
     order.verify(agent).reviewPolicy(contains("Actual case review"));
     order
         .verify(persistence)
@@ -110,7 +112,7 @@ class OrchestratorPolicyServiceTest {
   @Test
   void ownerFailureDoesNotBecomeAnAgentResult() {
     var state = state("ebay.com");
-    doThrow(new IllegalStateException("inactive owner")).when(owners).requireLoginId(state);
+    doThrow(new IllegalStateException("inactive owner")).when(contexts).requireLoginId(state);
     assertThatThrownBy(() -> service.review(state)).isInstanceOf(IllegalStateException.class);
     verifyNoInteractions(agent);
   }

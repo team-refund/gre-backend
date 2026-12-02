@@ -1,14 +1,19 @@
-package com.teamrefund.gre.service.orchestrator;
+package com.teamrefund.gre.service.orchestrator.execution;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.teamrefund.gre.ai.analysis.EvidenceAnalysisRequest;
 import com.teamrefund.gre.ai.orchestrator.*;
 import com.teamrefund.gre.ai.policy.PolicyReviewResult;
 import com.teamrefund.gre.ai.policy.PolicySearchStatus;
 import com.teamrefund.gre.ai.review.CaseReviewResult;
 import com.teamrefund.gre.exception.OrchestratorExecutionException;
+import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextService;
+import com.teamrefund.gre.service.orchestrator.policy.OrchestratorPolicyService;
+import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
+import com.teamrefund.gre.tool.image.ImageAnalysisTools;
 import com.teamrefund.gre.tool.policy.PolicyReviewTools;
 import com.teamrefund.gre.tool.review.CaseReviewTools;
 import java.util.ArrayList;
@@ -19,17 +24,19 @@ import tools.jackson.databind.json.JsonMapper;
 
 class DefaultOrchestratorEngineTest {
   private final OrchestratorDecisionModel model = mock(OrchestratorDecisionModel.class);
-  private final OrchestratorOwnerService owners = mock(OrchestratorOwnerService.class);
+  private final OrchestratorContextService contexts = mock(OrchestratorContextService.class);
+  private final ImageAnalysisTools imageTools = mock(ImageAnalysisTools.class);
   private final DefaultOrchestratorEngine engine =
       new DefaultOrchestratorEngine(
           model,
-          owners,
+          contexts,
           new OrchestratorValidationService(),
           JsonMapper.builder().build(),
-          mock(OrchestratorRunService.class));
+          mock(OrchestratorRunService.class),
+          imageTools);
 
   private OrchestratorState state() {
-    when(owners.requireLoginId(any())).thenReturn("test1");
+    when(contexts.requireLoginId(any())).thenReturn("test1");
     return new OrchestratorState(
         11,
         "CASE_CREATED",
@@ -47,6 +54,28 @@ class DefaultOrchestratorEngineTest {
             List.of(9L),
             List.of()),
         List.of());
+  }
+
+  @Test
+  void analyzesPhotosBeforeModelCanReviewTheCase() {
+    var state = state();
+    when(contexts.findPhotosNeedingAnalysis(state)).thenReturn(List.of(9L));
+    when(model.decide(eq(state), anyString(), any()))
+        .thenReturn(
+            new OrchestratorDecision(
+                NextAction.FINISH_RUN, "Reviewed", List.of(), List.of(), null));
+
+    assertThatThrownBy(() -> engine.execute(state, "prompt", step -> {}))
+        .hasMessageContaining("without calling the case review tool");
+
+    var order = inOrder(imageTools, model);
+    order
+        .verify(imageTools)
+        .analyzeEvidenceImage(
+            argThat(
+                (EvidenceAnalysisRequest request) -> request.getEvidenceIds().equals(List.of(9L))),
+            any());
+    order.verify(model).decide(eq(state), eq("prompt"), any());
   }
 
   @Test

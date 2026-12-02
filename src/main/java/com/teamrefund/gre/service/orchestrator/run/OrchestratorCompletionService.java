@@ -1,4 +1,4 @@
-package com.teamrefund.gre.service.orchestrator;
+package com.teamrefund.gre.service.orchestrator.run;
 
 import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorEngine;
@@ -17,6 +17,7 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 지휘자의 최종 판단을 검증하고 질문·사건 상태·Run 완료를 하나의 트랜잭션으로 저장합니다. */
@@ -38,8 +39,11 @@ public class OrchestratorCompletionService {
     if (result == null || result.getResultData() == null) {
       throw new IllegalArgumentException("Missing orchestrator result");
     }
-    var parsedResult = json.readTree(result.getResultData());
-    if (parsedResult == null || parsedResult.isNull()) {
+
+    // 판단 결과를 JSON 객체로 읽어 완료 스냅샷의 result에 넣습니다.
+    var parsedResult =
+        json.readValue(result.getResultData(), new TypeReference<Map<String, Object>>() {});
+    if (parsedResult == null) {
       throw new IllegalArgumentException("Missing result data");
     }
     var run = runs.findById(runId);
@@ -72,6 +76,7 @@ public class OrchestratorCompletionService {
     } else if (!requiredInformation.isEmpty()) {
       throw new AiResponseException("Questions require REQUEST_USER_INFO");
     }
+
     // 미연결 기능의 nextAction도 제안으로 저장합니다. Run 완료가 그 행동의 실행 완료를 뜻하지 않습니다.
     var snapshot =
         Map.of(

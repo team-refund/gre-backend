@@ -1,5 +1,6 @@
-package com.teamrefund.gre.service.orchestrator;
+package com.teamrefund.gre.service.orchestrator.execution;
 
+import com.teamrefund.gre.ai.analysis.EvidenceAnalysisRequest;
 import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
@@ -10,6 +11,9 @@ import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.ai.policy.PolicySearchStatus;
 import com.teamrefund.gre.exception.OrchestratorExecutionException;
 import com.teamrefund.gre.exception.OrchestratorFailure;
+import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextService;
+import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
+import com.teamrefund.gre.tool.image.ImageAnalysisTools;
 import com.teamrefund.gre.tool.policy.PolicyReviewTools;
 import com.teamrefund.gre.tool.review.CaseReviewTools;
 import java.util.LinkedHashMap;
@@ -26,22 +30,29 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class DefaultOrchestratorEngine implements OrchestratorEngine {
   private final OrchestratorDecisionModel decisionModel;
-  private final OrchestratorOwnerService owners;
+  private final OrchestratorContextService contexts;
   private final OrchestratorValidationService validation;
   private final JsonMapper jsonMapper;
   private final OrchestratorRunService runs;
+  private final ImageAnalysisTools imageTools;
 
   @Override
   public Result execute(
       OrchestratorState state, String systemPrompt, Consumer<AgentStepResult> progress) {
     validation.validateState(state);
     var trackedProgress = createProgressCallback(state, progress);
-    var loginId = owners.requireLoginId(state);
+    var loginId = contexts.requireLoginId(state);
     trackedProgress.accept(
         new AgentStepResult(
             "orchestrator", null, "ORCHESTRATOR", "사건 검토 지휘", "PROCESSING", "사건 검토를 시작합니다.", null));
     var toolContext = createToolContext(state, loginId, trackedProgress);
-    // 도구를 먼저 실행하지 않습니다. 지휘자 모델이 도구 호출 여부를 결정합니다.
+    runs.throwIfCancelled(state.getRunId());
+    var photoIds = contexts.findPhotosNeedingAnalysis(state);
+    if (!photoIds.isEmpty()) {
+      imageTools.analyzeEvidenceImage(
+          new EvidenceAnalysisRequest(null, null, photoIds), toolContext);
+      validation.validateState(state);
+    }
     var decision = decisionModel.decide(state, systemPrompt, toolContext);
     var review = state.getCaseReviewResult();
     // 하위 에이전트의 실패를 Run 실패로 분류하는 책임은 지휘자에 둡니다.
@@ -60,11 +71,11 @@ public class DefaultOrchestratorEngine implements OrchestratorEngine {
               ? review.getSafeErrorCode()
               : "CASE_REVIEW_FAILED");
     }
+    validation.validateDecision(state, decision);
     // 현재 행동에 사용하지 않는 모델 응답 필드는 제거합니다. 이메일 작성 여부는 nextAction으로 판단합니다.
-    if (decision != null && decision.getNextAction() != NextAction.DRAFT_EMAIL) {
+    if (decision.getNextAction() != NextAction.DRAFT_EMAIL) {
       decision.setDraftPurpose(null);
     }
-    validation.validateDecision(state, decision);
     var policy = state.getPolicyReviewResult();
     if (policy != null && policy.getSearchStatus() == PolicySearchStatus.FAILED) {
       throw new OrchestratorExecutionException("POLICY_REVIEW_FAILED");

@@ -1,13 +1,16 @@
-package com.teamrefund.gre.service.orchestrator;
+package com.teamrefund.gre.service.orchestrator.run;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.teamrefund.gre.dao.cases.CaseDao;
 import com.teamrefund.gre.dao.cases.CaseInteractionDao;
+import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
+import com.teamrefund.gre.service.auth.ActiveUserService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
@@ -17,7 +20,13 @@ class OrchestratorRunServiceTest {
   private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
   private final CaseInteractionDao interactions = mock(CaseInteractionDao.class);
   private final OrchestratorRunService service =
-      new OrchestratorRunService(runs, events, interactions);
+      new OrchestratorRunService(
+          runs,
+          events,
+          interactions,
+          mock(ActiveUserService.class),
+          mock(CaseDao.class),
+          mock(CaseStatusHistoryDao.class));
 
   @Test
   void publishesExecutionRequestForNewRun() {

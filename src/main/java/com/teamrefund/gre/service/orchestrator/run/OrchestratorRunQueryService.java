@@ -1,15 +1,17 @@
-package com.teamrefund.gre.service.orchestrator;
+package com.teamrefund.gre.service.orchestrator.run;
 
 import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
-import java.util.Arrays;
+import com.teamrefund.gre.service.orchestrator.context.OrchestratorStateService;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 소유권을 검증해 Run을 조회하고 메모리 또는 저장된 JSON에서 단계 상태를 복원합니다. */
@@ -25,13 +27,14 @@ public class OrchestratorRunQueryService {
     if (!"COMPLETED".equals(run.getOrchestratorRunsStatus()) || run.getResultData() == null) {
       return null;
     }
-    var summary =
-        jsonMapper
-            .readTree(run.getResultData())
-            .path("result")
-            .path("caseReviewResult")
-            .path("summary");
-    return summary.isString() ? summary.asString() : null;
+
+    // 완료된 Run의 저장 결과에서 화면에 표시할 사건 요약을 꺼냅니다.
+    var snapshot = readSnapshot(run);
+    if (!(snapshot.get("result") instanceof Map<?, ?> result)
+        || !(result.get("caseReviewResult") instanceof Map<?, ?> review)) {
+      return null;
+    }
+    return review.get("summary") instanceof String summary ? summary : null;
   }
 
   public List<AgentStepResult> getSteps(OrchestratorRun run) {
@@ -40,12 +43,19 @@ public class OrchestratorRunQueryService {
     if (!live.isEmpty() || run.getResultData() == null) {
       return applyCancellation(run, live);
     }
-    var snapshot = jsonMapper.readTree(run.getResultData()).path("steps");
-    if (!snapshot.isArray()) {
+    // 메모리 상태가 없으면 DB에 저장한 단계 배열을 복원합니다.
+    if (!(readSnapshot(run).get("steps") instanceof List<?> steps)) {
       return List.of();
     }
+
     return applyCancellation(
-        run, Arrays.asList(jsonMapper.treeToValue(snapshot, AgentStepResult[].class)));
+        run, jsonMapper.convertValue(steps, new TypeReference<List<AgentStepResult>>() {}));
+  }
+
+  private Map<String, Object> readSnapshot(OrchestratorRun run) {
+    var snapshot =
+        jsonMapper.readValue(run.getResultData(), new TypeReference<Map<String, Object>>() {});
+    return snapshot == null ? Map.of() : snapshot;
   }
 
   private List<AgentStepResult> applyCancellation(

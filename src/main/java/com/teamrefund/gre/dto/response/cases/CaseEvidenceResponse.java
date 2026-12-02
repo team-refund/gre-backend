@@ -15,8 +15,4 @@ public class CaseEvidenceResponse {
   private String analysisStatus;
   private Instant createdAt;
   private Instant updatedAt;
-
-  public String getOriginalFilename() {
-    return filename;
-  }
 }

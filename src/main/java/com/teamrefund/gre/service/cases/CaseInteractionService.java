@@ -11,13 +11,15 @@ import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.auth.ActiveUserService;
-import com.teamrefund.gre.service.orchestrator.OrchestratorRunService;
+import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
@@ -62,6 +64,7 @@ public class CaseInteractionService {
         request.getEvidenceIds() == null
             ? List.<Long>of()
             : request.getEvidenceIds().stream().distinct().sorted().toList();
+    var evidenceNames = new ArrayList<String>();
     for (long evidenceId : ids) {
       var evidence = evidences.findByCaseIdAndEvidenceId(caseId, evidenceId);
       // 답변에 연결하는 증빙은 해당 사건의 사진 이미지여야 합니다.
@@ -70,13 +73,20 @@ public class CaseInteractionService {
           || !evidence.getContentType().startsWith("image/")) {
         throw new BusinessException(ErrorCode.INVALID_REQUEST);
       }
+      evidenceNames.add(
+          StringUtils.hasText(evidence.getFilename())
+              ? evidence.getFilename().replaceAll("\\R+", " ").strip()
+              : "사진 " + evidenceId);
     }
-    var stored = json.valueToTree(Map.of("response", response, "evidenceIds", ids));
     String key = "interaction:" + interactionId;
     var existing = runs.findByTrigger(caseId, "USER_INFO_UPDATED", key);
     if (existing != null) {
+      var previous =
+          interaction.getResponse() == null ? null : json.readTree(interaction.getResponse());
       if (!"ANSWERED".equals(interaction.getCaseInteractionsStatus())
-          || !stored.equals(json.readTree(interaction.getResponse()))) {
+          || previous == null
+          || !response.equals(previous.path("response"))
+          || !json.valueToTree(ids).equals(previous.path("evidenceIds"))) {
         throw new BusinessException(ErrorCode.CASE_REQUIREMENT_CONFLICT);
       }
       return existing;
@@ -85,13 +95,11 @@ public class CaseInteractionService {
         || Set.of("CLOSED", "RESOLVED").contains(refundCase.getCasesStatus())) {
       throw new BusinessException(ErrorCode.CASE_REQUIREMENT_CONFLICT);
     }
-    if ("FILE_UPLOAD".equals(interaction.getInteractionType()) && ids.isEmpty()) {
+    if (Set.of("TEXT", "FILE_UPLOAD").contains(interaction.getInteractionType())
+        && (!response.isString() || (response.asString().isBlank() && ids.isEmpty()))) {
       throw new BusinessException(ErrorCode.INVALID_REQUEST);
     }
-    if ("TEXT".equals(interaction.getInteractionType())
-        && (!response.isString() || response.asString().isBlank())) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
+    var answerText = response.isString() ? response.asString().strip() : response.toString();
     if ("SELECT".equals(interaction.getInteractionType())) {
       var options =
           interaction.getOptions() == null ? null : json.readTree(interaction.getOptions());
@@ -99,13 +107,43 @@ public class CaseInteractionService {
       if (options != null && options.isArray()) {
         for (var option : options) {
           var value = option.isObject() ? option.path("value") : option;
-          matches |= value.equals(response);
+          if (value.equals(response)) {
+            matches = true;
+            var label = option.path("label");
+            if (label.isString() && StringUtils.hasText(label.asString())) {
+              answerText = label.asString().strip();
+            }
+            break;
+          }
         }
       }
       if (!matches) {
         throw new BusinessException(ErrorCode.INVALID_REQUEST);
       }
     }
+    var requirement =
+        interactions.findLatestRequirement(caseId, CaseRequirementService.TRIGGER_KEY_PREFIX);
+    if (requirement == null) {
+      requirement = histories.findRegistrationPrompt(caseId);
+    }
+    var addition = new StringBuilder("추가 확인 내용");
+    if (interaction.getPrompt() != null && !interaction.getPrompt().isBlank()) {
+      addition.append("\n확인 항목: ").append(interaction.getPrompt().strip());
+    }
+    if (!answerText.isBlank()
+        && (!"FILE_UPLOAD".equals(interaction.getInteractionType()) || response.isString())) {
+      addition.append("\n사용자 답변: ").append(answerText);
+    }
+    if (!evidenceNames.isEmpty()) {
+      addition.append("\n제출한 증빙: ").append(String.join(", ", evidenceNames));
+    }
+    var updatedRequirement =
+        requirement == null || requirement.isBlank()
+            ? addition.toString()
+            : requirement.strip() + "\n\n" + addition;
+    var stored =
+        json.valueToTree(
+            Map.of("response", response, "evidenceIds", ids, "requirement", updatedRequirement));
     if (interactions.answerInteraction(
             caseId, interactionId, refundCase.getUserId(), stored.toString())
         != 1) {

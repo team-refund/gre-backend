@@ -2,9 +2,11 @@ package com.teamrefund.gre.tool.review;
 
 import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
 import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
+import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.ai.review.CaseReviewRequest;
 import com.teamrefund.gre.ai.review.CaseReviewResult;
 import com.teamrefund.gre.service.review.CaseReviewService;
+import com.teamrefund.gre.tool.image.ImageAnalysisTools;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.ai.chat.model.ToolContext;
@@ -48,11 +50,16 @@ public class CaseReviewTools {
     var loginId = (String) context.getContext().get(LOGIN_ID);
     var execution = (AgentExecutionContext) context.getContext().get(EXECUTION_CONTEXT);
     var progress = context.getContext().get(PROGRESS);
+    var request = new CaseReviewRequest(execution, null);
+    Progress callback = progress instanceof Progress value ? value : null;
+    var analyses =
+        context.getContext().get(ImageAnalysisTools.STATE) instanceof OrchestratorState state
+            ? state.getEvidenceAnalysisResults()
+            : null;
     var result =
-        service.review(
-            loginId,
-            new CaseReviewRequest(execution, null),
-            progress instanceof Progress callback ? callback : null);
+        analyses == null || analyses.isEmpty()
+            ? service.review(loginId, request, callback)
+            : service.review(loginId, request, callback, analyses);
     checkCancellation(context);
     if (context.getContext().get(RESULT) instanceof ResultConsumer consumer) {
       consumer.accept(result);

@@ -177,6 +177,25 @@ class ImageAnalysisServiceTest {
   }
 
   @Test
+  void cancellationAfterFirstPhotoPreventsReadingTheNextPhoto() {
+    var cancellation = new IllegalStateException("cancelled");
+    var checks = new java.util.concurrent.atomic.AtomicInteger();
+    assertSame(
+        cancellation,
+        assertThrows(
+            IllegalStateException.class,
+            () ->
+                service.analyze(
+                    "user",
+                    request(1, List.of(2L, 3L)),
+                    () -> {
+                      if (checks.incrementAndGet() == 2) throw cancellation;
+                    },
+                    step -> {})));
+    verify(cases, never()).getEvidence("user", 1, 3);
+  }
+
+  @Test
   void rejectsMismatchedCaseContextsBeforeReadingEvidence() {
     var request = request(1, List.of(2L));
     request.getCaseContext().setCaseId(9L);

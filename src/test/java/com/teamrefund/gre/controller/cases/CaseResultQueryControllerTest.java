@@ -15,12 +15,14 @@ import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.json.JsonMapper;
 
 class CaseResultQueryControllerTest {
   private final CaseResultQueryService queries = mock(CaseResultQueryService.class);
+  private final CaseRegistrationService registration = mock(CaseRegistrationService.class);
   private MockMvc mvc;
 
   @BeforeEach
@@ -30,7 +32,7 @@ class CaseResultQueryControllerTest {
             mock(CaseService.class),
             mock(CaseInteractionService.class),
             JsonMapper.builder().build(),
-            mock(CaseRegistrationService.class),
+            registration,
             mock(CaseRequirementService.class),
             queries,
             mock(CaseEvidenceService.class));
@@ -38,6 +40,31 @@ class CaseResultQueryControllerTest {
         MockMvcBuilders.standaloneSetup(controller)
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
+  }
+
+  @Test
+  void acceptsCaseJsonAndRepeatedPhotoPartsInOneRequest() throws Exception {
+    var payload =
+        new MockMultipartFile(
+            "case",
+            "case.json",
+            "application/json",
+            """
+            {"caseType":"REFUND_DELAY","merchantName":"Seller","merchantEmail":"seller@example.com",
+            "purchaseSite":"https://www.ebay.com","orderNumber":"ORDER-1","purchaseDate":"2026-11-10",
+            "paymentAmount":129000,"requirement":"Review the refund"}
+            """
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    var first = new MockMultipartFile("files", "first.png", "image/png", new byte[] {1});
+    var second = new MockMultipartFile("files", "second.jpg", "image/jpeg", new byte[] {2});
+    when(registration.registerCase(eq("test1"), any(), eq(List.of(first, second))))
+        .thenReturn(new CaseRegistrationResult(14L, 24L));
+
+    mvc.perform(
+            multipart("/api/cases").file(payload).file(first).file(second).principal(() -> "test1"))
+        .andExpect(status().isAccepted())
+        .andExpect(jsonPath("$.caseId").value(14))
+        .andExpect(jsonPath("$.runId").value(24));
   }
 
   @Test

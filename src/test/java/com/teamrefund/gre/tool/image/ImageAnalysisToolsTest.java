@@ -26,6 +26,7 @@ class ImageAnalysisToolsTest {
   private OrchestratorState state() {
     CaseContext caseContext = mock(CaseContext.class);
     when(caseContext.getCaseId()).thenReturn(27L);
+    when(caseContext.getEvidenceIds()).thenReturn(List.of(29L, 30L));
     return new OrchestratorState(10L, "TEST", caseContext, List.of());
   }
 
@@ -84,15 +85,15 @@ class ImageAnalysisToolsTest {
         .thenAnswer(
             invocation -> {
               EvidenceAnalysisRequest request = invocation.getArgument(1);
-              return List.of(
-                  new EvidenceAnalysisResult(
-                      27L,
-                      request.getEvidenceIds().getFirst(),
-                      AgentResultStatus.COMPLETED,
-                      "description",
-                      null));
+              return request.getEvidenceIds().stream()
+                  .map(
+                      id ->
+                          new EvidenceAnalysisResult(
+                              27L, id, AgentResultStatus.COMPLETED, "description", null))
+                  .toList();
             });
-    var result = tools.analyzeEvidenceImage(request(29L, 30L), context(state));
+    var result = tools.analyzeEvidenceImage(request(29L, 30L, 29L), context(state));
+    verify(service, times(1)).analyze(eq("user"), any(EvidenceAnalysisRequest.class));
     assertEquals(
         List.of(29L, 30L), result.stream().map(EvidenceAnalysisResult::getEvidenceId).toList());
     assertEquals(result, state.getEvidenceAnalysisResults());

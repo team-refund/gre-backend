@@ -1,4 +1,4 @@
-package com.teamrefund.gre.service.orchestrator;
+package com.teamrefund.gre.service.orchestrator.execution;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -10,7 +10,6 @@ import com.teamrefund.gre.ai.orchestrator.NextAction;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorDecision;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.ai.orchestrator.RequiredInformation;
-import com.teamrefund.gre.ai.policy.PolicyReviewRequest;
 import com.teamrefund.gre.ai.review.CaseReviewResult;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -96,25 +95,5 @@ class OrchestratorValidationServiceTest {
     state.setRunId(null);
     assertThatThrownBy(() -> service.validateState(state))
         .isInstanceOf(IllegalArgumentException.class);
-  }
-
-  @Test
-  void rejectsBlankPolicyAnalysis() {
-    var request = new PolicyReviewRequest(" ", "ebay");
-    assertThatThrownBy(() -> service.validatePolicyReviewRequest(request))
-        .isInstanceOf(IllegalArgumentException.class);
-  }
-
-  @Test
-  void rejectsMissingPlatform() {
-    var request = new PolicyReviewRequest("Case analysis", null);
-    assertThatThrownBy(() -> service.validatePolicyReviewRequest(request))
-        .isInstanceOf(IllegalArgumentException.class);
-  }
-
-  @Test
-  void acceptsRemotePolicyServiceInput() {
-    var request = new PolicyReviewRequest("Case analysis", "ebay");
-    assertThatCode(() -> service.validatePolicyReviewRequest(request)).doesNotThrowAnyException();
   }
 }

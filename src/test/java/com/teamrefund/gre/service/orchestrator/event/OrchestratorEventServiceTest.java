@@ -1,4 +1,4 @@
-package com.teamrefund.gre.service.orchestrator;
+package com.teamrefund.gre.service.orchestrator.event;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -10,6 +10,8 @@ import com.teamrefund.gre.controller.orchestrator.OrchestratorRunController;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
+import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunQueryService;
+import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,7 +21,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class OrchestratorEventServiceTest {
   private final OrchestratorRunQueryService queries = mock(OrchestratorRunQueryService.class);
   private final OrchestratorEventService events = new OrchestratorEventService(queries);
-  private final OrchestratorRetryService retries = mock(OrchestratorRetryService.class);
+  private final OrchestratorRunService retries = mock(OrchestratorRunService.class);
   private final OrchestratorRun run = new OrchestratorRun();
   private MockMvc mvc;
 

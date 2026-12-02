@@ -1,4 +1,4 @@
-package com.teamrefund.gre.service.orchestrator;
+package com.teamrefund.gre.service.orchestrator.execution;
 
 import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorEngine;
@@ -6,6 +6,10 @@ import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.exception.OrchestratorFailure;
 import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
+import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextService;
+import com.teamrefund.gre.service.orchestrator.context.OrchestratorStateService;
+import com.teamrefund.gre.service.orchestrator.event.OrchestratorEventService;
+import com.teamrefund.gre.service.orchestrator.run.OrchestratorCompletionService;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -80,9 +84,9 @@ public class OrchestratorRunWorker {
 
   /** 단계 스냅샷을 DB에 저장한 뒤 알립니다. 저장 실패는 실행 오류로 전달합니다. */
   private void recordProgress(long runId, AgentStepResult step) {
-    throwIfCancelled(runId);
     states.update(runId, step);
     var snapshot = Map.of("steps", states.getSteps(runId));
+    // 진행 저장은 PROCESSING 상태에서만 성공합니다. 실패한 경우에 취소 여부를 확인합니다.
     if (runs.updateProgress(runId, jsonMapper.writeValueAsString(snapshot)) != 1) {
       throwIfCancelled(runId);
       throw new IllegalStateException("Run progress was not saved");

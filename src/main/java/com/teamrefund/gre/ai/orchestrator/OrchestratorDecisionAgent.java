@@ -3,6 +3,7 @@ package com.teamrefund.gre.ai.orchestrator;
 import com.teamrefund.gre.exception.OrchestratorExecutionException;
 import com.teamrefund.gre.exception.OrchestratorFailure;
 import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
+import com.teamrefund.gre.tool.image.ImageAnalysisTools;
 import com.teamrefund.gre.tool.policy.PolicyReviewTools;
 import com.teamrefund.gre.tool.review.CaseReviewTools;
 import java.util.ArrayList;
@@ -40,6 +41,7 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
       JsonMapper jsonMapper,
       CaseReviewTools reviewTools,
       PolicyReviewTools policyTools,
+      ImageAnalysisTools imageTools,
       @Value("${gre.orchestrator.model}") String model,
       @Value("${gre.orchestrator.reasoning-effort}") String reasoningEffort) {
     this.client = client;
@@ -47,7 +49,7 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
     this.model = model;
     this.reasoningEffort = reasoningEffort;
     this.toolCallbacks =
-        Arrays.stream(ToolCallbacks.from(reviewTools, policyTools))
+        Arrays.stream(ToolCallbacks.from(reviewTools, policyTools, imageTools))
             .collect(
                 Collectors.toUnmodifiableMap(
                     tool -> tool.getToolDefinition().name(), tool -> tool));

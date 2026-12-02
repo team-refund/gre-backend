@@ -9,11 +9,13 @@ import com.teamrefund.gre.entity.cases.Case;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.auth.ActiveUserService;
-import com.teamrefund.gre.service.orchestrator.OrchestratorRunService;
+import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
 import java.net.URI;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 @RequiredArgsConstructor
@@ -27,9 +29,16 @@ public class CaseRegistrationService {
   private final CaseDao caseDao;
   private final CaseStatusHistoryDao caseStatusHistoryDao;
   private final OrchestratorRunService orchestratorRunService;
+  private final CaseEvidenceService caseEvidenceService;
 
   @Transactional
   public CaseRegistrationResult registerCase(String loginId, CaseRegistrationRequest request) {
+    return registerCase(loginId, request, List.of());
+  }
+
+  @Transactional
+  public CaseRegistrationResult registerCase(
+      String loginId, CaseRegistrationRequest request, List<MultipartFile> photos) {
     var userId = activeUserService.requireActiveUserId(loginId);
     var purchaseSite = request.getPurchaseSite().strip();
     var merchantName = request.getMerchantName().strip();
@@ -57,6 +66,9 @@ public class CaseRegistrationService {
       throw new BusinessException(ErrorCode.CASE_REGISTRATION_FAILED);
     }
 
+    if (!photos.isEmpty()) {
+      caseEvidenceService.save(loginId, caseId, photos);
+    }
     var run = orchestratorRunService.enqueue(caseId, CASE_CREATED, Long.toString(caseId));
     if (run == null) {
       throw new BusinessException(ErrorCode.CASE_REGISTRATION_FAILED);

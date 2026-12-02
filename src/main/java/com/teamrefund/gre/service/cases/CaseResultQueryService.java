@@ -10,10 +10,12 @@ import com.teamrefund.gre.entity.cases.Case;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.auth.ActiveUserService;
+import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 사건 상태 이력과 Run에 저장된 정책 스냅샷을 소유권 확인 후 조회합니다. */
@@ -54,12 +56,15 @@ public class CaseResultQueryService {
         || run.getResultData() == null) {
       return new CasePolicyReviewResult(run, null);
     }
+    // 완료된 Run에 저장된 정책 결과만 조회합니다.
     var snapshot =
-        jsonMapper.readTree(run.getResultData()).path("result").path("policyReviewResult");
-    if (snapshot.isMissingNode() || snapshot.isNull()) {
+        jsonMapper.readValue(run.getResultData(), new TypeReference<Map<String, Object>>() {});
+    if (snapshot == null
+        || !(snapshot.get("result") instanceof Map<?, ?> result)
+        || !(result.get("policyReviewResult") instanceof Map<?, ?> policyReview)) {
       return new CasePolicyReviewResult(run, null);
     }
-    var review = jsonMapper.treeToValue(snapshot, PolicyReviewResult.class);
+    var review = jsonMapper.convertValue(policyReview, PolicyReviewResult.class);
     if (!Objects.equals(review.getCaseId(), caseId)) {
       throw new IllegalStateException("Stored policy review belongs to another case");
     }

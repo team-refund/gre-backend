@@ -28,6 +28,30 @@ HTTP 요청은 Run 접수 후 반환하고, 실제 실행은 기본 `application
 
 각 파일의 기본 경로는 `src/main/java/com/teamrefund/gre/`입니다.
 
+지휘자 서비스는 기능별 하위 패키지로 구성합니다. 테스트도 같은 패키지 구조를 따릅니다.
+
+```text
+service/orchestrator/
+├── execution/   실행 지휘·실행기 제출·Worker·상태 및 판단 검증
+│   ├── DefaultOrchestratorEngine
+│   ├── OrchestratorDispatchService
+│   ├── OrchestratorRunWorker
+│   └── OrchestratorValidationService
+├── run/         Run 등록·재실행·조회·완료 저장·등록 이벤트
+│   ├── OrchestratorRunService
+│   ├── OrchestratorRunQueryService
+│   ├── OrchestratorCompletionService
+│   └── OrchestratorRunQueuedEvent
+├── context/     사건 컨텍스트·소유자 조회·메모리 단계 상태
+│   ├── OrchestratorContextService
+│   └── OrchestratorStateService
+├── policy/      정책 검토 연결·결과 저장 트랜잭션
+│   ├── OrchestratorPolicyService
+│   └── OrchestratorPolicyPersistenceService
+└── event/       SSE 구독·전송·연결 유지
+    └── OrchestratorEventService
+```
+
 ## 2. 요청 접수와 Run 등록
 
 | 시작 업무 | 실제 서비스 메서드 | 처리 내용 |
@@ -46,7 +70,7 @@ HTTP 요청은 Run 접수 후 반환하고, 실제 실행은 기본 `application
 
 ## 3. 커밋 이후 비동기 실행
 
-소스: [OrchestratorDispatchService.java](../../src/main/java/com/teamrefund/gre/service/orchestrator/OrchestratorDispatchService.java)
+소스: [OrchestratorDispatchService.java](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/OrchestratorDispatchService.java)
 
 | 메서드 | 책임 |
 | --- | --- |
@@ -61,7 +85,7 @@ TaskExecutor가 실제 Java 작업을 실행합니다. 최종 실행 선점은 D
 
 ## 4. Worker의 실행 수명 관리
 
-소스: [OrchestratorRunWorker.java](../../src/main/java/com/teamrefund/gre/service/orchestrator/OrchestratorRunWorker.java)
+소스: [OrchestratorRunWorker.java](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/OrchestratorRunWorker.java)
 
 `execute(runId)`는 다음 순서로 동작합니다.
 
@@ -92,7 +116,7 @@ DB 저장에 실패하면 진행 중인 실행으로 예외를 전파합니다.
 
 ## 6. 엔진의 역할과 서버 컨텍스트
 
-소스: [DefaultOrchestratorEngine.java](../../src/main/java/com/teamrefund/gre/service/orchestrator/DefaultOrchestratorEngine.java)
+소스: [DefaultOrchestratorEngine.java](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/DefaultOrchestratorEngine.java)
 
 `execute()`는 `validateState()`와 소유자 확인 후 지휘자 단계를 `PROCESSING`으로 기록하고,
 `createToolContext()`에서 도구 실행에 필요한 서버 정보를 주입합니다.
@@ -271,7 +295,7 @@ DB 장애 등으로 실패 기록 자체가 실패하는 상황의 복구 강화
 
 `POST /api/orchestrator-runs/{runId}/retry`는
 `OrchestratorRunController.retry()` → `OrchestratorRetryService.retry()` →
-`OrchestratorRunService.enqueue()`로 연결됩니다. 요청 본문은 없습니다.
+`registerPendingRun()`로 연결됩니다. 요청 본문은 없습니다.
 
 다음 오류 코드로 실패한 Run만 새 실행을 등록할 수 있습니다.
 
@@ -313,8 +337,15 @@ Run 조회와 SSE에 추가된 `retryable`은 해당 실패 코드의 재실행 
 DB 컬럼을 추가하지 않고 기존 `error_message`에 안전한 분류 코드를 저장합니다.
 조회·SSE의 `retryable`은 해당 코드와 `FAILED` 상태를 기준으로 계산합니다.
 
-검증은 `OrchestratorFailureTest`, `OrchestratorRetryServiceTest`,
+검증은 `OrchestratorFailureTest`, `OrchestratorRunRetryTest`,
 `OrchestratorRunWorkerTest`, `OrchestratorEventServiceTest`와 모델·사건 검토 테스트에서 수행합니다.
 통신 오류 분류, 복구 불가 오류 차단, 소유권, 최신 Run, 중복 요청, 202 응답,
 SSE의 재실행 표시와 JSON 오류 코드 전달을 검증했습니다.
 `spotlessApply build`가 통과했으며 외부 API·실행 DB를 사용하는 조건부 테스트는 별도로 실행해야 합니다.
+
+## 15. 서비스 책임 통합
+
+- `OrchestratorRunService`에서 Run 등록·취소 확인·재실행을 관리합니다. 기존 `OrchestratorRetryService`는 제거했습니다.
+- `OrchestratorContextService`에서 사건 컨텍스트 구성과 Run 소유자 조회(`requireLoginId()`)를 담당합니다. 기존 `OrchestratorOwnerService`는 제거했습니다.
+- `retry()`는 외부에서 호출되는 트랜잭션 메서드입니다. 내부 `registerPendingRun()` 호출은 이미 시작된 트랜잭션을 사용하며 자기 호출로 새 트랜잭션이 생긴다고 가정하지 않습니다.
+- 정책 결과 저장과 최종 완료 저장은 외부 모델 호출과 분리된 트랜잭션을 유지하기 위해 별도 서비스로 남깁니다.

@@ -4,6 +4,7 @@ import com.teamrefund.gre.ai.analysis.EvidenceAnalysisRequest;
 import com.teamrefund.gre.ai.analysis.EvidenceAnalysisResult;
 import com.teamrefund.gre.ai.image.ImageAnalysisAgent;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
+import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.dao.cases.CaseEvidenceDao;
 import com.teamrefund.gre.entity.cases.CaseEvidence;
 import com.teamrefund.gre.exception.BusinessException;
@@ -12,6 +13,7 @@ import com.teamrefund.gre.service.cases.CaseService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -45,6 +47,14 @@ public class ImageAnalysisService {
   // 요청에 담긴 증빙자료를 하나씩 분석하고 결과 목록을 반환
   // loginId는 서버에서 확인한 로그인 ID
   public List<EvidenceAnalysisResult> analyze(String loginId, EvidenceAnalysisRequest request) {
+    return analyze(loginId, request, () -> {}, step -> {});
+  }
+
+  public List<EvidenceAnalysisResult> analyze(
+      String loginId,
+      EvidenceAnalysisRequest request,
+      Runnable checkCancellation,
+      Consumer<AgentStepResult> progress) {
     // 필요한 정보가 있는지, 요청 안의 두 사건 번호가 같은지 확인
     if (request == null
         || request.getExecutionContext() == null
@@ -57,17 +67,53 @@ public class ImageAnalysisService {
       throw new BusinessException(ErrorCode.INVALID_REQUEST);
     }
     long caseId = request.getExecutionContext().getCaseId();
-    // 본인 사건의 증빙자료를 DB에서 가져와 목록에 저장
-    List<CaseEvidence> evidences = new ArrayList<>();
+    var runId = request.getExecutionContext().getRunId();
     for (Long evidenceId : request.getEvidenceIds()) {
       if (evidenceId == null) throw new BusinessException(ErrorCode.INVALID_REQUEST);
-      evidences.add(caseService.getEvidence(loginId, caseId, evidenceId));
     }
-    // 사진을 한 장씩 분석하고, 반환된 결과를 목록에 추가
     List<EvidenceAnalysisResult> results = new ArrayList<>();
-    for (int index = 0; index < evidences.size(); index++) {
-      results.add(
-          analyzeEvidence(evidences.get(index), caseId, request.getEvidenceIds().get(index)));
+    log.info(
+        "증빙 사진 분석 요청. runId={}, caseId={}, photoCount={}",
+        runId,
+        caseId,
+        request.getEvidenceIds().size());
+    for (long evidenceId : request.getEvidenceIds()) {
+      checkCancellation.run();
+      var evidence = caseService.getEvidence(loginId, caseId, evidenceId);
+      var stepId = "image-analysis-" + evidenceId;
+      progress.accept(
+          new AgentStepResult(
+              stepId,
+              "orchestrator",
+              "EVIDENCE_ANALYSIS",
+              "증빙 사진 분석",
+              "PROCESSING",
+              "증빙 사진을 분석하고 있습니다.",
+              null));
+      long startedAt = System.nanoTime();
+      log.info("증빙 사진 모델 분석 시작. runId={}, caseId={}, evidenceId={}", runId, caseId, evidenceId);
+      var result = analyzeEvidence(evidence, caseId, evidenceId);
+      log.info(
+          "증빙 사진 모델 분석 결과. runId={}, caseId={}, evidenceId={}, status={}, errorCode={}, elapsedMs={}",
+          runId,
+          caseId,
+          evidenceId,
+          result.getStatus(),
+          result.getSafeErrorCode(),
+          (System.nanoTime() - startedAt) / 1_000_000);
+      checkCancellation.run();
+      results.add(result);
+      progress.accept(
+          new AgentStepResult(
+              stepId,
+              "orchestrator",
+              "EVIDENCE_ANALYSIS",
+              "증빙 사진 분석",
+              result.getStatus().name(),
+              result.getStatus() == AgentResultStatus.COMPLETED
+                  ? "증빙 사진 분석을 완료했습니다."
+                  : result.getSummary(),
+              result.getSafeErrorCode()));
     }
     return results;
   }

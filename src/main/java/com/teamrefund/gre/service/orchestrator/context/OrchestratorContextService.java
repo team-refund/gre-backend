@@ -1,15 +1,20 @@
-package com.teamrefund.gre.service.orchestrator;
+package com.teamrefund.gre.service.orchestrator.context;
 
 import com.teamrefund.gre.ai.orchestrator.CaseContext;
+import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.dao.cases.CaseDao;
 import com.teamrefund.gre.dao.cases.CaseEvidenceDao;
 import com.teamrefund.gre.dao.cases.CaseInteractionDao;
 import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dao.gmail.GmailMessageDao;
+import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.dao.user.UserDao;
+import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 /** 지휘자에게 전달할 사건의 기본 정보와 출처 ID를 DB에서 조회합니다. */
 @Service
@@ -21,6 +26,7 @@ public class OrchestratorContextService {
   private final CaseStatusHistoryDao histories;
   private final GmailMessageDao messages;
   private final UserDao users;
+  private final OrchestratorRunDao runs;
 
   @Transactional(readOnly = true)
   public CaseContext load(long caseId) {
@@ -70,5 +76,35 @@ public class OrchestratorContextService {
         answeredFacts,
         evidenceIds,
         messageIds);
+  }
+
+  @Transactional(readOnly = true)
+  public List<Long> findPhotosNeedingAnalysis(OrchestratorState state) {
+    var context = state.getCaseContext();
+    var evidenceIds = context.getEvidenceIds();
+    if (evidenceIds == null || evidenceIds.isEmpty()) {
+      return List.of();
+    }
+    var refundCase = cases.findById(context.getCaseId());
+    return evidences.findByCaseIdAndUserId(context.getCaseId(), refundCase.getUserId()).stream()
+        .filter(item -> evidenceIds.contains(item.getId()))
+        .filter(item -> "IMAGE".equals(item.getEvidenceType()))
+        .filter(item -> !StringUtils.hasText(item.getDescription()))
+        .map(item -> item.getId())
+        .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public String requireLoginId(OrchestratorState state) {
+    var run = runs.findById(state.getRunId());
+    if (run == null || !Objects.equals(run.getCaseId(), state.getCaseContext().getCaseId())) {
+      throw new IllegalStateException("Run and case do not match");
+    }
+    var refundCase = cases.findById(run.getCaseId());
+    var user = refundCase == null ? null : users.findById(refundCase.getUserId());
+    if (user == null || !"ACTIVE".equals(user.getUsersStatus()) || user.getDeletedAt() != null) {
+      throw new IllegalStateException("Run owner is not active");
+    }
+    return user.getLoginId();
   }
 }

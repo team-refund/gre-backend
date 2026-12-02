@@ -1,5 +1,6 @@
 package com.teamrefund.gre.service.review;
 
+import com.teamrefund.gre.ai.analysis.EvidenceAnalysisResult;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.ai.review.CaseReviewModel;
@@ -30,8 +31,19 @@ public class CaseReviewService {
   /** 자료 조회 후 트랜잭션 밖에서 모델을 호출하고, 검증한 결과를 지휘자에게 반환합니다. */
   public CaseReviewResult review(
       String loginId, CaseReviewRequest request, Consumer<AgentStepResult> progress) {
+    return review(loginId, request, progress, List.of());
+  }
+
+  public CaseReviewResult review(
+      String loginId,
+      CaseReviewRequest request,
+      Consumer<AgentStepResult> progress,
+      List<EvidenceAnalysisResult> analyses) {
     // 소유권 오류는 AI 작업 실패로 숨기지 않고 호출 계층에 전달합니다.
-    var source = sources.load(loginId, request);
+    var source =
+        analyses.isEmpty()
+            ? sources.load(loginId, request)
+            : sources.load(loginId, request, analyses);
     long startedAt = System.nanoTime();
     log.info(
         "사건 검토 시작. runId={}, caseId={}, messageCount={}, evidenceCount={}, answerCount={}",

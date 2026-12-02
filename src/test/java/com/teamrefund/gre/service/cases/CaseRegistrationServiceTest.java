@@ -12,9 +12,12 @@ import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.auth.ActiveUserService;
-import com.teamrefund.gre.service.orchestrator.OrchestratorRunService;
+import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.json.JsonMapper;
 
 class CaseRegistrationServiceTest {
@@ -22,8 +25,9 @@ class CaseRegistrationServiceTest {
   private final CaseDao cases = mock(CaseDao.class);
   private final CaseStatusHistoryDao histories = mock(CaseStatusHistoryDao.class);
   private final OrchestratorRunService runs = mock(OrchestratorRunService.class);
+  private final CaseEvidenceService evidence = mock(CaseEvidenceService.class);
   private final CaseRegistrationService service =
-      new CaseRegistrationService(users, cases, histories, runs);
+      new CaseRegistrationService(users, cases, histories, runs, evidence);
 
   private CaseRegistrationRequest request() {
     return JsonMapper.builder()
@@ -72,6 +76,34 @@ class CaseRegistrationServiceTest {
     order.verify(runs).enqueue(14, "CASE_CREATED", "14");
     order.verify(cases).updateStatus(14, 5, "ANALYZING");
     order.verify(histories).insertHistory(eq(14L), eq("ANALYZING"), anyString());
+  }
+
+  @Test
+  void savesAllAttachedPhotosBeforeEnqueuingFirstRun() {
+    List<MultipartFile> photos =
+        List.of(
+            new MockMultipartFile("files", "one.png", "image/png", new byte[] {1}),
+            new MockMultipartFile("files", "two.png", "image/png", new byte[] {2}));
+
+    var result = service.registerCase("test1", request(), photos);
+
+    assertThat(result.getRunId()).isEqualTo(24L);
+    var order = inOrder(cases, evidence, runs);
+    order.verify(cases).insertCase(any());
+    order.verify(evidence).save("test1", 14, photos);
+    order.verify(runs).enqueue(14, "CASE_CREATED", "14");
+  }
+
+  @Test
+  void doesNotEnqueueRunWhenSavingPhotosFails() {
+    List<MultipartFile> photos =
+        List.of(new MockMultipartFile("files", "one.png", "image/png", new byte[] {1}));
+    when(evidence.save("test1", 14, photos))
+        .thenThrow(new BusinessException(ErrorCode.CASE_EVIDENCE_SAVE_FAILED));
+
+    assertThatThrownBy(() -> service.registerCase("test1", request(), photos))
+        .isInstanceOf(BusinessException.class);
+    verifyNoInteractions(runs);
   }
 
   @Test

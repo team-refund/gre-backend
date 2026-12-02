@@ -1,5 +1,7 @@
 package com.teamrefund.gre.service.review;
 
+import com.teamrefund.gre.ai.analysis.EvidenceAnalysisResult;
+import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.CaseContext;
 import com.teamrefund.gre.ai.review.CaseReviewRequest;
 import com.teamrefund.gre.ai.review.CaseReviewSource;
@@ -17,7 +19,9 @@ import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.auth.ActiveUserService;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,11 +46,25 @@ public class CaseReviewSourceService {
   /** 요청의 자료를 신뢰하지 않고 DB에서 다시 조회합니다. 외부 모델 호출은 포함하지 않습니다. */
   @Transactional(readOnly = true)
   public CaseReviewSource load(String loginId, CaseReviewRequest request) {
+    return load(loginId, request, List.of());
+  }
+
+  @Transactional(readOnly = true)
+  public CaseReviewSource load(
+      String loginId, CaseReviewRequest request, List<EvidenceAnalysisResult> analyses) {
     var refundCase = requireCase(loginId, request);
     long caseId = refundCase.getId();
     var limitations = new ArrayList<String>();
     var emails = loadMessages(caseId, limitations);
-    var evidenceSources = loadEvidences(caseId, refundCase.getUserId(), limitations);
+    var runDescriptions = new HashMap<Long, String>();
+    for (var analysis : analyses) {
+      if (Objects.equals(analysis.getCaseId(), caseId)
+          && analysis.getStatus() == AgentResultStatus.COMPLETED) {
+        runDescriptions.put(analysis.getEvidenceId(), analysis.getSummary());
+      }
+    }
+    var evidenceSources =
+        loadEvidences(caseId, refundCase.getUserId(), limitations, runDescriptions);
     var answerSources = loadAnswers(caseId, limitations);
     // 사용자가 요구사항을 수정했다면 최신 입력을 우선하고, 없으면 최초 등록 내용을 사용합니다.
     var requirement = interactions.findLatestRequirement(caseId, "requirement:");
@@ -119,7 +137,8 @@ public class CaseReviewSourceService {
   }
 
   /** 증빙 설명과 기존 분석 상태만 사용하며 파일 경로·바이너리는 모델 입력에서 제외합니다. */
-  private List<EvidenceSource> loadEvidences(long caseId, long userId, List<String> limitations) {
+  private List<EvidenceSource> loadEvidences(
+      long caseId, long userId, List<String> limitations, Map<Long, String> runDescriptions) {
     var evidenceRows = evidences.findByCaseIdAndUserId(caseId, userId);
     if (evidenceRows.size() > MAX_ITEMS) {
       limitations.add("증빙 설명은 최근 100개만 포함했습니다.");
@@ -132,11 +151,15 @@ public class CaseReviewSourceService {
                     new EvidenceSource(
                         item.getId(),
                         item.getEvidenceType(),
-                        limitText(item.getDescription(), limitations),
-                        item.getCaseEvidencesAnalysisStatus()))
+                        limitText(
+                            runDescriptions.getOrDefault(item.getId(), item.getDescription()),
+                            limitations),
+                        runDescriptions.containsKey(item.getId())
+                            ? "COMPLETED"
+                            : item.getCaseEvidencesAnalysisStatus()))
             .toList();
     if (!evidenceSources.isEmpty()) {
-      limitations.add("증빙은 저장된 설명과 분석 상태만 조회했습니다. 파일 원문은 분석하지 않았습니다.");
+      limitations.add("증빙 설명은 AI 이미지 분석으로 작성되었으며, 해석에 오류나 누락이 있을 수 있습니다.");
     }
     return evidenceSources;
   }
