@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.teamrefund.gre.dao.gmail.GmailMessageDao">
+    <resultMap id="caseEmailMessage" type="com.teamrefund.gre.dto.query.gmail.CaseEmailMessageResult">
+        <id property="messageId" column="message_id"/>
+        <result property="caseId" column="case_id"/>
+        <result property="gmailThreadId" column="gmail_thread_id"/>
+        <result property="direction" column="direction"/>
+        <result property="senderEmail" column="sender_email"/>
+        <result property="recipientEmail" column="recipient_email"/>
+        <result property="subject" column="subject"/>
+        <result property="body" column="body"/>
+        <result property="sentOrReceivedAt" column="sent_or_received_at"/>
+    </resultMap>
+
+    <!-- 실제 Gmail 메시지를 저장한다. 같은 스레드의 재처리에서 중복 행을 만들지 않는다. -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO email_messages (
+            case_email_thread_id, gmail_message_id, sender_email, recipient_email,
+            subject, body, direction, received_at
+        )
+        VALUES (
+            #{caseEmailThreadId}, #{gmailMessageId}, #{senderEmail}, #{recipientEmail},
+            #{subject}, #{body}, #{direction}, #{receivedAt}
+        )
+        ON CONFLICT (case_email_thread_id, gmail_message_id) DO NOTHING
+    </insert>
+
+    <sql id="caseMessages">
+        FROM email_messages AS message
+        JOIN case_email_threads AS thread ON thread.id = message.case_email_thread_id
+        WHERE thread.case_id = #{caseId}
+    </sql>
+
+    <!-- 사건에 연결된 스레드의 전체 메시지 건수를 센다. -->
+    <select id="countByCaseId" resultType="long">
+        SELECT COUNT(*)
+        <include refid="caseMessages"/>
+    </select>
+
+    <sql id="lastOutbound">
+        WITH last_outbound AS (
+            SELECT message.case_email_thread_id, thread.case_id, thread.gmail_thread_id, message.id,
+                   COALESCE(message.received_at, message.created_at) AS occurred_at
+            <include refid="caseMessages"/>
+              AND message.direction = 'OUTBOUND'
+            ORDER BY occurred_at DESC, message.id DESC
+            LIMIT 1
+        )
+    </sql>
+
+    <sql id="replyAfterOutbound">
+        FROM last_outbound outbound
+        JOIN case_email_threads thread ON thread.case_id = outbound.case_id
+        JOIN email_messages inbound ON inbound.case_email_thread_id = thread.id
+        JOIN cases item ON item.id = outbound.case_id
+        WHERE inbound.direction = 'INBOUND'
+          AND (COALESCE(inbound.received_at, inbound.created_at), inbound.id)
+              &gt; (outbound.occurred_at, outbound.id)
+          AND (
+              inbound.case_email_thread_id = outbound.case_email_thread_id
+              OR (
+                  inbound.received_at &gt; outbound.occurred_at
+                  AND lower(inbound.sender_email) = lower(item.merchant_email)
+                  AND (
+                      lower(item.order_number) = ANY(
+                          regexp_split_to_array(
+                              lower(concat_ws(' ', inbound.subject, inbound.body)), '[^a-z0-9_-]+'
+                          )
+                      )
+                      OR EXISTS (
+                          SELECT 1 FROM orchestrator_runs reply_run
+                          WHERE reply_run.case_id = outbound.case_id
+                            AND reply_run.trigger_type = 'EMAIL_RECEIVED'
+                            AND reply_run.trigger_key = inbound.id::text
+                      )
+                  )
+              )
+          )
+    </sql>
+
+    <select id="isAwaitingSellerReply" resultType="boolean">
+        <include refid="lastOutbound"/>
+        SELECT EXISTS (
+            SELECT 1
+            FROM last_outbound outbound
+            WHERE NOT EXISTS (
+                SELECT 1
+                <include refid="replyAfterOutbound"/>
+            )
+        )
+    </select>
+
+    <select id="findLatestOutbound" resultMap="caseEmailMessage">
+        <include refid="lastOutbound"/>
+        SELECT id AS message_id, gmail_thread_id, occurred_at AS sent_or_received_at FROM last_outbound
+    </select>
+
+    <select id="findLatestReplyMessageId" resultType="long">
+        <include refid="lastOutbound"/>
+        SELECT inbound.id
+        <include refid="replyAfterOutbound"/>
+          AND outbound.id = #{outboundId}
+        ORDER BY COALESCE(inbound.received_at, inbound.created_at) DESC, inbound.id DESC
+        LIMIT 1
+    </select>
+
+    <sql id="caseMessageSelect">
+        SELECT message.id AS message_id, thread.case_id, thread.gmail_thread_id,
+               message.direction, message.sender_email, message.recipient_email,
+               message.subject, message.body,
+               COALESCE(message.received_at, message.created_at) AS sent_or_received_at
+        <include refid="caseMessages"/>
+    </sql>
+
+    <select id="findSellerMessageId" resultType="long">
+        SELECT message.id
+        <include refid="caseMessages"/>
+          AND thread.gmail_thread_id = #{gmailThreadId}
+          AND message.gmail_message_id = #{gmailMessageId}
+          AND message.direction = 'INBOUND'
+          AND lower(message.sender_email) = lower(#{merchantEmail})
+          <if test="outboundAt != null">
+            AND message.received_at &gt; #{outboundAt}
+          </if>
+        ORDER BY COALESCE(message.received_at, message.created_at) DESC, message.id DESC
+        LIMIT 1
+    </select>
+
+    <!-- 수신 시각을 사용하고 값이 없으면 저장 시각을 사용한다. -->
+    <select id="findPageByCaseId" resultMap="caseEmailMessage">
+        <include refid="caseMessageSelect"/>
+        ORDER BY sent_or_received_at DESC, message.id DESC
+        LIMIT #{limit}
+        OFFSET #{offset}
+    </select>
+
+    <select id="findByCaseIdAndMessageId" resultMap="caseEmailMessage">
+        <include refid="caseMessageSelect"/>
+          AND message.id = #{messageId}
+    </select>
+</mapper>

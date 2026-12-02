@@ -1,9 +1,7 @@
 package com.teamrefund.gre.service.gmail;
 
-import com.teamrefund.gre.dao.gmail.GmailConnectionDao;
 import com.teamrefund.gre.dto.query.gmail.GmailMessageSearchResult;
 import com.teamrefund.gre.dto.query.gmail.GmailMessageSummary;
-import com.teamrefund.gre.entity.gmail.GmailConnectionStatus;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import java.net.URI;
@@ -11,6 +9,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
@@ -23,30 +22,42 @@ import tools.jackson.databind.JsonNode;
 public class GmailMessageService {
   private static final String MESSAGES_PATH = "/gmail/v1/users/me/messages";
   private static final int PAGE_SIZE = 10;
+  private static final Pattern SEARCHABLE_SENDER =
+      Pattern.compile("[a-zA-Z0-9._+%'-]+@[a-zA-Z0-9.-]+");
 
-  private final GmailConnectionService connectionService;
-  private final GmailConnectionDao connectionDao;
-  private final GmailTokenCipher tokenCipher;
+  private final GmailAccessTokenService accessTokenService;
   private final RestClient gmailClient;
 
   public GmailMessageService(
-      GmailConnectionService connectionService,
-      GmailConnectionDao connectionDao,
-      GmailTokenCipher tokenCipher,
+      GmailAccessTokenService accessTokenService,
       @Qualifier("gmailApiClient") RestClient gmailClient) {
-    this.connectionService = connectionService;
-    this.connectionDao = connectionDao;
-    this.tokenCipher = tokenCipher;
+    this.accessTokenService = accessTokenService;
     this.gmailClient = gmailClient;
   }
 
+  /** Gmail 검색 결과에서 현재 페이지의 메시지 요약과 다음 페이지 토큰을 반환합니다. */
   public GmailMessageSearchResult search(String loginId, String query, String pageToken) {
-    var token = getAccessToken(loginId);
+    return search(loginId, query, pageToken, true);
+  }
+
+  public GmailMessageSearchResult searchReplyMetadata(
+      String loginId, String sender, String pageToken) {
+    if (sender == null
+        || !SEARCHABLE_SENDER.matcher(sender.strip()).matches()
+        || (pageToken != null && pageToken.length() > 2048)) {
+      throw new BusinessException(ErrorCode.INVALID_REQUEST);
+    }
+    return search(loginId, "from:" + sender.strip() + " -in:drafts", pageToken, false);
+  }
+
+  private GmailMessageSearchResult search(
+      String loginId, String query, String pageToken, boolean includeSnippet) {
+    var token = accessTokenService.getReadToken(loginId);
     try {
       var page = fetchMessagePage(token, query, pageToken);
       var messages = new ArrayList<GmailMessageSummary>();
       for (var item : page.path("messages")) {
-        messages.add(fetchMessageSummary(token, item.path("id").asString()));
+        messages.add(fetchMessageSummary(token, item.path("id").asString(), includeSnippet));
       }
       return new GmailMessageSearchResult(
           List.copyOf(messages), page.path("nextPageToken").asString(null));
@@ -60,6 +71,7 @@ public class GmailMessageService {
     }
   }
 
+  /** Gmail에서 메시지 ID 목록과 페이지 정보를 조회합니다. */
   private JsonNode fetchMessagePage(String accessToken, String query, String pageToken) {
     var page =
         gmailClient
@@ -74,6 +86,7 @@ public class GmailMessageService {
     return page;
   }
 
+  /** 검색어와 페이지 토큰을 Gmail 메시지 목록 요청 URI에 넣습니다. */
   private URI buildMessageListUri(UriBuilder builder, String query, String pageToken) {
     builder.path(MESSAGES_PATH).queryParam("maxResults", PAGE_SIZE);
     var parameters = new HashMap<String, String>();
@@ -88,27 +101,9 @@ public class GmailMessageService {
     return builder.build(parameters);
   }
 
-  private String getAccessToken(String loginId) {
-    var connection = connectionService.getConnection(loginId);
-    if (connection.getStatus() == GmailConnectionStatus.REAUTH_REQUIRED) {
-      throw new BusinessException(ErrorCode.GMAIL_REAUTH_REQUIRED);
-    }
-    if (connection.getStatus() != GmailConnectionStatus.CONNECTED) {
-      throw new BusinessException(ErrorCode.GMAIL_NOT_CONNECTED);
-    }
-    var principalName = "gre-user:" + connection.getUserId();
-    if (!"gmail".equals(connection.getOauthClientRegistrationId())
-        || !principalName.equals(connection.getOauthPrincipalName())) {
-      throw new BusinessException(ErrorCode.GMAIL_REAUTH_REQUIRED);
-    }
-    var client = connectionDao.findAuthorizedClient(principalName);
-    if (client == null || !client.getAccessTokenExpiresAt().isAfter(Instant.now())) {
-      throw new BusinessException(ErrorCode.GMAIL_REAUTH_REQUIRED);
-    }
-    return tokenCipher.decrypt(client.getAccessTokenValue(), principalName + ":access");
-  }
-
-  private GmailMessageSummary fetchMessageSummary(String accessToken, String messageId) {
+  /** 메시지 ID로 발신자, 제목, 날짜 등 목록에 필요한 정보를 조회합니다. */
+  private GmailMessageSummary fetchMessageSummary(
+      String accessToken, String messageId, boolean includeSnippet) {
     var message =
         gmailClient
             .get()
@@ -118,7 +113,11 @@ public class GmailMessageService {
                         .path(MESSAGES_PATH + "/{id}")
                         .queryParam("format", "metadata")
                         .queryParam("metadataHeaders", "From", "Subject")
-                        .queryParam("fields", "id,threadId,snippet,internalDate,payload(headers)")
+                        .queryParam(
+                            "fields",
+                            includeSnippet
+                                ? "id,threadId,snippet,internalDate,payload(headers)"
+                                : "id,threadId,internalDate,payload(headers)")
                         .build(messageId))
             .headers(headers -> headers.setBearerAuth(accessToken))
             .retrieve()
@@ -132,10 +131,11 @@ public class GmailMessageService {
         message.path("threadId").asString(),
         findHeader(headers, "From"),
         findHeader(headers, "Subject"),
-        message.path("snippet").asString(null),
+        includeSnippet ? message.path("snippet").asString(null) : null,
         Instant.ofEpochMilli(message.path("internalDate").asLong()));
   }
 
+  /** Gmail 메타데이터에서 이름이 일치하는 헤더 값을 찾습니다. */
   private String findHeader(JsonNode headers, String name) {
     for (var header : headers) {
       if (name.equalsIgnoreCase(header.path("name").asString())) {

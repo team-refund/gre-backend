@@ -26,6 +26,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-webclient'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.eclipse.angus:angus-mail'
+    implementation 'org.jsoup:jsoup:1.24.1'
 
     // 인증·인가 및 OAuth2 클라이언트
     implementation 'org.springframework.boot:spring-boot-starter-security'
@@ -40,6 +42,8 @@ dependencies {
     implementation platform('org.springframework.ai:spring-ai-bom:2.0.3')
     implementation 'org.springframework.ai:spring-ai-starter-model-openai'
     implementation 'org.springframework.ai:spring-ai-starter-vector-store-pgvector'
+    implementation 'org.springframework.ai:spring-ai-jsoup-document-reader'
+    implementation 'org.springframework.ai:spring-ai-vector-store-advisor'
 
     // 컴파일 시 Lombok 코드 생성 및 로컬 개발용 DevTools
     compileOnly 'org.projectlombok:lombok'
@@ -69,5 +73,6 @@ spotless {
 }
 
 tasks.named('test') {
+    environment 'GRE_DEV_TEST_LOGIN_ENABLED', 'true'
     useJUnitPlatform()
 }

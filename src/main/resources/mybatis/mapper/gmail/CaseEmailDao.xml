@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.teamrefund.gre.dao.gmail.CaseEmailDao">
+    <select id="existsOwnedCase" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM cases
+            WHERE id = #{caseId}
+              AND user_id = #{userId}
+        )
+    </select>
+
+    <resultMap id="replyTarget" type="com.teamrefund.gre.dto.query.gmail.GmailReplyTarget">
+        <constructor>
+            <arg column="thread_id" javaType="string"/>
+            <arg column="message_id" javaType="string"/>
+            <arg column="subject" javaType="string"/>
+            <arg column="sender_email" javaType="string"/>
+            <arg column="occurred_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findReplyTargets" resultMap="replyTarget">
+        SELECT thread_id, message_id, subject, sender_email, occurred_at FROM (
+        SELECT DISTINCT ON (thread.gmail_thread_id)
+               thread.gmail_thread_id AS thread_id, message.gmail_message_id AS message_id,
+               message.subject, message.sender_email,
+               COALESCE(message.received_at, message.created_at) AS occurred_at,
+               message.id AS row_id
+        FROM case_email_threads thread
+        JOIN email_messages message ON message.case_email_thread_id = thread.id
+        WHERE thread.case_id = #{caseId}
+          AND thread.gmail_connection_id = #{connectionId}
+          <if test="threadId != null">AND thread.gmail_thread_id = #{threadId}</if>
+          AND (
+              (message.direction = 'INBOUND' AND lower(message.sender_email) = lower(#{recipient}))
+              OR (message.direction = 'OUTBOUND' AND lower(#{recipient}) = ANY(
+                  regexp_split_to_array(lower(trim(message.recipient_email)), '[[:space:]]*,[[:space:]]*')
+              ))
+          )
+        ORDER BY thread.gmail_thread_id, occurred_at DESC, message.id DESC
+        ) AS matches
+        ORDER BY occurred_at DESC, row_id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="lockOwnedGmailConnection" resultType="long">
+        SELECT g.id
+        FROM cases c
+        JOIN users u ON u.id = c.user_id
+        JOIN gmail_connections g ON g.user_id = u.id
+        WHERE c.id = #{caseId}
+          AND u.id = #{userId}
+          AND u.users_status = 'ACTIVE'
+          AND u.deleted_at IS NULL
+          AND g.id = #{connectionId}
+          AND g.google_email = #{googleEmail}
+          AND g.gmail_connections_status = 'CONNECTED'
+        FOR UPDATE OF u, c, g
+    </select>
+
+    <select id="upsertCaseThread" resultType="long" affectData="true" flushCache="true">
+        INSERT INTO case_email_threads (case_id, gmail_connection_id, gmail_thread_id)
+        VALUES (#{caseId}, #{connectionId}, #{gmailThreadId})
+        ON CONFLICT (case_id, gmail_connection_id, gmail_thread_id) DO UPDATE
+        SET gmail_thread_id = EXCLUDED.gmail_thread_id
+        RETURNING id
+    </select>
+
+    <insert id="insertMessage">
+        INSERT INTO email_messages (
+            case_email_thread_id, gmail_message_id, sender_email, recipient_email,
+            subject, body, direction, received_at
+        ) VALUES (
+            #{caseThreadId}, #{message.gmailMessageId}, #{message.senderEmail},
+            #{message.recipientEmail}, #{message.subject}, #{message.body},
+            #{message.direction}, #{message.receivedAt}
+        )
+        ON CONFLICT (case_email_thread_id, gmail_message_id) DO NOTHING
+    </insert>
+</mapper>
