@@ -25,7 +25,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.converter.BeanOutputConverter;
@@ -286,20 +285,5 @@ public class PolicyReviewAgent {
         clauseReviews,
         storedPolicyReview.getEvidenceGaps(),
         storedPolicyReview.getSimilarityScores());
-  }
-
-  // ==================== RAG 테스트 API 지원 ====================
-
-  /** Postman 검증 API에 검토 결과와 저장 ID를 함께 반환한다. */
-  public SavedReview reviewAndSaveResult(String caseAnalysis) {
-    PolicyRagResponse policyRagResponse = reviewPolicy(caseAnalysis);
-    PolicyRagResult policyRagResult = saveReview(policyRagResponse, null);
-    return new SavedReview(policyRagResult.getId(), policyRagResponse);
-  }
-
-  @Value
-  public static class SavedReview {
-    Long id;
-    PolicyRagResponse review;
   }
 }
