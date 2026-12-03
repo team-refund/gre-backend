@@ -9,7 +9,9 @@ import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.CaseContext;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
+import com.teamrefund.gre.ai.orchestrator.OrchestratorToolContext;
 import com.teamrefund.gre.exception.BusinessException;
+import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.image.ImageAnalysisService;
 import java.util.List;
 import java.util.Map;
@@ -35,8 +37,7 @@ class ImageAnalysisToolsTest {
   }
 
   private ToolContext context(OrchestratorState state) {
-    return new ToolContext(
-        Map.of(ImageAnalysisTools.LOGIN_ID, "user", ImageAnalysisTools.STATE, state));
+    return new OrchestratorToolContext("user", state, null, null, null, null).toToolContext();
   }
 
   @Test
@@ -116,6 +117,19 @@ class ImageAnalysisToolsTest {
         assertThrows(
             IllegalStateException.class,
             () -> tools.analyzeEvidenceImage(request(29L), context(state))));
+  }
+
+  @Test
+  void rejectsNonPositiveEvidenceIdBeforeCallingService() {
+    var state = state();
+
+    var failure =
+        assertThrows(
+            BusinessException.class,
+            () -> tools.analyzeEvidenceImage(request(29L, 0L), context(state)));
+
+    assertEquals(ErrorCode.INVALID_REQUEST, failure.getErrorCode());
+    verifyNoInteractions(service);
   }
 
   @Test

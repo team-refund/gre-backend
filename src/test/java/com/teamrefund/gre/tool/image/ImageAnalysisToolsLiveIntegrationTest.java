@@ -6,6 +6,7 @@ import com.teamrefund.gre.ai.analysis.EvidenceAnalysisResult;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.CaseContext;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
+import com.teamrefund.gre.ai.orchestrator.OrchestratorToolContext;
 import com.teamrefund.gre.service.cases.CaseEvidenceService;
 import java.util.HashSet;
 import java.util.List;
@@ -17,7 +18,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -56,8 +56,7 @@ class ImageAnalysisToolsLiveIntegrationTest {
             caseId, null, null, null, null, null, null, null, null, List.of(), ids, List.of());
     var state = new OrchestratorState(0L, "TEST", caseContext, List.of());
     var context =
-        new ToolContext(
-            Map.of(ImageAnalysisTools.LOGIN_ID, loginId, ImageAnalysisTools.STATE, state));
+        new OrchestratorToolContext(loginId, state, null, null, null, null).toToolContext();
     var callback = ToolCallbacks.from(tools)[0];
     String input = jsonMapper.writeValueAsString(Map.of("request", Map.of("evidenceIds", ids)));
     var processing = new HashSet<Long>();
@@ -149,8 +148,7 @@ class ImageAnalysisToolsLiveIntegrationTest {
       // 관리자 AI가 제공할 실행 상태를 테스트에서 대신 구성
       var state = new OrchestratorState(0L, "TEST", caseContext, List.of());
       var toolContext =
-          new ToolContext(
-              Map.of(ImageAnalysisTools.LOGIN_ID, loginId, ImageAnalysisTools.STATE, state));
+          new OrchestratorToolContext(loginId, state, null, null, null, null).toToolContext();
       var callback = ToolCallbacks.from(tools)[0];
 
       String output =

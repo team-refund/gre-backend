@@ -203,6 +203,17 @@ class ImageAnalysisServiceTest {
     verifyNoInteractions(cases, evidences, agent);
   }
 
+  @Test
+  void rejectsEvidenceOutsideRunScopeBeforeAnalyzingAnyPhoto() {
+    var request = request(1, List.of(2L));
+    request.setEvidenceIds(List.of(2L, 3L));
+
+    var failure = assertThrows(BusinessException.class, () -> service.analyze("user", request));
+
+    assertEquals(ErrorCode.FORBIDDEN, failure.getErrorCode());
+    verifyNoInteractions(cases, evidences, agent);
+  }
+
   @Configuration
   @EnableTransactionManagement
   static class Config {}

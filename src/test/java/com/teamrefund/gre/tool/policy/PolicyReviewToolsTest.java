@@ -6,13 +6,11 @@ import static org.mockito.Mockito.*;
 import com.teamrefund.gre.ai.orchestrator.*;
 import com.teamrefund.gre.ai.policy.*;
 import com.teamrefund.gre.service.orchestrator.policy.OrchestratorPolicyService;
-import com.teamrefund.gre.tool.review.CaseReviewTools;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import java.util.function.Consumer;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.springframework.ai.chat.model.ToolContext;
 
 class PolicyReviewToolsTest {
   @ParameterizedTest
@@ -33,9 +31,9 @@ class PolicyReviewToolsTest {
         new PolicyReviewResult(7L, 15L, status, "Policy", List.of(), List.of(), null, List.of());
     when(service.review(state)).thenReturn(result);
     var steps = new ArrayList<AgentStepResult>();
-    CaseReviewTools.Progress progress = steps::add;
+    Consumer<AgentStepResult> progress = steps::add;
     var context =
-        new ToolContext(Map.of(PolicyReviewTools.STATE, state, CaseReviewTools.PROGRESS, progress));
+        new OrchestratorToolContext("test1", state, null, null, progress, null).toToolContext();
     assertThat(tool.reviewPolicy(context)).isSameAs(result);
     assertThat(state.getPolicyReviewResult()).isSameAs(result);
     assertThat(steps)

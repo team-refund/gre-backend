@@ -3,6 +3,7 @@ package com.teamrefund.gre.ai.orchestrator;
 import com.teamrefund.gre.exception.OrchestratorExecutionException;
 import com.teamrefund.gre.exception.OrchestratorFailure;
 import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
+import com.teamrefund.gre.service.orchestrator.execution.OrchestratorValidationService;
 import com.teamrefund.gre.tool.image.ImageAnalysisTools;
 import com.teamrefund.gre.tool.policy.PolicyReviewTools;
 import com.teamrefund.gre.tool.review.CaseReviewTools;
@@ -60,11 +61,12 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
       OrchestratorState state, String systemPrompt, ToolContext toolContext) {
     var input = new ArrayList<Object>();
     input.add(Map.of("role", "user", "content", jsonMapper.writeValueAsString(state)));
+    var scope = OrchestratorValidationService.requireToolContext(toolContext);
     var definitions = toolCallbacks.values().stream().map(this::createToolDefinition).toList();
     for (int round = 1; round <= MAX_RESPONSE_ROUNDS; round++) {
-      CaseReviewTools.checkCancellation(toolContext);
+      scope.checkCancellation();
       var response = requestResponse(state.getRunId(), round, systemPrompt, input, definitions);
-      CaseReviewTools.checkCancellation(toolContext);
+      scope.checkCancellation();
       var output = requireCompletedOutput(response);
       // 추론과 도구 호출을 원래 순서대로 보존합니다. 다음 요청에는 도구 반환값까지 포함합니다.
       input.addAll(output);
@@ -136,7 +138,7 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
         continue;
       }
       calledTool = true;
-      CaseReviewTools.checkCancellation(context);
+      OrchestratorValidationService.requireToolContext(context).checkCancellation();
       var tool = toolCallbacks.get(item.get("name"));
       if (tool == null) {
         throw new IllegalArgumentException("Unregistered orchestrator tool");

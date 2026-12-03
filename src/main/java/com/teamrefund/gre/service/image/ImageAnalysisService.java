@@ -68,8 +68,15 @@ public class ImageAnalysisService {
     }
     long caseId = request.getExecutionContext().getCaseId();
     var runId = request.getExecutionContext().getRunId();
+    var allowedIds = request.getCaseContext().getEvidenceIds();
+    // 전체 요청의 증빙 범위를 확인한 뒤에만 분석을 시작합니다.
     for (Long evidenceId : request.getEvidenceIds()) {
-      if (evidenceId == null) throw new BusinessException(ErrorCode.INVALID_REQUEST);
+      if (evidenceId == null || evidenceId <= 0) {
+        throw new BusinessException(ErrorCode.INVALID_REQUEST);
+      }
+      if (allowedIds == null || !allowedIds.contains(evidenceId)) {
+        throw new BusinessException(ErrorCode.FORBIDDEN);
+      }
     }
     List<EvidenceAnalysisResult> results = new ArrayList<>();
     log.info(

@@ -15,6 +15,7 @@ import com.teamrefund.gre.tool.review.CaseReviewTools;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ToolContext;
 import tools.jackson.databind.json.JsonMapper;
@@ -30,7 +31,7 @@ class OrchestratorDecisionAgentTest {
                 """
         {"status":"completed","output":[{"type":"function_call","name":"review_case","call_id":"c","arguments":"{}"}]}
         """));
-    var context = new ToolContext(Map.of(CaseReviewTools.CHECK_CANCELLATION, check));
+    var context = context(check, null, null);
     assertThatThrownBy(() -> agent.decide(state(), "Prompt", context))
         .isInstanceOf(OrchestratorRunCancelledException.class);
     verifyNoInteractions(reviews);
@@ -57,6 +58,20 @@ class OrchestratorDecisionAgentTest {
 
   private OrchestratorState state() {
     return new OrchestratorState(11, "CASE_CREATED", null, List.of());
+  }
+
+  private ToolContext context(
+      Runnable cancellation,
+      Consumer<AgentStepResult> progress,
+      Consumer<CaseReviewResult> result) {
+    return new OrchestratorToolContext(
+            "test1",
+            state(),
+            new AgentExecutionContext(11L, 7L, "case-review", "orchestrator"),
+            cancellation,
+            progress,
+            result)
+        .toToolContext();
   }
 
   private String decisionOutput() {
@@ -92,19 +107,9 @@ class OrchestratorDecisionAgentTest {
             null);
     when(reviews.review(eq("test1"), any(), any())).thenReturn(review);
     var received = new AtomicReference<CaseReviewResult>();
-    CaseReviewTools.Progress progress = step -> {};
-    CaseReviewTools.ResultConsumer result = received::set;
-    var context =
-        new ToolContext(
-            Map.of(
-                CaseReviewTools.LOGIN_ID,
-                "test1",
-                CaseReviewTools.EXECUTION_CONTEXT,
-                new AgentExecutionContext(11L, 7L, "case-review", "orchestrator"),
-                CaseReviewTools.PROGRESS,
-                progress,
-                CaseReviewTools.RESULT,
-                result));
+    Consumer<AgentStepResult> progress = step -> {};
+    Consumer<CaseReviewResult> result = received::set;
+    var context = context(null, progress, result);
     when(client.create(eq("gpt-6.2-sol"), anyMap()))
         .thenReturn(
             response(
@@ -152,7 +157,7 @@ class OrchestratorDecisionAgentTest {
                         "message",
                         "content",
                         List.of(Map.of("type", "output_text", "text", "invalid json"))))));
-    assertThatThrownBy(() -> agent.decide(state(), "Prompt", new ToolContext(Map.of())))
+    assertThatThrownBy(() -> agent.decide(state(), "Prompt", context(null, null, null)))
         .isInstanceOfSatisfying(
             com.teamrefund.gre.exception.OrchestratorExecutionException.class,
             error -> assertThat(error.getSafeErrorCode()).isEqualTo("AI_RESPONSE_INVALID"));
@@ -168,7 +173,7 @@ class OrchestratorDecisionAgentTest {
                 """
       {"status":"completed","output":[{"type":"function_call","name":"send_email","call_id":"c","arguments":"{}"}]}
       """));
-    assertThatThrownBy(() -> agent.decide(state(), "Prompt", new ToolContext(Map.of())))
+    assertThatThrownBy(() -> agent.decide(state(), "Prompt", context(null, null, null)))
         .isInstanceOf(IllegalArgumentException.class);
     verifyNoInteractions(reviews);
   }
@@ -183,13 +188,7 @@ class OrchestratorDecisionAgentTest {
                 """
         {"status":"completed","output":[{"type":"function_call","name":"review_case","call_id":"c","arguments":"{}"}]}
         """));
-    var context =
-        new ToolContext(
-            Map.of(
-                CaseReviewTools.LOGIN_ID,
-                "test1",
-                CaseReviewTools.EXECUTION_CONTEXT,
-                new AgentExecutionContext(11L, 7L, "case-review", "orchestrator")));
+    var context = context(null, null, null);
     assertThatThrownBy(() -> agent.decide(state(), "Prompt", context))
         .isInstanceOf(OrchestratorRunCancelledException.class);
     verify(client).create(anyString(), anyMap());
@@ -203,7 +202,7 @@ class OrchestratorDecisionAgentTest {
                 """
       {"status":"incomplete","output":[]}
       """));
-    assertThatThrownBy(() -> agent.decide(state(), "Prompt", new ToolContext(Map.of())))
+    assertThatThrownBy(() -> agent.decide(state(), "Prompt", context(null, null, null)))
         .isInstanceOf(IllegalStateException.class);
     verifyNoInteractions(reviews);
   }
@@ -222,13 +221,7 @@ class OrchestratorDecisionAgentTest {
             List.of(),
             null);
     when(reviews.review(eq("test1"), any(), any())).thenReturn(review);
-    var context =
-        new ToolContext(
-            Map.of(
-                CaseReviewTools.LOGIN_ID,
-                "test1",
-                CaseReviewTools.EXECUTION_CONTEXT,
-                new AgentExecutionContext(11L, 7L, "case-review", "orchestrator")));
+    var context = context(null, null, null);
     when(client.create(anyString(), anyMap()))
         .thenReturn(
             response(
