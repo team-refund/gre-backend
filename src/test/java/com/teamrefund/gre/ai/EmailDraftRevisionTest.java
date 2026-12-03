@@ -1,6 +1,8 @@
 package com.teamrefund.gre.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
@@ -115,6 +117,20 @@ class EmailDraftRevisionTest {
 
     assertThat(prompt.get()).contains("policyReviewResult", "saved policy review");
     assertThat(result.getBody()).isEqualTo("body");
+  }
+
+  @Test
+  void promptSerializationFailureIsEmittedByRevisionStream() throws Exception {
+    var failure = new IllegalStateException("Cannot serialize revision prompt");
+    var jsonMapper = mock(JsonMapper.class);
+    when(jsonMapper.writeValueAsString(any())).thenThrow(failure);
+    var builder = mock(ChatClient.Builder.class);
+    when(builder.build()).thenReturn(mock(ChatClient.class));
+    var agent = new EmailDraftAgent(builder, mock(EmailDraftGenerationTool.class), jsonMapper);
+
+    var stream = agent.reviseStream(draftContext(), "subject", "body", "revise");
+
+    assertThatThrownBy(stream::blockLast).isSameAs(failure);
   }
 
   private static EmailDraftAgent agentReturning(String response) throws Exception {
