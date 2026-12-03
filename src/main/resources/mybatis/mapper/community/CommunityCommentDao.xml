@@ -60,20 +60,7 @@
             <otherwise>FALSE</otherwise>
         </choose>
         ORDER BY created_at ASC, id ASC
-        LIMIT #{size} OFFSET #{offset}
-    </select>
 
-    <!-- 게시글별 전체 댓글 수 조회 -->
-    <select id="countByPost" resultType="long">
-        SELECT COUNT(*)
-        FROM community_comments
-        WHERE
-        <choose>
-            <when test='boardType == "free"'>free_post_id = #{postId}</when>
-            <when test='boardType == "questions"'>question_post_id = #{postId}</when>
-            <when test='boardType == "disputes"'>dispute_post_id = #{postId}</when>
-            <otherwise>FALSE</otherwise>
-        </choose>
     </select>
 
     <select id="findById" resultMap="result">

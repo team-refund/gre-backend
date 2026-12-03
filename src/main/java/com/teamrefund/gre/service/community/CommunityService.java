@@ -98,23 +98,10 @@ public class CommunityService {
     return post;
   }
 
-  // 게시글 댓글 앞의 offset개를 건너뛰고 최대 size개 조회
-  public List<CommunityComment> listComments(String boardType, long postId, int size, long offset) {
-    return communityCommentDao.findPageByPost(boardType, postId, size, offset);
-  }
-
-  // 게시글 전체 댓글 수 조회. 더보기에서 남은 댓글이 있는지 확인할 때 사용
-  public long pagingCommentTotalRows(String boardType, long postId) {
+  // 게시글이 존재하는지 확인한 뒤 전체 댓글 목록을 조회
+  public List<CommunityComment> listComments(String boardType, long postId) {
     requirePost(boardType, postId);
-    return communityCommentDao.countByPost(boardType, postId);
-  }
-
-  // 질문에서 채택한 답변을 페이지와 관계없이 조회. 채택된 답변이 없으면 null 반환
-  public CommunityComment getAcceptedAnswer(long postId) {
-    QuestionPost post = getQuestionPost(postId);
-    if (post.getCheckedCommentId() == null) return null;
-    CommunityComment comment = requireComment(post.getCheckedCommentId().longValue());
-    return comment;
+    return communityCommentDao.findPageByPost(boardType, postId);
   }
 
   // 인증된 로그인 ID로 댓글과 게시글 작성에 사용할 사용자 ID 조회

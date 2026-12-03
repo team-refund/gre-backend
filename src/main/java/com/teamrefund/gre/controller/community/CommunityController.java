@@ -363,15 +363,11 @@ public class CommunityController {
     return getPostResponse("questions", postId, false);
   }
 
-  // 게시글의 댓글 목록을 한 페이지씩 조회합니다.
+  // 게시글의 전체 댓글 목록을 조회합니다.
   @GetMapping("/{boardType}/posts/{postId}/comments")
-  public ResponseEntity<PageResponse<CommentResponse>> listComments(
-      @PathVariable("boardType") String boardType,
-      @PathVariable("postId") Long postId,
-      @RequestParam(name = "pageNo", defaultValue = "1") int pageNo) {
-    Pager pager = new Pager(communityService.pagingCommentTotalRows(boardType, postId), pageNo);
-    List<CommunityComment> comments =
-        communityService.listComments(boardType, postId, pager.getSize(), pager.getStartRowIndex());
+  public ResponseEntity<List<CommentResponse>> listComments(
+      @PathVariable("boardType") String boardType, @PathVariable("postId") Long postId) {
+    List<CommunityComment> comments = communityService.listComments(boardType, postId);
     List<CommentResponse> responses = new ArrayList<>();
     for (CommunityComment comment : comments) {
       CommentResponse response = new CommentResponse();
@@ -384,23 +380,7 @@ public class CommunityController {
       response.setUpdatedAt(comment.getUpdatedAt());
       responses.add(response);
     }
-    return ResponseEntity.ok(new PageResponse<>(responses, pager));
-  }
-
-  // 질문의 채택된 답변을 댓글 페이지와 관계없이 조회합니다.
-  @GetMapping("/questions/posts/{postId}/accepted-answer")
-  public ResponseEntity<CommentResponse> getAcceptedAnswer(@PathVariable("postId") Long postId) {
-    CommunityComment comment = communityService.getAcceptedAnswer(postId);
-    if (comment == null) return ResponseEntity.noContent().build();
-    CommentResponse response = new CommentResponse();
-    response.setCommentId(comment.getId());
-    response.setPostId(postId);
-    response.setBoardType("QUESTIONS");
-    response.setAuthorId(comment.getUserId());
-    response.setContent(comment.getContent());
-    response.setCreatedAt(comment.getCreatedAt());
-    response.setUpdatedAt(comment.getUpdatedAt());
-    return ResponseEntity.ok(response);
+    return ResponseEntity.ok(responses);
   }
 
   // 게시글에 댓글을 작성합니다.

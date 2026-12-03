@@ -21,25 +21,6 @@ class CommunityServiceTest {
       new CommunityService(free, questions, disputes, comments, mock(ActiveUserService.class));
 
   @Test
-  void acceptedAnswerIsRetrievedSeparatelyFromCommentPages() {
-    QuestionPost post = new QuestionPost();
-    post.setCheckedCommentId(55);
-    when(questions.findById(10L)).thenReturn(post);
-    CommunityComment comment = new CommunityComment();
-    comment.setQuestionPostId(10L);
-    when(comments.findById(55L)).thenReturn(comment);
-    assertSame(comment, service.getAcceptedAnswer(10));
-    verify(comments, never()).findPageByPost(anyString(), anyLong(), anyInt(), anyLong());
-  }
-
-  @Test
-  void questionWithoutAcceptedAnswerReturnsNull() {
-    when(questions.findById(10L)).thenReturn(new QuestionPost());
-    assertNull(service.getAcceptedAnswer(10));
-    verifyNoInteractions(comments);
-  }
-
-  @Test
   void missingPostsAndCommentsAreNotFound() {
     assertCode(ErrorCode.COMMUNITY_POST_NOT_FOUND, () -> service.getFreePost(1));
     assertCode(ErrorCode.COMMUNITY_POST_NOT_FOUND, () -> service.getQuestionPost(1));
