@@ -3,6 +3,7 @@ package com.teamrefund.gre.tool.email;
 import com.teamrefund.gre.ai.email.EmailDraftRequest;
 import com.teamrefund.gre.ai.email.EmailDraftResult;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
+import com.teamrefund.gre.ai.policy.ClauseReview;
 import com.teamrefund.gre.ai.policy.PolicyApplicability;
 import com.teamrefund.gre.ai.policy.PolicyReviewResult;
 import com.teamrefund.gre.ai.review.CaseReviewResult;
@@ -11,7 +12,6 @@ import com.teamrefund.gre.exception.ErrorCode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -178,17 +178,25 @@ public class EmailDraftGenerationTool {
     }
 
     private static List<PolicyInput> selectApplicableClauses(PolicyReviewResult policy) {
-      Set<String> applicableChunkIds = new HashSet<>();
+      Map<String, ClauseReview> relevantReviews = new LinkedHashMap<>();
       for (var review : emptyIfNull(policy.getReviews())) {
-        if (review.getApplicability() == PolicyApplicability.APPLICABLE
+        if ((review.getApplicability() == PolicyApplicability.APPLICABLE
+                || review.getApplicability() == PolicyApplicability.UNCERTAIN)
             && review.getChunkId() != null) {
-          applicableChunkIds.add(review.getChunkId());
+          relevantReviews.putIfAbsent(review.getChunkId(), review);
         }
       }
       Set<PolicyInput> clauses = new LinkedHashSet<>();
       for (var clause : emptyIfNull(policy.getClauses())) {
-        if (applicableChunkIds.contains(clause.getChunkId())) {
-          clauses.add(new PolicyInput(clause.getPolicyName(), clause.getOriginalTextEn()));
+        var review = relevantReviews.get(clause.getChunkId());
+        if (review != null) {
+          clauses.add(
+              new PolicyInput(
+                  clause.getPolicyName(),
+                  clause.getOriginalTextEn(),
+                  review.getApplicability(),
+                  review.getReason(),
+                  review.getMissingInformation()));
         }
       }
       return List.copyOf(clauses);
@@ -206,6 +214,11 @@ public class EmailDraftGenerationTool {
 
     private record FactInput(String field, String value, String sourceType, boolean verified) {}
 
-    private record PolicyInput(String policyName, String originalTextEn) {}
+    private record PolicyInput(
+        String policyName,
+        String originalTextEn,
+        PolicyApplicability applicability,
+        String reason,
+        String missingInformation) {}
   }
 }

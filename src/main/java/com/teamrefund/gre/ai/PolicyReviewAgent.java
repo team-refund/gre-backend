@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -104,6 +105,7 @@ public class PolicyReviewAgent {
     }
 
     PolicyRagModelResponse policyRagModelResponse = readModelResponse(modelResponseJson);
+    restoreChunkIds(policyRagModelResponse, retrievedChunks);
     validateReviews(policyRagModelResponse, retrievedChunks);
     return createReviewResponse(policyRagModelResponse, retrievedChunks);
   }
@@ -148,9 +150,26 @@ public class PolicyReviewAgent {
     }
   }
 
+  private void restoreChunkIds(PolicyRagModelResponse response, List<Document> retrievedChunks) {
+    if (response == null || response.getReviews() == null) {
+      return;
+    }
+    Map<String, String> chunkIds = new LinkedHashMap<>();
+    for (int index = 0; index < retrievedChunks.size(); index++) {
+      chunkIds.put("C" + (index + 1), retrievedChunks.get(index).getId());
+    }
+    for (Review review : response.getReviews()) {
+      if (review == null || !chunkIds.containsKey(review.getChunkId())) {
+        throw new BusinessException(ErrorCode.POLICY_REVIEW_FAILED);
+      }
+      review.setChunkId(chunkIds.get(review.getChunkId()));
+    }
+  }
+
   private void validateReviews(
       PolicyRagModelResponse policyRagModelResponse, List<Document> retrievedChunks) {
     if (policyRagModelResponse == null
+        || policyRagModelResponse.getSearchStatus() == null
         || policyRagModelResponse.getReviews() == null
         || policyRagModelResponse.getReviews().size() != retrievedChunks.size()) {
       log.warn("RAG 검토 응답 검증 실패. reason=RESPONSE_SHAPE");
@@ -165,6 +184,15 @@ public class PolicyReviewAgent {
     for (Review clauseReview : policyRagModelResponse.getReviews()) {
       if (clauseReview == null) {
         log.warn("RAG 검토 응답 검증 실패. reason=MISSING_REVIEW");
+        throw new BusinessException(ErrorCode.POLICY_REVIEW_FAILED);
+      }
+      if (clauseReview.getApplicability() == null) {
+        log.warn(
+            "RAG 검토 응답 검증 실패. reason=MISSING_APPLICABILITY, chunkId={}", clauseReview.getChunkId());
+        throw new BusinessException(ErrorCode.POLICY_REVIEW_FAILED);
+      }
+      if (clauseReview.getReason() == null || clauseReview.getReason().isBlank()) {
+        log.warn("RAG 검토 응답 검증 실패. reason=MISSING_REASON, chunkId={}", clauseReview.getChunkId());
         throw new BusinessException(ErrorCode.POLICY_REVIEW_FAILED);
       }
       reviewedChunkIds.add(clauseReview.getChunkId());

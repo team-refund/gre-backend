@@ -152,6 +152,9 @@ public class EmailDraftAgent {
     input.put("purchasedAt", facts.getPurchasedAt());
     input.put("paymentAmountKrw", facts.getPaymentAmountKrw());
     input.put("requestedResolution", facts.getRequestedResolution());
+    if (request.getPolicyReviewResult() != null) {
+      input.put("policyReviewResult", request.getPolicyReviewResult());
+    }
     try {
       return jsonMapper.writeValueAsString(input) + "\n\n" + revisionConverter.getFormat();
     } catch (RuntimeException cause) {

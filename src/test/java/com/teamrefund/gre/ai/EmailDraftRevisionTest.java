@@ -7,7 +7,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.teamrefund.gre.ai.email.EmailDraftRequest;
+import com.teamrefund.gre.ai.policy.PolicyReviewResult;
+import com.teamrefund.gre.ai.policy.PolicySearchStatus;
 import com.teamrefund.gre.tool.email.EmailDraftGenerationTool;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
 import reactor.core.publisher.Flux;
@@ -83,17 +87,57 @@ class EmailDraftRevisionTest {
     assertThat(finalResult.getBody()).isEqualTo("기존 본문");
   }
 
+  @Test
+  void revisionPromptIncludesTheProvidedPolicyReview() throws Exception {
+    var prompt = new AtomicReference<String>();
+    var agent =
+        agentStreaming(
+            prompt,
+            """
+        {"summary":"수정 없음","subjectReplacement":"","bodyReplacement":"",
+         "missingInformation":[],"clarificationRequired":false}
+        """);
+    var context = draftContext();
+    when(context.getPolicyReviewResult())
+        .thenReturn(
+            new PolicyReviewResult(
+                1L,
+                2L,
+                PolicySearchStatus.EVIDENCE_SUFFICIENT,
+                "saved policy review",
+                List.of(),
+                List.of(),
+                null,
+                List.of()));
+
+    var result = agent.revise(context, "subject", "body", "정책을 확인해 주세요");
+
+    assertThat(prompt.get()).contains("policyReviewResult", "saved policy review");
+    assertThat(result.getBody()).isEqualTo("body");
+  }
+
   private static EmailDraftAgent agentReturning(String response) throws Exception {
     return agentStreaming(response);
   }
 
   private static EmailDraftAgent agentStreaming(String... chunks) throws Exception {
+    return agentStreaming(new AtomicReference<>(), chunks);
+  }
+
+  private static EmailDraftAgent agentStreaming(AtomicReference<String> prompt, String... chunks)
+      throws Exception {
     var builder = mock(ChatClient.Builder.class);
     var client = mock(ChatClient.class);
     var request = mock(ChatClient.ChatClientRequestSpec.class, RETURNS_SELF);
     var stream = mock(ChatClient.StreamResponseSpec.class);
     when(builder.build()).thenReturn(client);
     when(client.prompt()).thenReturn(request);
+    when(request.user(org.mockito.ArgumentMatchers.anyString()))
+        .thenAnswer(
+            invocation -> {
+              prompt.set(invocation.getArgument(0));
+              return request;
+            });
     when(request.stream()).thenReturn(stream);
     when(stream.content()).thenReturn(Flux.fromArray(chunks));
     return new EmailDraftAgent(
@@ -103,6 +147,7 @@ class EmailDraftRevisionTest {
   private static EmailDraftRequest draftContext() {
     var context = mock(EmailDraftRequest.class, RETURNS_DEEP_STUBS);
     when(context.getExecutionContext().getCaseId()).thenReturn(1L);
+    when(context.getPolicyReviewResult()).thenReturn(null);
     return context;
   }
 }
