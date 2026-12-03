@@ -99,8 +99,9 @@ public class CommunityController {
   public ResponseEntity<PageResponse<PostSummaryResponse>> listPosts(
       @PathVariable("boardType") String boardType,
       @RequestParam(name = "pageNo", defaultValue = "1") int pageNo) {
+    if (pageNo < 1) throw new BusinessException(ErrorCode.INVALID_REQUEST);
     List<PostSummaryResponse> items = new ArrayList<>();
-    Pager pager = new Pager(0, pageNo);
+    Pager pager;
 
     switch (boardType) {
       case "free":
@@ -234,7 +235,7 @@ public class CommunityController {
       String boardType, Long postId, boolean increaseViewCount) {
     switch (boardType) {
       case "free":
-        FreePost freePost = communityService.getFreePost(postId);
+        FreePost freePost = requirePost(communityService.getFreePost(postId));
         if (increaseViewCount) {
           communityService.increaseViewCount(boardType, postId);
           freePost.setViewCount(freePost.getViewCount() + 1);
@@ -251,7 +252,7 @@ public class CommunityController {
         return ResponseEntity.ok(freeResponse);
 
       case "questions":
-        QuestionPost questionsPost = communityService.getQuestionPost(postId);
+        QuestionPost questionsPost = requirePost(communityService.getQuestionPost(postId));
         if (increaseViewCount) {
           communityService.increaseViewCount(boardType, postId);
           questionsPost.setViewCount(questionsPost.getViewCount() + 1);
@@ -272,7 +273,7 @@ public class CommunityController {
         return ResponseEntity.ok(questionsResponse);
 
       case "disputes":
-        DisputePost disputesPost = communityService.getDisputePost(postId);
+        DisputePost disputesPost = requirePost(communityService.getDisputePost(postId));
         if (increaseViewCount) {
           communityService.increaseViewCount(boardType, postId);
           disputesPost.setViewCount(disputesPost.getViewCount() + 1);
@@ -311,6 +312,7 @@ public class CommunityController {
         postfree.setTitle(request.getTitle());
         postfree.setContent(request.getContent());
         postfree.setId(postId);
+        requireAuthor(requirePost(communityService.getFreePost(postId)).getUserId(), userId);
         communityService.updateFreePost(postfree);
         savedId = postId;
         break;
@@ -321,6 +323,7 @@ public class CommunityController {
         postquestions.setContent(request.getContent());
         postquestions.setQuestionCategory(request.getQuestionCategory());
         postquestions.setId(postId);
+        requireAuthor(requirePost(communityService.getQuestionPost(postId)).getUserId(), userId);
         communityService.updateQuestionPost(postquestions);
         savedId = postId;
         break;
@@ -334,6 +337,7 @@ public class CommunityController {
         postdisputes.setDisputeType(request.getDisputeType());
         postdisputes.setDisputePostsResolutionStatus(request.getResolutionStatus());
         postdisputes.setId(postId);
+        requireAuthor(requirePost(communityService.getDisputePost(postId)).getUserId(), userId);
         communityService.updateDisputePost(postdisputes);
         savedId = postId;
         break;
@@ -353,12 +357,15 @@ public class CommunityController {
     long userId = communityService.getUserId(authentication.getName());
     switch (boardType) {
       case "free":
+        requireAuthor(requirePost(communityService.getFreePost(postId)).getUserId(), userId);
         communityService.deleteFreePost(postId, userId);
         break;
       case "questions":
+        requireAuthor(requirePost(communityService.getQuestionPost(postId)).getUserId(), userId);
         communityService.deleteQuestionPost(postId, userId);
         break;
       case "disputes":
+        requireAuthor(requirePost(communityService.getDisputePost(postId)).getUserId(), userId);
         communityService.deleteDisputePost(postId, userId);
         break;
       default:
@@ -373,11 +380,10 @@ public class CommunityController {
       @PathVariable("postId") Long postId,
       @RequestBody QuestionStatusRequest request,
       Authentication authentication) {
+    long userId = communityService.getUserId(authentication.getName());
+    requireAuthor(requirePost(communityService.getQuestionPost(postId)).getUserId(), userId);
     communityService.updateQuestionStatus(
-        postId,
-        communityService.getUserId(authentication.getName()),
-        request.getQuestionStatus(),
-        request.getCheckedCommentId());
+        postId, request.getQuestionStatus(), request.getCheckedCommentId());
     // 채택·해제 결과를 다시 보여주는 것이므로 조회수는 늘리지 않음
     return getPostResponse("questions", postId, false);
   }
@@ -386,6 +392,7 @@ public class CommunityController {
   @GetMapping("/{boardType}/posts/{postId}/comments")
   public ResponseEntity<List<CommentResponse>> listComments(
       @PathVariable("boardType") String boardType, @PathVariable("postId") Long postId) {
+    requireCommentPost(boardType, postId);
     List<CommunityComment> comments = communityService.listComments(boardType, postId);
     List<CommentResponse> responses = new ArrayList<>();
     for (CommunityComment comment : comments) {
@@ -425,6 +432,7 @@ public class CommunityController {
       default:
         throw new BusinessException(ErrorCode.INVALID_REQUEST);
     }
+    requireCommentPost(boardType, postId);
     CommunityComment saved = communityService.createComment(comment);
     CommentResponse response = new CommentResponse();
     response.setCommentId(saved.getId());
@@ -443,8 +451,10 @@ public class CommunityController {
       @PathVariable("commentId") Long commentId,
       @RequestBody CommentRequest request,
       Authentication authentication) {
-    communityService.updateComment(
-        commentId, communityService.getUserId(authentication.getName()), request.getContent());
+    long userId = communityService.getUserId(authentication.getName());
+    requireEditableComment(
+        commentId, userId, ErrorCode.COMMUNITY_ACCEPTED_COMMENT_UPDATE_FORBIDDEN);
+    communityService.updateComment(commentId, userId, request.getContent());
     return ResponseEntity.noContent().build();
   }
 
@@ -452,7 +462,53 @@ public class CommunityController {
   @DeleteMapping("/comments/{commentId}")
   public ResponseEntity<Void> deleteComment(
       @PathVariable("commentId") Long commentId, Authentication authentication) {
-    communityService.deleteComment(commentId, communityService.getUserId(authentication.getName()));
+    long userId = communityService.getUserId(authentication.getName());
+    requireEditableComment(
+        commentId, userId, ErrorCode.COMMUNITY_ACCEPTED_COMMENT_DELETE_FORBIDDEN);
+    communityService.deleteComment(commentId, userId);
     return ResponseEntity.noContent().build();
+  }
+
+  // 조회한 게시글이 없으면 예외를 발생시키고, 있으면 그대로 반환
+  private <T> T requirePost(T post) {
+    if (post == null) throw new BusinessException(ErrorCode.COMMUNITY_POST_NOT_FOUND);
+    return post;
+  }
+
+  // 게시판 종류에 맞춰 댓글이 달린 게시글이 존재하는지 확인
+  private void requireCommentPost(String boardType, long postId) {
+    switch (boardType) {
+      case "free":
+        requirePost(communityService.getFreePost(postId));
+        break;
+      case "questions":
+        requirePost(communityService.getQuestionPost(postId));
+        break;
+      case "disputes":
+        requirePost(communityService.getDisputePost(postId));
+        break;
+      default:
+        throw new BusinessException(ErrorCode.INVALID_REQUEST);
+    }
+  }
+
+  // 게시글 또는 댓글의 작성자 ID가 현재 로그인한 사용자 ID와 일치하는지 확인
+  private void requireAuthor(Long authorId, long userId) {
+    if (authorId == null || authorId != userId) throw new BusinessException(ErrorCode.FORBIDDEN);
+  }
+
+  // 댓글의 존재와 작성자를 확인하고, 채택된 답변이면 수정 또는 삭제를 거절
+  private void requireEditableComment(long commentId, long userId, ErrorCode acceptedError) {
+    CommunityComment comment = communityService.getComment(commentId);
+    if (comment == null) throw new BusinessException(ErrorCode.COMMUNITY_COMMENT_NOT_FOUND);
+    requireAuthor(comment.getUserId(), userId);
+    if (comment.getQuestionPostId() != null) {
+      QuestionPost post =
+          requirePost(communityService.getQuestionPost(comment.getQuestionPostId()));
+      if (post.getCheckedCommentId() != null
+          && post.getCheckedCommentId().longValue() == commentId) {
+        throw new BusinessException(acceptedError);
+      }
+    }
   }
 }

@@ -5,6 +5,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.teamrefund.gre.entity.community.CommunityComment;
+import com.teamrefund.gre.entity.community.DisputePost;
+import com.teamrefund.gre.entity.community.FreePost;
+import com.teamrefund.gre.entity.community.QuestionPost;
 import com.teamrefund.gre.service.community.CommunityService;
 import java.util.stream.IntStream;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,6 +31,10 @@ class CommunityCommentListTest {
                   return comment;
                 })
             .toList();
+    if (boardType.equals("free")) when(service.getFreePost(1)).thenReturn(new FreePost());
+    if (boardType.equals("questions"))
+      when(service.getQuestionPost(1)).thenReturn(new QuestionPost());
+    if (boardType.equals("disputes")) when(service.getDisputePost(1)).thenReturn(new DisputePost());
     when(service.listComments(boardType, 1)).thenReturn(comments);
     mvc.perform(get("/api/community/" + boardType + "/posts/1/comments"))
         .andExpect(status().isOk())

@@ -3,7 +3,9 @@ package com.teamrefund.gre.service.community;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.teamrefund.gre.controller.community.CommunityController;
 import com.teamrefund.gre.dao.community.*;
+import com.teamrefund.gre.dto.request.community.CommentRequest;
 import com.teamrefund.gre.entity.community.CommunityComment;
 import com.teamrefund.gre.entity.community.FreePost;
 import com.teamrefund.gre.entity.community.QuestionPost;
@@ -11,21 +13,37 @@ import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.auth.ActiveUserService;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.core.Authentication;
 
 class CommunityServiceTest {
   private final FreePostDao free = mock(FreePostDao.class);
   private final QuestionPostDao questions = mock(QuestionPostDao.class);
   private final DisputePostDao disputes = mock(DisputePostDao.class);
   private final CommunityCommentDao comments = mock(CommunityCommentDao.class);
+  private final ActiveUserService users = mock(ActiveUserService.class);
   private final CommunityService service =
-      new CommunityService(free, questions, disputes, comments, mock(ActiveUserService.class));
+      new CommunityService(free, questions, disputes, comments, users);
+  private final CommunityController controller = new CommunityController(service);
+
+  private Authentication user(long userId) {
+    var auth = mock(Authentication.class);
+    when(auth.getName()).thenReturn("user");
+    when(users.requireActiveUserId("user")).thenReturn(userId);
+    return auth;
+  }
+
+  private CommentRequest edit() {
+    var request = new CommentRequest();
+    request.setContent("changed");
+    return request;
+  }
 
   @Test
   void missingPostsAndCommentsAreNotFound() {
-    assertCode(ErrorCode.COMMUNITY_POST_NOT_FOUND, () -> service.getFreePost(1));
-    assertCode(ErrorCode.COMMUNITY_POST_NOT_FOUND, () -> service.getQuestionPost(1));
-    assertCode(ErrorCode.COMMUNITY_POST_NOT_FOUND, () -> service.getDisputePost(1));
-    assertCode(ErrorCode.COMMUNITY_COMMENT_NOT_FOUND, () -> service.deleteComment(1, 2));
+    assertCode(ErrorCode.COMMUNITY_POST_NOT_FOUND, () -> controller.getPost("free", 1L));
+    assertCode(ErrorCode.COMMUNITY_POST_NOT_FOUND, () -> controller.getPost("questions", 1L));
+    assertCode(ErrorCode.COMMUNITY_POST_NOT_FOUND, () -> controller.getPost("disputes", 1L));
+    assertCode(ErrorCode.COMMUNITY_COMMENT_NOT_FOUND, () -> controller.deleteComment(1L, user(2)));
   }
 
   @Test
@@ -33,7 +51,7 @@ class CommunityServiceTest {
     FreePost post = new FreePost();
     post.setUserId(2L);
     when(free.findById(1L)).thenReturn(post);
-    assertCode(ErrorCode.FORBIDDEN, () -> service.deleteFreePost(1, 3));
+    assertCode(ErrorCode.FORBIDDEN, () -> controller.deletePost("free", 1L, user(3)));
     verifyNoInteractions(comments);
     verify(free, never()).deletePost(anyLong(), anyLong());
   }
@@ -48,7 +66,8 @@ class CommunityServiceTest {
     post.setCheckedCommentId(5);
     when(questions.findById(10L)).thenReturn(post);
     assertCode(
-        ErrorCode.COMMUNITY_ACCEPTED_COMMENT_DELETE_FORBIDDEN, () -> service.deleteComment(5, 2));
+        ErrorCode.COMMUNITY_ACCEPTED_COMMENT_DELETE_FORBIDDEN,
+        () -> controller.deleteComment(5L, user(2)));
     verify(comments, never()).deleteComment(anyLong(), anyLong());
     verify(comments, never()).clearAcceptedComment(anyLong());
   }
@@ -64,7 +83,7 @@ class CommunityServiceTest {
     when(questions.findById(10L)).thenReturn(post);
     assertCode(
         ErrorCode.COMMUNITY_ACCEPTED_COMMENT_UPDATE_FORBIDDEN,
-        () -> service.updateComment(5, 2, "changed"));
+        () -> controller.updateComment(5L, edit(), user(2)));
     verify(comments, never()).updateComment(anyLong(), anyLong(), anyString());
   }
 
@@ -76,7 +95,7 @@ class CommunityServiceTest {
     when(comments.findById(5L)).thenReturn(comment);
     when(questions.findById(10L)).thenReturn(new QuestionPost());
     when(comments.updateComment(5, 2, "changed")).thenReturn(1);
-    assertSame(comment, service.updateComment(5, 2, "changed"));
+    controller.updateComment(5L, edit(), user(2));
     verify(comments).updateComment(5, 2, "changed");
   }
 
@@ -88,7 +107,7 @@ class CommunityServiceTest {
     when(comments.findById(5L)).thenReturn(comment);
     when(questions.findById(10L)).thenReturn(new QuestionPost());
     when(comments.deleteComment(5, 2)).thenReturn(1);
-    service.deleteComment(5, 2);
+    controller.deleteComment(5L, user(2));
     verify(comments).deleteComment(5, 2);
     verify(comments, never()).clearAcceptedComment(anyLong());
   }
@@ -106,7 +125,7 @@ class CommunityServiceTest {
     QuestionPost post = new QuestionPost();
     post.setUserId(2L);
     when(questions.findById(1L)).thenReturn(post);
-    assertCode(ErrorCode.INVALID_REQUEST, () -> service.updateQuestionStatus(1, 2, "RESOLVED", 99));
+    assertCode(ErrorCode.INVALID_REQUEST, () -> service.updateQuestionStatus(1, "RESOLVED", 99));
     verify(questions, never()).updateQuestionPostQEustionStatus(anyLong(), anyString());
   }
 
