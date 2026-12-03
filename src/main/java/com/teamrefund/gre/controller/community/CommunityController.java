@@ -112,6 +112,7 @@ public class CommunityController {
           summary.setPostId(dbPost.getId());
           summary.setBoardType("FREE");
           summary.setTitle(dbPost.getTitle());
+          summary.setContentPreview(createContentPreview(dbPost.getContent()));
           summary.setAuthorId(dbPost.getUserId());
           summary.setViewCount(dbPost.getViewCount());
           summary.setCreatedAt(dbPost.getCreatedAt());
@@ -129,6 +130,7 @@ public class CommunityController {
           summary.setBoardType("QUESTIONS");
           summary.setQuestionStatus(dbPost.getQuestionPostsQuestionStatus());
           summary.setTitle(dbPost.getTitle());
+          summary.setContentPreview(createContentPreview(dbPost.getContent()));
           summary.setAuthorId(dbPost.getUserId());
           summary.setViewCount(dbPost.getViewCount());
           summary.setCreatedAt(dbPost.getCreatedAt());
@@ -145,6 +147,7 @@ public class CommunityController {
           summary.setPostId(dbPost.getId());
           summary.setBoardType("DISPUTES");
           summary.setTitle(dbPost.getTitle());
+          summary.setContentPreview(createContentPreview(dbPost.getContent()));
           summary.setAuthorId(dbPost.getUserId());
           summary.setViewCount(dbPost.getViewCount());
           summary.setCreatedAt(dbPost.getCreatedAt());
@@ -156,6 +159,22 @@ public class CommunityController {
     }
 
     return ResponseEntity.ok(new PageResponse<>(items, pager));
+  }
+
+  // 목록에서 보여줄 본문 미리보기. 줄바꿈과 연속 공백을 정리하고 최대 50자로 제한
+  private String createContentPreview(String content) {
+    // 본문이 없으면 빈 문자열 반환
+    if (content == null) return "";
+    // 줄바꿈·탭·연속 공백을 공백 하나로 바꾸고 앞뒤 공백 제거
+    String preview = content.replaceAll("\\s+", " ").trim();
+    // 이모지처럼 Java에서 두 칸을 차지하는 문자도 코드 포인트 하나로 계산
+    int length = preview.codePointCount(0, preview.length());
+    if (length > 50) {
+      // 이모지의 문자 쌍이 중간에서 끊기지 않도록 처음 50개 코드 포인트만 반환
+      return preview.substring(0, preview.offsetByCodePoints(0, 50));
+    }
+    // 50자 이하면 정리한 본문을 그대로 반환. DB의 원문은 변경하지 않음
+    return preview;
   }
 
   // 선택한 게시판에 글을 작성합니다.
