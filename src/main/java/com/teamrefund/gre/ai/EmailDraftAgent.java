@@ -2,9 +2,7 @@ package com.teamrefund.gre.ai;
 
 import com.teamrefund.gre.ai.email.EmailDraftRequest;
 import com.teamrefund.gre.ai.email.EmailDraftResult;
-import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
-import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.tool.email.EmailDraftGenerationTool;
@@ -71,18 +69,6 @@ public class EmailDraftAgent {
     return generation.getResult();
   }
 
-  /** 사건 맥락을 참고해 편집 중인 초안에 사용자의 수정 지시를 반영합니다. */
-  public EmailDraftResult revise(
-      EmailDraftRequest draftContext,
-      String currentSubject,
-      String currentBody,
-      String instructions) {
-    return reviseStream(draftContext, currentSubject, currentBody, instructions)
-        .filter(event -> event.result() != null)
-        .map(RevisionStreamEvent::result)
-        .blockLast();
-  }
-
   /** 사건 맥락을 참고해 초안 수정 요약은 실시간 스트리밍하고 완료 시 최종 수정안을 반환합니다. */
   public Flux<RevisionStreamEvent> reviseStream(
       EmailDraftRequest draftContext,
@@ -92,8 +78,7 @@ public class EmailDraftAgent {
     if (draftContext == null
         || draftContext.getCaseContext() == null
         || draftContext.getExecutionContext() == null
-        || draftContext.getExecutionContext().getCaseId() == null
-        || isBlank(instructions)) {
+        || draftContext.getExecutionContext().getCaseId() == null) {
       throw new BusinessException(ErrorCode.INVALID_REQUEST);
     }
 
@@ -108,7 +93,7 @@ public class EmailDraftAgent {
                   .content()
                   .handle(
                       (chunk, sink) -> {
-                        if (chunk == null || chunk.isEmpty()) {
+                        if (chunk.isEmpty()) {
                           return;
                         }
                         rawResponse.append(chunk);
@@ -181,9 +166,6 @@ public class EmailDraftAgent {
       subject =
           isBlank(changes.subjectReplacement()) ? currentSubject : changes.subjectReplacement();
       body = isBlank(changes.bodyReplacement()) ? currentBody : changes.bodyReplacement();
-      if (isBlank(subject) || isBlank(body)) {
-        throw new BusinessException(ErrorCode.EMAIL_DRAFT_GENERATION_FAILED);
-      }
     }
 
     String summary =
@@ -320,29 +302,5 @@ public class EmailDraftAgent {
         out.append(ch);
       }
     }
-  }
-
-  /** 현재 Run의 사건과 분석 결과로 최초 이메일 초안 요청을 조립합니다. */
-  public EmailDraftRequest createEmailDraftRequest(
-      OrchestratorState state,
-      String stepId,
-      String parentStepId,
-      String purpose,
-      String recipientEmail,
-      String language,
-      List<Long> attachmentEvidenceIds) {
-    if (state == null || state.getCaseContext() == null) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
-    var caseContext = state.getCaseContext();
-    return new EmailDraftRequest(
-        new AgentExecutionContext(state.getRunId(), caseContext.getCaseId(), stepId, parentStepId),
-        caseContext,
-        state.getCaseReviewResult(),
-        state.getPolicyReviewResult(),
-        purpose,
-        recipientEmail,
-        language,
-        attachmentEvidenceIds);
   }
 }

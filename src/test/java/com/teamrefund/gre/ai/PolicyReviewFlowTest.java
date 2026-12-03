@@ -4,8 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
-import com.teamrefund.gre.ai.policy.PolicyReviewRequest;
 import com.teamrefund.gre.dao.policy.PolicyRagResultDao;
 import com.teamrefund.gre.dto.response.policy.PolicyRagResponse.SearchStatus;
 import com.teamrefund.gre.exception.BusinessException;
@@ -40,7 +38,8 @@ class PolicyReviewFlowTest {
             });
     PolicyReviewAgent agent = createAgent(searchTool, dao, false);
 
-    assertEquals(15L, agent.reviewAndSave("case analysis"));
+    var review = agent.reviewPolicy("case analysis");
+    assertEquals(15L, agent.saveReviewResult(review, 42L).getPolicyRagResultId());
     verify(vectorStore, times(1)).similaritySearch(any(SearchRequest.class));
     verify(dao, times(1)).insert(any());
   }
@@ -54,7 +53,9 @@ class PolicyReviewFlowTest {
     PolicyRagResultDao dao = mock(PolicyRagResultDao.class);
     PolicyReviewAgent agent = createAgent(searchTool, dao, true);
 
-    assertThrows(BusinessException.class, () -> agent.reviewAndSave("case analysis"));
+    assertThrows(
+        BusinessException.class,
+        () -> agent.saveReviewResult(agent.reviewPolicy("case analysis"), 42L));
     verifyNoInteractions(dao);
   }
 
@@ -120,10 +121,8 @@ class PolicyReviewFlowTest {
             .formatted("C1");
     PolicyReviewAgent agent = createAgent(searchTool, dao, false, modelJson);
 
-    var result =
-        agent.reviewAndSave(
-            new PolicyReviewRequest("case analysis", "EBAY"),
-            new AgentExecutionContext(null, 42L, "policy", null));
+    var review = agent.reviewPolicy("case analysis");
+    var result = agent.saveReviewResult(review, 42L);
 
     assertEquals(42L, result.getCaseId());
     assertEquals(16L, result.getPolicyRagResultId());
@@ -154,7 +153,9 @@ class PolicyReviewFlowTest {
             ]}
             """);
 
-    assertThrows(BusinessException.class, () -> agent.reviewAndSave("case analysis"));
+    assertThrows(
+        BusinessException.class,
+        () -> agent.saveReviewResult(agent.reviewPolicy("case analysis"), 42L));
     verifyNoInteractions(dao);
   }
 

@@ -33,7 +33,8 @@ class EmailDraftRevisionTest {
             """);
     String body = "안녕하세요.\n\n주문 건의 환불을 요청합니다.\n";
 
-    var result = agent.revise(draftContext(), "주문 건에 대한 환불 요청", body, "제목만 줄여줘");
+    var result =
+        agent.reviseStream(draftContext(), "주문 건에 대한 환불 요청", body, "제목만 줄여줘").blockLast().result();
 
     assertThat(result.getSubject()).isEqualTo("환불 요청");
     assertThat(result.getBody()).isEqualTo(body);
@@ -53,7 +54,7 @@ class EmailDraftRevisionTest {
             }
             """);
 
-    var result = agent.revise(draftContext(), "기존 제목", "기존 본문", "안녕하세요");
+    var result = agent.reviseStream(draftContext(), "기존 제목", "기존 본문", "안녕하세요").blockLast().result();
 
     assertThat(result.getSubject()).isEqualTo("기존 제목");
     assertThat(result.getBody()).isEqualTo("기존 본문");
@@ -110,7 +111,7 @@ class EmailDraftRevisionTest {
                 null,
                 List.of()));
 
-    var result = agent.revise(context, "subject", "body", "정책을 확인해 주세요");
+    var result = agent.reviseStream(context, "subject", "body", "정책을 확인해 주세요").blockLast().result();
 
     assertThat(prompt.get()).contains("policyReviewResult", "saved policy review");
     assertThat(result.getBody()).isEqualTo("body");

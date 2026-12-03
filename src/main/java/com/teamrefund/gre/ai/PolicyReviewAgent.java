@@ -1,10 +1,8 @@
 package com.teamrefund.gre.ai;
 
-import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
 import com.teamrefund.gre.ai.policy.ClauseReview;
 import com.teamrefund.gre.ai.policy.PolicyApplicability;
 import com.teamrefund.gre.ai.policy.PolicyClause;
-import com.teamrefund.gre.ai.policy.PolicyReviewRequest;
 import com.teamrefund.gre.ai.policy.PolicyReviewResult;
 import com.teamrefund.gre.ai.policy.PolicySearchStatus;
 import com.teamrefund.gre.dao.policy.PolicyRagResultDao;
@@ -63,22 +61,9 @@ public class PolicyReviewAgent {
 
   // ==================== 운영 진입점 ====================
 
-  /** 사건 검토, DB 저장, 오케스트레이터 결과 반환을 순서대로 수행한다. */
-  public PolicyReviewResult reviewAndSave(
-      PolicyReviewRequest policyReviewRequest, AgentExecutionContext agentExecutionContext) {
-    long caseId = agentExecutionContext.getCaseId();
-    PolicyRagResponse policyRagResponse = reviewPolicy(policyReviewRequest.getCaseAnalysis());
-    return saveReviewResult(policyRagResponse, caseId);
-  }
-
   /** 모델 호출이 끝난 결과만 저장합니다. 지휘자는 별도 트랜잭션에서 취소 여부를 확인한 뒤 호출합니다. */
   public PolicyReviewResult saveReviewResult(PolicyRagResponse response, long caseId) {
     return createOrchestratorResult(saveReview(response, caseId));
-  }
-
-  public Long reviewAndSave(String caseAnalysis) {
-    PolicyRagResponse policyRagResponse = reviewPolicy(caseAnalysis);
-    return saveReview(policyRagResponse, null).getId();
   }
 
   // ==================== 공통 처리 · 모델 호출 → 검색 확인 → 검토 검증 ====================
@@ -182,10 +167,6 @@ public class PolicyReviewAgent {
     }
     Set<String> reviewedChunkIds = new HashSet<>();
     for (Review clauseReview : policyRagModelResponse.getReviews()) {
-      if (clauseReview == null) {
-        log.warn("RAG 검토 응답 검증 실패. reason=MISSING_REVIEW");
-        throw new BusinessException(ErrorCode.POLICY_REVIEW_FAILED);
-      }
       if (clauseReview.getApplicability() == null) {
         log.warn(
             "RAG 검토 응답 검증 실패. reason=MISSING_APPLICABILITY, chunkId={}", clauseReview.getChunkId());
