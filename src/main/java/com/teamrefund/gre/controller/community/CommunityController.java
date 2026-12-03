@@ -1,6 +1,7 @@
 package com.teamrefund.gre.controller.community;
 
 import com.teamrefund.gre.dto.request.community.CommentRequest;
+import com.teamrefund.gre.dto.request.community.PostDraftRequest;
 import com.teamrefund.gre.dto.request.community.PostRequest;
 import com.teamrefund.gre.dto.request.community.QuestionStatusRequest;
 import com.teamrefund.gre.dto.response.community.CommentResponse;
@@ -8,6 +9,7 @@ import com.teamrefund.gre.dto.response.community.DisputePostResponse;
 import com.teamrefund.gre.dto.response.community.FreePostResponse;
 import com.teamrefund.gre.dto.response.community.PageResponse;
 import com.teamrefund.gre.dto.response.community.Pager;
+import com.teamrefund.gre.dto.response.community.PostDraftResponse;
 import com.teamrefund.gre.dto.response.community.PostSummaryResponse;
 import com.teamrefund.gre.dto.response.community.QuestionPostResponse;
 import com.teamrefund.gre.entity.community.CommunityComment;
@@ -16,6 +18,7 @@ import com.teamrefund.gre.entity.community.FreePost;
 import com.teamrefund.gre.entity.community.QuestionPost;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
+import com.teamrefund.gre.service.community.CommunityPostDraftService;
 import com.teamrefund.gre.service.community.CommunityService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -40,6 +43,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class CommunityController {
   private final CommunityService communityService;
+  private final CommunityPostDraftService communityPostDraftService;
 
   @GetMapping("/me")
   public ResponseEntity<Map<String, Long>> getCurrentUser(Authentication authentication) {
@@ -176,6 +180,14 @@ public class CommunityController {
     }
     // 50자 이하면 정리한 본문을 그대로 반환. DB의 원문은 변경하지 않음
     return preview;
+  }
+
+  // 본인 사건을 바탕으로 게시글 본문 초안을 생성
+  @PostMapping("/post-drafts")
+  public ResponseEntity<PostDraftResponse> generatePostDraft(
+      @RequestBody PostDraftRequest request, Authentication authentication) {
+    String loginId = authentication == null ? null : authentication.getName();
+    return ResponseEntity.ok(communityPostDraftService.generateDraft(loginId, request));
   }
 
   // 선택한 게시판에 글을 작성합니다.

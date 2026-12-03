@@ -23,7 +23,8 @@ class CommunityServiceTest {
   private final ActiveUserService users = mock(ActiveUserService.class);
   private final CommunityService service =
       new CommunityService(free, questions, disputes, comments, users);
-  private final CommunityController controller = new CommunityController(service);
+  private final CommunityController controller =
+      new CommunityController(service, mock(CommunityPostDraftService.class));
 
   private Authentication user(long userId) {
     var auth = mock(Authentication.class);
