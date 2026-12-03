@@ -98,10 +98,15 @@ public class CommunityService {
     return post;
   }
 
-  // 게시판 유형과 게시글 ID로 댓글 목록 조회
-  public List<CommunityComment> listComments(String boardType, long postId) {
+  // 게시글 댓글 앞의 offset개를 건너뛰고 최대 size개 조회
+  public List<CommunityComment> listComments(String boardType, long postId, int size, long offset) {
+    return communityCommentDao.findPageByPost(boardType, postId, size, offset);
+  }
+
+  // 게시글 전체 댓글 수 조회. 더보기에서 남은 댓글이 있는지 확인할 때 사용
+  public long pagingCommentTotalRows(String boardType, long postId) {
     requirePost(boardType, postId);
-    return communityCommentDao.findPageByPost(boardType, postId);
+    return communityCommentDao.countByPost(boardType, postId);
   }
 
   // 인증된 로그인 ID로 댓글과 게시글 작성에 사용할 사용자 ID 조회

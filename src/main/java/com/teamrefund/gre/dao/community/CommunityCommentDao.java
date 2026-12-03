@@ -19,9 +19,15 @@ public interface CommunityCommentDao {
   // 본인이 작성한 댓글을 삭제
   int deleteComment(@Param("commentId") long commentId, @Param("userId") long userId);
 
-  // 게시판 유형과 게시글 ID로 댓글 목록을 조회
+  // 게시글 댓글 앞의 offset개를 건너뛰고 최대 size개 조회
   List<CommunityComment> findPageByPost(
-      @Param("boardType") String boardType, @Param("postId") long postId);
+      @Param("boardType") String boardType,
+      @Param("postId") long postId,
+      @Param("size") int size,
+      @Param("offset") long offset);
+
+  // 게시글의 전체 댓글 수를 조회. 더보기 버튼 표시 여부를 판단할 때 사용
+  long countByPost(@Param("boardType") String boardType, @Param("postId") long postId);
 
   // 댓글 한 건을 조회
   CommunityComment findById(@Param("commentId") long commentId);
