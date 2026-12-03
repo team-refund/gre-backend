@@ -31,19 +31,19 @@ public class CommunityService {
   @Transactional
   public void updateQuestionStatus(
       long postId, long userId, String questionStatus, Integer checkedCommentId) {
-    // 상태 확인
-    if (!"OPEN".equals(questionStatus) && !"RESOLVED".equals(questionStatus))
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
     // 질문 조회
     QuestionPost post = getQuestionPost(postId);
+
     // 작성자 확인
     if (post.getUserId() != userId) throw new BusinessException(ErrorCode.FORBIDDEN);
+
     // 채택 댓글 변경할 때
     if (questionPostDao.updateCommentcheckedQuestionPost(postId, checkedCommentId) == 0) {
       throw new BusinessException(ErrorCode.INVALID_REQUEST);
     }
+
     // 질문 상태(답변 완려여부) 변경할 때 사용
-    requireChanged(questionPostDao.updateQuestionPostQEustionStatus(postId, questionStatus));
+    questionPostDao.updateQuestionPostQEustionStatus(postId, questionStatus);
   }
 
   // 자유게시판 목록을 size개 조회. offset개를 건너뜀
@@ -107,6 +107,14 @@ public class CommunityService {
   public long pagingCommentTotalRows(String boardType, long postId) {
     requirePost(boardType, postId);
     return communityCommentDao.countByPost(boardType, postId);
+  }
+
+  // 질문에서 채택한 답변을 페이지와 관계없이 조회. 채택된 답변이 없으면 null 반환
+  public CommunityComment getAcceptedAnswer(long postId) {
+    QuestionPost post = getQuestionPost(postId);
+    if (post.getCheckedCommentId() == null) return null;
+    CommunityComment comment = requireComment(post.getCheckedCommentId().longValue());
+    return comment;
   }
 
   // 인증된 로그인 ID로 댓글과 게시글 작성에 사용할 사용자 ID 조회

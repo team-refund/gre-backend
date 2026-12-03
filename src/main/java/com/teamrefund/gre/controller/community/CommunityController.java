@@ -387,6 +387,22 @@ public class CommunityController {
     return ResponseEntity.ok(new PageResponse<>(responses, pager));
   }
 
+  // 질문의 채택된 답변을 댓글 페이지와 관계없이 조회합니다.
+  @GetMapping("/questions/posts/{postId}/accepted-answer")
+  public ResponseEntity<CommentResponse> getAcceptedAnswer(@PathVariable("postId") Long postId) {
+    CommunityComment comment = communityService.getAcceptedAnswer(postId);
+    if (comment == null) return ResponseEntity.noContent().build();
+    CommentResponse response = new CommentResponse();
+    response.setCommentId(comment.getId());
+    response.setPostId(postId);
+    response.setBoardType("QUESTIONS");
+    response.setAuthorId(comment.getUserId());
+    response.setContent(comment.getContent());
+    response.setCreatedAt(comment.getCreatedAt());
+    response.setUpdatedAt(comment.getUpdatedAt());
+    return ResponseEntity.ok(response);
+  }
+
   // 게시글에 댓글을 작성합니다.
   @PostMapping("/{boardType}/posts/{postId}/comments")
   public ResponseEntity<CommentResponse> createComment(
