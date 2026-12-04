@@ -158,7 +158,7 @@ class EmailDraftWorkflowTest {
     when(dao.lockOwnedCaseStatusForDraft(DRAFT_ID, LOGIN_ID)).thenReturn("ANALYZING");
     when(dao.lockOwnedDraft(DRAFT_ID, LOGIN_ID)).thenReturn(draft);
 
-    assertThatThrownBy(() -> transactions.claimSend(LOGIN_ID, DRAFT_ID, "key"))
+    assertThatThrownBy(() -> transactions.claimSend(LOGIN_ID, DRAFT_ID, "key", null))
         .isInstanceOfSatisfying(
             BusinessException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_CASE_STATE));
