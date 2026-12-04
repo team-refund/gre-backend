@@ -1,7 +1,6 @@
 package com.teamrefund.gre.service.orchestrator.execution;
 
 import com.teamrefund.gre.ai.EmailDraftAgent;
-import com.teamrefund.gre.ai.analysis.EvidenceAnalysisRequest;
 import com.teamrefund.gre.ai.email.EmailDraftRequest;
 import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
@@ -19,7 +18,6 @@ import com.teamrefund.gre.exception.OrchestratorExecutionException;
 import com.teamrefund.gre.exception.OrchestratorFailure;
 import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextService;
 import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
-import com.teamrefund.gre.tool.image.ImageAnalysisTools;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
@@ -45,7 +43,6 @@ public class DefaultOrchestratorEngine implements OrchestratorEngine {
   private final OrchestratorValidationService validation;
   private final JsonMapper jsonMapper;
   private final OrchestratorRunService runs;
-  private final ImageAnalysisTools imageTools;
   private final EmailDraftAgent emailDraftAgent;
 
   @Override
@@ -60,16 +57,17 @@ public class DefaultOrchestratorEngine implements OrchestratorEngine {
 
     trackedProgress.accept(
         new AgentStepResult(
-            "orchestrator", null, "ORCHESTRATOR", "사건 검토 지휘", "PROCESSING", "사건 검토를 시작합니다.", null));
+            "orchestrator",
+            null,
+            "ORCHESTRATOR",
+            "사건 검토 지휘",
+            "PROCESSING",
+            "요청 내용과 보유 증빙을 확인해 이번 사건에 필요한 검토를 고르고 있습니다.",
+            null));
     var toolContext = createToolContext(state, loginId, trackedProgress);
 
-    // 지휘자가 판단을 시작하기 전에 아직 분석하지 않은 사진의 결과를 확보합니다.
     runs.throwIfCancelled(state.getRunId());
-    var photoIds = contexts.findPhotosNeedingAnalysis(state);
-    if (!photoIds.isEmpty()) {
-      imageTools.analyzeEvidenceImage(
-          new EvidenceAnalysisRequest(null, null, photoIds), toolContext);
-    }
+    state.setUnanalyzedPhotoIds(contexts.findPhotosNeedingAnalysis(state));
 
     // 지휘자 모델은 필요한 도구를 호출한 뒤 다음 행동을 제안합니다.
     var decision = decisionModel.decide(state, systemPrompt, toolContext);
@@ -178,7 +176,8 @@ public class DefaultOrchestratorEngine implements OrchestratorEngine {
             "en",
             attachmentIds);
 
-    progress.accept(emailDraftStep("PROCESSING", "판매자에게 보낼 초안을 작성하고 있습니다.", null));
+    progress.accept(
+        emailDraftStep("PROCESSING", "검토한 사건 자료를 바탕으로 판매자에게 확인하거나 요청할 내용을 초안으로 작성하고 있습니다.", null));
     long startedAt = System.nanoTime();
     log.info(
         "이메일 초안 생성 시작. runId={}, caseId={}, purpose={}, attachmentCount={}",

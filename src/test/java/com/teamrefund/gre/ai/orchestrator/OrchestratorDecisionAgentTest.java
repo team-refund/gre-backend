@@ -12,6 +12,7 @@ import com.teamrefund.gre.service.review.CaseReviewService;
 import com.teamrefund.gre.tool.image.ImageAnalysisTools;
 import com.teamrefund.gre.tool.policy.PolicyReviewTools;
 import com.teamrefund.gre.tool.review.CaseReviewTools;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -107,7 +108,8 @@ class OrchestratorDecisionAgentTest {
             null);
     when(reviews.review(eq("test1"), any(), any())).thenReturn(review);
     var received = new AtomicReference<CaseReviewResult>();
-    Consumer<AgentStepResult> progress = step -> {};
+    var steps = new ArrayList<AgentStepResult>();
+    Consumer<AgentStepResult> progress = steps::add;
     Consumer<CaseReviewResult> result = received::set;
     var context = context(null, progress, result);
     when(client.create(eq("gpt-6.2-sol"), anyMap()))
@@ -122,6 +124,10 @@ class OrchestratorDecisionAgentTest {
     assertThat(agent.decide(state(), "한국어 지휘자 지시", context).getNextAction())
         .isEqualTo(NextAction.FINISH_RUN);
     assertThat(received.get()).isSameAs(review);
+    assertThat(steps)
+        .extracting(AgentStepResult::getStatus)
+        .containsExactly("PROCESSING", "COMPLETED", "PROCESSING", "COMPLETED");
+    assertThat(steps).allMatch(step -> "지휘자 판단".equals(step.getLabel()));
     org.mockito.ArgumentCaptor<Map<String, Object>> requests = org.mockito.ArgumentCaptor.captor();
     verify(client, times(2)).create(eq("gpt-6.2-sol"), requests.capture());
     var initial = json.valueToTree(requests.getAllValues().getFirst());
@@ -205,6 +211,85 @@ class OrchestratorDecisionAgentTest {
     assertThatThrownBy(() -> agent.decide(state(), "Prompt", context(null, null, null)))
         .isInstanceOf(IllegalStateException.class);
     verifyNoInteractions(reviews);
+  }
+
+  @Test
+  void allowsOnlyTwoModelDirectedRetriesAcrossDifferentCallIds() {
+    var failed =
+        new CaseReviewResult(
+            7L,
+            AgentResultStatus.FAILED,
+            "Temporary",
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            "AI_REQUEST_FAILED");
+    when(reviews.review(eq("test1"), any(), any())).thenReturn(failed);
+    var requests = org.mockito.ArgumentCaptor.<Map<String, Object>>captor();
+    when(client.create(anyString(), anyMap()))
+        .thenReturn(
+            reviewCall("initial"),
+            reviewCall("retry-1"),
+            reviewCall("retry-2"),
+            reviewCall("blocked"),
+            response(decisionOutput()));
+
+    agent.decide(state(), "Prompt", context(null, null, null));
+
+    verify(reviews, times(3)).review(eq("test1"), any(), any());
+    verify(client, times(5)).create(anyString(), requests.capture());
+    var input = json.valueToTree(requests.getValue().get("input"));
+    var blocked = input.get(input.size() - 1);
+    assertThat(blocked.path("call_id").asString()).isEqualTo("blocked");
+    assertThat(blocked.path("output").asString()).contains("\"remainingRetries\":0");
+  }
+
+  @Test
+  void switchesToJudgmentOnlyWhenTerminalToolCallsRepeat() {
+    var failed =
+        new CaseReviewResult(
+            7L,
+            AgentResultStatus.FAILED,
+            "Invalid response",
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            "AI_RESPONSE_INVALID");
+    when(reviews.review(eq("test1"), any(), any())).thenReturn(failed);
+    var requests = org.mockito.ArgumentCaptor.<Map<String, Object>>captor();
+    when(client.create(anyString(), anyMap()))
+        .thenReturn(
+            reviewCall("initial"),
+            reviewCall("blocked-1"),
+            reviewCall("blocked-2"),
+            response(decisionOutput()));
+
+    agent.decide(state(), "Prompt", context(null, null, null));
+
+    verify(reviews).review(eq("test1"), any(), any());
+    verify(client, times(4)).create(anyString(), requests.capture());
+    assertThat((List<?>) requests.getValue().get("tools")).isEmpty();
+  }
+
+  private Map<String, Object> reviewCall(String callId) {
+    return Map.of(
+        "status",
+        "completed",
+        "output",
+        List.of(
+            Map.of(
+                "type",
+                "function_call",
+                "name",
+                "review_case",
+                "call_id",
+                callId,
+                "arguments",
+                "{}")));
   }
 
   @Test

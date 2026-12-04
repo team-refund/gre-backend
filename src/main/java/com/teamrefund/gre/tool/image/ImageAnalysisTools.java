@@ -3,8 +3,10 @@ package com.teamrefund.gre.tool.image;
 import com.teamrefund.gre.ai.analysis.EvidenceAnalysisRequest;
 import com.teamrefund.gre.ai.analysis.EvidenceAnalysisResult;
 import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
+import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
+import com.teamrefund.gre.exception.OrchestratorFailure;
 import com.teamrefund.gre.service.image.ImageAnalysisService;
 import com.teamrefund.gre.service.orchestrator.execution.OrchestratorValidationService;
 import java.util.LinkedHashMap;
@@ -53,6 +55,20 @@ public class ImageAnalysisTools {
       ids.add(evidenceId);
     }
 
+    var attempts = scope.getAttempts();
+    var pendingIds =
+        ids.stream()
+            .filter(id -> !attempts.hasCompletedPhoto(id) && attempts.isAvailable("photo:" + id))
+            .toList();
+    var results = new LinkedHashMap<Long, EvidenceAnalysisResult>();
+    if (state.getEvidenceAnalysisResults() != null) {
+      state
+          .getEvidenceAnalysisResults()
+          .forEach(result -> results.put(result.getEvidenceId(), result));
+    }
+    if (pendingIds.isEmpty()) {
+      return ids.stream().map(results::get).toList();
+    }
     var scopedRequest =
         new EvidenceAnalysisRequest(
             new AgentExecutionContext(
@@ -61,29 +77,35 @@ public class ImageAnalysisTools {
                 "image-analysis",
                 "orchestrator"),
             state.getCaseContext(),
-            List.copyOf(ids));
+            pendingIds);
     var progress = scope.getProgress();
     var analyzed =
         progress == null
             ? imageAnalysisService.analyze(loginId, scopedRequest)
             : imageAnalysisService.analyze(
                 loginId, scopedRequest, scope::checkCancellation, progress);
+    attempts.recordExecution();
 
-    var results = new LinkedHashMap<Long, EvidenceAnalysisResult>();
-    if (state.getEvidenceAnalysisResults() != null) {
-      state
-          .getEvidenceAnalysisResults()
-          .forEach(result -> results.put(result.getEvidenceId(), result));
-    }
+    boolean evidenceChanged = false;
     for (var result : analyzed) {
       results.remove(result.getEvidenceId());
       results.put(result.getEvidenceId(), result);
+      if (result.getStatus() == AgentResultStatus.COMPLETED) {
+        attempts.recordCompletedPhoto(result.getEvidenceId());
+        evidenceChanged = true;
+      } else {
+        var code = result.getSafeErrorCode();
+        attempts.recordFailure(
+            "photo:" + result.getEvidenceId(),
+            code == null ? "EVIDENCE_ANALYSIS_FAILED" : code,
+            OrchestratorFailure.AI_REQUEST_FAILED.equals(code));
+      }
     }
     state.setEvidenceAnalysisResults(List.copyOf(results.values()));
-    if (!analyzed.isEmpty()) {
+    if (evidenceChanged) {
       state.setCaseReviewResult(null);
       state.setPolicyReviewResult(null);
     }
-    return analyzed;
+    return ids.stream().map(results::get).toList();
   }
 }

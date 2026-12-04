@@ -6,14 +6,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.teamrefund.gre.ai.EmailDraftAgent;
-import com.teamrefund.gre.ai.analysis.EvidenceAnalysisRequest;
 import com.teamrefund.gre.ai.email.EmailDraftResult;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
@@ -31,7 +29,6 @@ import com.teamrefund.gre.exception.OrchestratorExecutionException;
 import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextService;
 import com.teamrefund.gre.service.orchestrator.policy.OrchestratorPolicyService;
 import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
-import com.teamrefund.gre.tool.image.ImageAnalysisTools;
 import com.teamrefund.gre.tool.policy.PolicyReviewTools;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,7 +41,6 @@ import tools.jackson.databind.json.JsonMapper;
 class DefaultOrchestratorEngineTest {
   private final OrchestratorDecisionModel model = mock(OrchestratorDecisionModel.class);
   private final OrchestratorContextService contexts = mock(OrchestratorContextService.class);
-  private final ImageAnalysisTools imageTools = mock(ImageAnalysisTools.class);
   private final EmailDraftAgent emailAgent = mock(EmailDraftAgent.class);
   private final DefaultOrchestratorEngine engine =
       new DefaultOrchestratorEngine(
@@ -53,7 +49,6 @@ class DefaultOrchestratorEngineTest {
           new OrchestratorValidationService(),
           JsonMapper.builder().build(),
           mock(OrchestratorRunService.class),
-          imageTools,
           emailAgent);
 
   private OrchestratorState state() {
@@ -78,25 +73,25 @@ class DefaultOrchestratorEngineTest {
   }
 
   @Test
-  void analyzesPhotosBeforeModelCanReviewTheCase() {
+  void modelCanDecideBeforeAnalyzingAvailablePhotos() {
     var state = state();
     when(contexts.findPhotosNeedingAnalysis(state)).thenReturn(List.of(9L));
+    var question = new RequiredInformation("order", "Order?", "TEXT", List.of(), true);
     when(model.decide(eq(state), anyString(), any()))
-        .thenReturn(
-            new OrchestratorDecision(
-                NextAction.FINISH_RUN, "Reviewed", List.of(), List.of(), null));
+        .thenAnswer(
+            call -> {
+              assertThat(state.getUnanalyzedPhotoIds()).containsExactly(9L);
+              assertThat(state.getEvidenceAnalysisResults()).isEmpty();
+              return new OrchestratorDecision(
+                  NextAction.REQUEST_USER_INFO,
+                  "Missing order",
+                  List.of(),
+                  List.of(question),
+                  null);
+            });
 
-    assertThatThrownBy(() -> engine.execute(state, "prompt", step -> {}))
-        .hasMessageContaining("without calling the case review tool");
-
-    var order = inOrder(imageTools, model);
-    order
-        .verify(imageTools)
-        .analyzeEvidenceImage(
-            argThat(
-                (EvidenceAnalysisRequest request) -> request.getEvidenceIds().equals(List.of(9L))),
-            any());
-    order.verify(model).decide(eq(state), eq("prompt"), any());
+    assertThat(engine.execute(state, "prompt", step -> {}).getNextAction())
+        .isEqualTo("REQUEST_USER_INFO");
   }
 
   @Test

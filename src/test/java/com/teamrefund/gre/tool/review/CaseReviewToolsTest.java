@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
+import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorToolContext;
@@ -22,7 +23,9 @@ class CaseReviewToolsTest {
   void usesServerSuppliedExecutionAndProgress() {
     var execution = new AgentExecutionContext(11L, 7L, "analysis", "root");
     Consumer<AgentStepResult> callback = step -> {};
-    var expected = new CaseReviewResult(7L, null, null, null, null, null, null, null, null);
+    var expected =
+        new CaseReviewResult(
+            7L, AgentResultStatus.COMPLETED, null, null, null, null, null, null, null);
     when(service.review(eq("test1"), any(), same(callback))).thenReturn(expected);
     var context =
         new OrchestratorToolContext(

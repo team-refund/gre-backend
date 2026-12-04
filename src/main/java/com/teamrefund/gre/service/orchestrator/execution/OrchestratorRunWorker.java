@@ -70,7 +70,7 @@ public class OrchestratorRunWorker {
           result.getNextAction(),
           (System.nanoTime() - startedAt) / 1_000_000);
     } catch (OrchestratorRunCancelledException exception) {
-      log.info("대체된 Run 정상 중단. runId={}", runId);
+      log.info("이미 실행 상태를 벗어난 Run 작업 중단. runId={}", runId);
     } catch (Exception exception) {
       log.error("Orchestrator run {} failed", runId, exception);
       var errorCode = OrchestratorFailure.classify(exception, "ORCHESTRATOR_EXECUTION_FAILED");
@@ -86,9 +86,12 @@ public class OrchestratorRunWorker {
   private void recordProgress(long runId, AgentStepResult step) {
     states.update(runId, step);
     var snapshot = Map.of("steps", states.getSteps(runId));
-    // 진행 저장은 PROCESSING 상태에서만 성공합니다. 실패한 경우에 취소 여부를 확인합니다.
+    // 진행 저장은 PROCESSING 상태에서만 성공합니다. 갱신이 밀렸다면 현재 상태를 다시 확인합니다.
     if (runs.updateProgress(runId, jsonMapper.writeValueAsString(snapshot)) != 1) {
-      throwIfCancelled(runId);
+      var run = runs.findById(runId);
+      if (run != null && !"PROCESSING".equals(run.getOrchestratorRunsStatus())) {
+        throw new OrchestratorRunCancelledException(runId, run.getOrchestratorRunsStatus());
+      }
       throw new IllegalStateException("Run progress was not saved");
     }
     log.info(
@@ -121,13 +124,6 @@ public class OrchestratorRunWorker {
           runId, jsonMapper.writeValueAsString(Map.of("steps", states.getSteps(runId))));
     } finally {
       runs.markFailed(runId, errorCode);
-    }
-  }
-
-  private void throwIfCancelled(long runId) {
-    var run = runs.findById(runId);
-    if (run != null && "CANCELLED".equals(run.getOrchestratorRunsStatus())) {
-      throw new OrchestratorRunCancelledException(runId);
     }
   }
 }

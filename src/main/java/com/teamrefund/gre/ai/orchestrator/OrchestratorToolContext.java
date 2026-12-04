@@ -20,6 +20,7 @@ public final class OrchestratorToolContext {
   private final Runnable cancellationCheck;
   private final Consumer<AgentStepResult> progress;
   private final Consumer<CaseReviewResult> caseReviewResultConsumer;
+  private final OrchestratorToolAttempts attempts = new OrchestratorToolAttempts();
 
   public ToolContext toToolContext() {
     return new ToolContext(Map.of(KEY, this));

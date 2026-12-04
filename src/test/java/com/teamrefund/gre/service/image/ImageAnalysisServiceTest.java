@@ -214,6 +214,17 @@ class ImageAnalysisServiceTest {
     verifyNoInteractions(cases, evidences, agent);
   }
 
+  @Test
+  void unsupportedContentTypeStopsBeforeImageAnalysisOrStatusWrite() {
+    evidence.setContentType("application/pdf");
+
+    var result = analyze("user", 1, 2);
+
+    assertEquals(AgentResultStatus.FAILED, result.getStatus());
+    assertEquals("INVALID_IMAGE_FORMAT", result.getSafeErrorCode());
+    verifyNoInteractions(evidences, agent);
+  }
+
   @Configuration
   @EnableTransactionManagement
   static class Config {}

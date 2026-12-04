@@ -9,6 +9,8 @@ import com.teamrefund.gre.dao.cases.CaseEvidenceDao;
 import com.teamrefund.gre.entity.cases.CaseEvidence;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
+import com.teamrefund.gre.exception.OrchestratorFailure;
+import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
 import com.teamrefund.gre.service.cases.CaseService;
 import java.util.ArrayList;
 import java.util.List;
@@ -88,6 +90,8 @@ public class ImageAnalysisService {
       checkCancellation.run();
       var evidence = caseService.getEvidence(loginId, caseId, evidenceId);
       var stepId = "image-analysis-" + evidenceId;
+      var photoProgress =
+          "%d번째 사진(이번 요청 총 %d장)".formatted(results.size() + 1, request.getEvidenceIds().size());
       progress.accept(
           new AgentStepResult(
               stepId,
@@ -95,7 +99,7 @@ public class ImageAnalysisService {
               "EVIDENCE_ANALYSIS",
               "증빙 사진 분석",
               "PROCESSING",
-              "증빙 사진을 분석하고 있습니다.",
+              photoProgress + "에서 손상이나 표시 등 눈으로 확인할 수 있는 내용을 분석하고 있습니다.",
               null));
       long startedAt = System.nanoTime();
       log.info("증빙 사진 모델 분석 시작. runId={}, caseId={}, evidenceId={}", runId, caseId, evidenceId);
@@ -118,7 +122,7 @@ public class ImageAnalysisService {
               "증빙 사진 분석",
               result.getStatus().name(),
               result.getStatus() == AgentResultStatus.COMPLETED
-                  ? "증빙 사진 분석을 완료했습니다."
+                  ? photoProgress + "에서 확인한 내용을 사건 검토 자료에 추가했습니다."
                   : result.getSummary(),
               result.getSafeErrorCode()));
     }
@@ -128,6 +132,10 @@ public class ImageAnalysisService {
   // 증빙자료 한 건을 분석. DB 변경은 짧게 처리하고 AI 응답은 트랜잭션 밖에서 기다림
   private EvidenceAnalysisResult analyzeEvidence(
       CaseEvidence evidence, long caseId, long evidenceId) {
+    var contentType = evidence.getContentType();
+    if (!"image/jpeg".equalsIgnoreCase(contentType) && !"image/png".equalsIgnoreCase(contentType)) {
+      return failed(caseId, evidenceId, "지원하지 않는 증빙 사진 형식입니다.", "INVALID_IMAGE_FORMAT");
+    }
     // 기존 설명이 없거나 공백뿐이면 최초 분석
     boolean firstAnalysis = !StringUtils.hasText(evidence.getDescription());
 
@@ -140,6 +148,7 @@ public class ImageAnalysisService {
       return failed(caseId, evidenceId, "증빙 사진 분석을 시작할 수 없습니다.", "EVIDENCE_ANALYSIS_NOT_STARTED");
     }
 
+    boolean saving = false;
     try {
       // DB에서 가져온 사진 데이터와 MIME 타입을 AI에 보내 설명을 받음
       String description =
@@ -149,6 +158,7 @@ public class ImageAnalysisService {
         throw new IllegalStateException("Image analysis returned no description");
       }
 
+      saving = true;
       int completed;
       // 최초 분석이면 사진 설명도 저장
       if (firstAnalysis) {
@@ -172,6 +182,8 @@ public class ImageAnalysisService {
       // 재분석의 새 설명은 반환만 하며, DB의 최초 설명은 유지. null은 오류 코드 없음
       return new EvidenceAnalysisResult(
           caseId, evidenceId, AgentResultStatus.COMPLETED, description, null);
+    } catch (OrchestratorRunCancelledException exception) {
+      throw exception;
     } catch (RuntimeException exception) {
       // AI 호출이나 완료 처리가 실패하면 DB 상태를 FAILED로 변경. 기존 설명은 유지
       // try문 위에서 발생한 권한 확인·분석 시작 오류는 이 catch에서 처리하지 않음
@@ -183,7 +195,13 @@ public class ImageAnalysisService {
           evidenceId,
           exception.getClass().getSimpleName());
       // 호출한 쪽에 실패 안내와 오류 코드를 전달
-      return failed(caseId, evidenceId, "증빙 사진 분석을 완료하지 못했습니다.", "EVIDENCE_ANALYSIS_FAILED");
+      var code =
+          !saving
+                  && OrchestratorFailure.AI_REQUEST_FAILED.equals(
+                      OrchestratorFailure.classify(exception, null))
+              ? OrchestratorFailure.AI_REQUEST_FAILED
+              : "EVIDENCE_ANALYSIS_FAILED";
+      return failed(caseId, evidenceId, "증빙 사진 분석을 완료하지 못했습니다.", code);
     }
   }
 
