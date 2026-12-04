@@ -20,7 +20,6 @@ public class OrchestratorRunResponse {
   List<RunStepResponse> steps;
   String caseSummary;
   String decisionReason;
-  List<CaseSummarySourceResponse> caseSummarySources;
   boolean retryable;
 
   public OrchestratorRunResponse(OrchestratorRun run) {
@@ -33,29 +32,16 @@ public class OrchestratorRunResponse {
 
   public OrchestratorRunResponse(
       OrchestratorRun run, List<AgentStepResult> steps, String caseSummary) {
-    this(run, steps, caseSummary, List.of());
+    this(run, steps, caseSummary, null);
   }
 
   public OrchestratorRunResponse(
-      OrchestratorRun run,
-      List<AgentStepResult> steps,
-      String caseSummary,
-      List<CaseSummarySourceResponse> caseSummarySources) {
-    this(run, steps, caseSummary, caseSummarySources, null);
-  }
-
-  public OrchestratorRunResponse(
-      OrchestratorRun run,
-      List<AgentStepResult> steps,
-      String caseSummary,
-      List<CaseSummarySourceResponse> caseSummarySources,
-      String decisionReason) {
+      OrchestratorRun run, List<AgentStepResult> steps, String caseSummary, String decisionReason) {
     this.decisionReason = decisionReason;
     retryable =
         "FAILED".equals(run.getOrchestratorRunsStatus())
             && OrchestratorFailure.isRetryable(run.getErrorMessage());
     this.caseSummary = caseSummary;
-    this.caseSummarySources = caseSummarySources;
     this.steps = steps.stream().map(RunStepResponse::new).toList();
     id = run.getId();
     caseId = run.getCaseId();

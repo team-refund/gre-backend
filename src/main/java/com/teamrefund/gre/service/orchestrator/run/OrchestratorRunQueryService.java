@@ -2,12 +2,10 @@ package com.teamrefund.gre.service.orchestrator.run;
 
 import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
-import com.teamrefund.gre.dto.response.orchestrator.CaseSummarySourceResponse;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.orchestrator.context.OrchestratorStateService;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -26,7 +24,16 @@ public class OrchestratorRunQueryService {
   private final JsonMapper jsonMapper;
 
   public String getCaseSummary(OrchestratorRun run) {
-    return getCaseReview(run).get("summary") instanceof String summary ? summary : null;
+    if (!(getCaseReview(run).get("summary") instanceof String summary)) {
+      return null;
+    }
+    return summary
+        .replaceAll("\\[([^\\]\\r\\n]+)\\]\\([^\\r\\n)]*\\)", "$1")
+        .replaceAll("(?i)https?://[^\\s<>]+", "")
+        .replaceAll(
+            "(?i)(?:내부[ \\t]*|DB[ \\t]*|출처[ \\t]*|사건[ \\t]*|이메일[ \\t]*|메일[ \\t]*|증빙[ \\t]*|메시지[ \\t]*|case[ \\t_]*|email[ \\t_]*|evidence[ \\t_]*|message[ \\t_]*|source[ \\t_]*)+IDs?[ \\t]*[:=#]?[ \\t]*(?:\\[[ \\t]*\\d+(?:[ \\t]*,[ \\t]*\\d+)*[ \\t]*\\]|\\d+(?:[ \\t]*,[ \\t]*\\d+)*)",
+            "")
+        .strip();
   }
 
   public String getDecisionReason(OrchestratorRun run) {
@@ -38,23 +45,6 @@ public class OrchestratorRunQueryService {
       return reason;
     }
     return null;
-  }
-
-  public List<CaseSummarySourceResponse> getCaseSummarySources(OrchestratorRun run) {
-    if (!(getCaseReview(run).get("verifiedFacts") instanceof List<?> facts)) {
-      return List.of();
-    }
-    var sources = new LinkedHashSet<CaseSummarySourceResponse>();
-    for (var value : facts) {
-      if (value instanceof Map<?, ?> fact
-          && fact.get("sourceType") instanceof String type
-          && ("EMAIL".equals(type) || "EVIDENCE".equals(type))
-          && fact.get("sourceId") instanceof String id
-          && id.matches("[1-9][0-9]{0,18}")) {
-        sources.add(new CaseSummarySourceResponse(type, id));
-      }
-    }
-    return List.copyOf(sources);
   }
 
   private Map<?, ?> getCaseReview(OrchestratorRun run) {

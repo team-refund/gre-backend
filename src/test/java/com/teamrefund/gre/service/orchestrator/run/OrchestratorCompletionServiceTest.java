@@ -79,7 +79,14 @@ class OrchestratorCompletionServiceTest {
             "summary",
             List.of(),
             null);
-    var result = new OrchestratorEngine.Result("DRAFT_EMAIL", "{}");
+    var json = JsonMapper.builder().build();
+    String summary = "Order and payment details.\n\nSeller response and refund status.";
+    var result =
+        new OrchestratorEngine.Result(
+            "DRAFT_EMAIL",
+            json.createObjectNode()
+                .set("caseReviewResult", json.createObjectNode().put("summary", summary))
+                .toString());
     result.setEmailDraft(draft);
     when(drafts.saveGeneratedDraft(draft)).thenReturn(24L);
     when(cases.updateStatus(7, 2, "WAITING_APPROVAL")).thenReturn(1);
@@ -99,7 +106,11 @@ class OrchestratorCompletionServiceTest {
             argThat(
                 snapshot ->
                     snapshot.contains("\"emailDraftId\":24")
-                        && !snapshot.contains("seller@example.com")));
+                        && !snapshot.contains("seller@example.com")
+                        && summary.equals(
+                            json.readTree(snapshot)
+                                .at("/result/caseReviewResult/summary")
+                                .asText())));
   }
 
   @Test

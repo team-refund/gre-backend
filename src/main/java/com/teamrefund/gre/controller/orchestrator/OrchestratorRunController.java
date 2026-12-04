@@ -40,7 +40,6 @@ public class OrchestratorRunController {
         run,
         runQueryService.getSteps(run),
         runQueryService.getCaseSummary(run),
-        runQueryService.getCaseSummarySources(run),
         runQueryService.getDecisionReason(run));
   }
 
