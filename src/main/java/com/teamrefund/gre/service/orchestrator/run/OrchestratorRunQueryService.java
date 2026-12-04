@@ -2,10 +2,12 @@ package com.teamrefund.gre.service.orchestrator.run;
 
 import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
+import com.teamrefund.gre.dto.response.orchestrator.CaseSummarySourceResponse;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.orchestrator.context.OrchestratorStateService;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -24,17 +26,45 @@ public class OrchestratorRunQueryService {
   private final JsonMapper jsonMapper;
 
   public String getCaseSummary(OrchestratorRun run) {
-    if (!"COMPLETED".equals(run.getOrchestratorRunsStatus()) || run.getResultData() == null) {
-      return null;
-    }
+    return getCaseReview(run).get("summary") instanceof String summary ? summary : null;
+  }
 
-    // 완료된 Run의 저장 결과에서 화면에 표시할 사건 요약을 꺼냅니다.
-    var snapshot = readSnapshot(run);
-    if (!(snapshot.get("result") instanceof Map<?, ?> result)
-        || !(result.get("caseReviewResult") instanceof Map<?, ?> review)) {
-      return null;
+  public String getDecisionReason(OrchestratorRun run) {
+    if ("COMPLETED".equals(run.getOrchestratorRunsStatus())
+        && run.getResultData() != null
+        && readSnapshot(run).get("result") instanceof Map<?, ?> result
+        && result.get("decision") instanceof Map<?, ?> decision
+        && decision.get("reason") instanceof String reason) {
+      return reason;
     }
-    return review.get("summary") instanceof String summary ? summary : null;
+    return null;
+  }
+
+  public List<CaseSummarySourceResponse> getCaseSummarySources(OrchestratorRun run) {
+    if (!(getCaseReview(run).get("verifiedFacts") instanceof List<?> facts)) {
+      return List.of();
+    }
+    var sources = new LinkedHashSet<CaseSummarySourceResponse>();
+    for (var value : facts) {
+      if (value instanceof Map<?, ?> fact
+          && fact.get("sourceType") instanceof String type
+          && ("EMAIL".equals(type) || "EVIDENCE".equals(type))
+          && fact.get("sourceId") instanceof String id
+          && id.matches("[1-9][0-9]{0,18}")) {
+        sources.add(new CaseSummarySourceResponse(type, id));
+      }
+    }
+    return List.copyOf(sources);
+  }
+
+  private Map<?, ?> getCaseReview(OrchestratorRun run) {
+    if ("COMPLETED".equals(run.getOrchestratorRunsStatus())
+        && run.getResultData() != null
+        && readSnapshot(run).get("result") instanceof Map<?, ?> result
+        && result.get("caseReviewResult") instanceof Map<?, ?> review) {
+      return review;
+    }
+    return Map.of();
   }
 
   public List<AgentStepResult> getSteps(OrchestratorRun run) {

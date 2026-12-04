@@ -5,6 +5,7 @@ import com.teamrefund.gre.dto.response.orchestrator.RunStepResponse;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunQueryService;
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -82,8 +83,13 @@ public class OrchestratorEventService {
 
   /** 내부 도구 정보와 예외 원문을 제외하고 화면용 DTO와 허용된 오류 코드로 변환합니다. */
   private RunProgressResponse createResponse(OrchestratorRun run) {
-    var steps = queries.getSteps(run).stream().map(RunStepResponse::new).toList();
+    boolean completed = "COMPLETED".equals(run.getOrchestratorRunsStatus());
+    List<RunStepResponse> steps =
+        completed ? List.of() : queries.getSteps(run).stream().map(RunStepResponse::new).toList();
     var response = new RunProgressResponse(run, steps);
+    if (completed) {
+      response.setCaseSummary(queries.getCaseSummary(run));
+    }
     if ("FAILED".equals(run.getOrchestratorRunsStatus())) {
       var error = run.getErrorMessage();
       response.setSafeErrorCode(

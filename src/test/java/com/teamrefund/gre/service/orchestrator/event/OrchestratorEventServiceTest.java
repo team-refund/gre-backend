@@ -97,12 +97,16 @@ class OrchestratorEventServiceTest {
   @Test
   void reconnectToCompletedRunReceivesCurrentSnapshotAndCloses() throws Exception {
     run.setOrchestratorRunsStatus("COMPLETED");
+    when(queries.getCaseSummary(run)).thenReturn("Final case summary");
     var response =
         mvc.perform(get("/api/orchestrator-runs/11/events").principal(() -> "test1"))
             .andExpect(request().asyncStarted())
             .andReturn();
     mvc.perform(asyncDispatch(response)).andExpect(status().isOk());
-    assertThat(response.getResponse().getContentAsString()).contains("COMPLETED", "run-updated");
+    assertThat(response.getResponse().getContentAsString())
+        .contains(
+            "COMPLETED", "run-updated", "\"caseSummary\":\"Final case summary\"", "\"steps\":[]")
+        .doesNotContain("Safe summary");
   }
 
   @Test
