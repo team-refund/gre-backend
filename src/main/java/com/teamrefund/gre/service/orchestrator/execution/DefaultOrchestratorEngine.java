@@ -16,8 +16,11 @@ import com.teamrefund.gre.ai.review.CaseReviewResult;
 import com.teamrefund.gre.exception.AiResponseException;
 import com.teamrefund.gre.exception.OrchestratorExecutionException;
 import com.teamrefund.gre.exception.OrchestratorFailure;
+import com.teamrefund.gre.exception.OrchestratorToolFailureException;
 import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextService;
 import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
+import com.teamrefund.gre.tool.policy.PolicyReviewTools;
+import com.teamrefund.gre.tool.review.CaseReviewTools;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
@@ -44,6 +47,8 @@ public class DefaultOrchestratorEngine implements OrchestratorEngine {
   private final JsonMapper jsonMapper;
   private final OrchestratorRunService runs;
   private final EmailDraftAgent emailDraftAgent;
+  private final CaseReviewTools caseReviewTools;
+  private final PolicyReviewTools policyReviewTools;
 
   @Override
   public Result execute(
@@ -71,8 +76,21 @@ public class DefaultOrchestratorEngine implements OrchestratorEngine {
 
     // 지휘자 모델은 필요한 도구를 호출한 뒤 다음 행동을 제안합니다.
     var decision = decisionModel.decide(state, systemPrompt, toolContext);
-    var review = state.getCaseReviewResult();
     validation.validateDecision(state, decision);
+    if (decision.getNextAction() == NextAction.REVIEW_POLICY) {
+      try {
+        caseReviewTools.reviewCase(toolContext);
+        policyReviewTools.reviewPolicy(toolContext);
+      } catch (OrchestratorToolFailureException exception) {
+        throw new OrchestratorExecutionException(exception.getSafeErrorCode());
+      }
+      decision = decisionModel.decide(state, systemPrompt, toolContext);
+      validation.validateDecision(state, decision);
+      if (decision.getNextAction() == NextAction.REVIEW_POLICY) {
+        throw new AiResponseException("Policy review cannot be the final Run action");
+      }
+    }
+    var review = state.getCaseReviewResult();
 
     // 모델이 초안을 제안해도 최신 발송 상태를 다시 확인해 중복 초안 생성을 막습니다.
     if (decision.getNextAction() == NextAction.DRAFT_EMAIL
