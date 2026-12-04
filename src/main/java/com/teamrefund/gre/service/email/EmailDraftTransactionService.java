@@ -100,11 +100,7 @@ public class EmailDraftTransactionService {
     }
     drafts.updateDraftStatus(draftId, EmailDraftStatus.DRAFT);
     transitionCase(draft, WAITING_SEND, WAITING_APPROVAL, "이메일 승인이 취소되어 다시 승인을 기다리고 있습니다.");
-    var reopened = drafts.findOwnedDraft(draftId, loginId);
-    return new EmailDraftDetailResult(
-        reopened,
-        drafts.findAttachmentEvidenceIds(draftId),
-        drafts.findCaseEvidences(reopened.getCaseId()));
+    return loadDraftDetail(loginId, draftId);
   }
 
   @Transactional
@@ -127,11 +123,15 @@ public class EmailDraftTransactionService {
     if (draft.getStatus() == EmailDraftStatus.FINALIZED) {
       transitionCase(draft, WAITING_SEND, WAITING_APPROVAL, "이메일 초안이 수정되어 다시 승인을 기다리고 있습니다.");
     }
-    var updated = drafts.findOwnedDraft(draftId, loginId);
+    return loadDraftDetail(loginId, draftId);
+  }
+
+  private EmailDraftDetailResult loadDraftDetail(String loginId, long draftId) {
+    var draft = drafts.findOwnedDraft(draftId, loginId);
     return new EmailDraftDetailResult(
-        updated,
+        draft,
         drafts.findAttachmentEvidenceIds(draftId),
-        drafts.findCaseEvidences(updated.getCaseId()));
+        drafts.findCaseEvidences(draft.getCaseId()));
   }
 
   private void applyContent(EmailDraftRow draft, EmailDraftContentRequest request) {
@@ -160,11 +160,6 @@ public class EmailDraftTransactionService {
   }
 
   /** 승인된 초안의 발송을 선점하고 반복 요청에는 기존 시도를 반환합니다. */
-  @Transactional
-  public SendClaim claimSend(String loginId, long draftId, String requestKey) {
-    return claimSend(loginId, draftId, requestKey, null);
-  }
-
   @Transactional
   public SendClaim claimSend(
       String loginId, long draftId, String requestKey, String replyThreadId) {
