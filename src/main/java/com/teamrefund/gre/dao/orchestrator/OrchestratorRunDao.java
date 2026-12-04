@@ -51,4 +51,8 @@ public interface OrchestratorRunDao {
 
   // 실행이 실패하면 이전 진행 결과를 유지하고 정제된 오류 메시지를 기록한다.
   int markFailed(@Param("runId") long runId, @Param("errorMessage") String errorMessage);
+
+  boolean lockAndCheckActiveRuns(@Param("caseId") long caseId);
+
+  int deleteByCaseId(@Param("caseId") long caseId);
 }

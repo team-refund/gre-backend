@@ -46,4 +46,9 @@
         SELECT COUNT(*) FROM case_status_histories history JOIN cases ON cases.id = history.case_id
         WHERE history.case_id = #{caseId} AND cases.user_id = #{userId}
     </select>
+
+    <delete id="deleteByCaseId">
+        DELETE FROM case_status_histories
+        WHERE case_id = #{caseId}
+    </delete>
 </mapper>

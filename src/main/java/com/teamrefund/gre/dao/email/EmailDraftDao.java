@@ -75,4 +75,6 @@ public interface EmailDraftDao {
       @Param("gmailMessageId") String gmailMessageId,
       @Param("gmailThreadId") String gmailThreadId,
       @Param("errorCode") String errorCode);
+
+  int deleteByCaseId(@Param("caseId") long caseId);
 }
