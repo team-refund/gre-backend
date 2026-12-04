@@ -38,6 +38,7 @@
         <id property="attemptId" column="id"/>
         <result property="messageId" column="message_id"/>
         <result property="draftId" column="email_draft_id"/>
+        <result property="attemptCount" column="attempt_count"/>
         <result property="status" column="email_send_attempts_status"/>
         <result property="messageIdHeader" column="message_id_header"/>
         <result property="gmailMessageId" column="gmail_message_id"/>
@@ -138,7 +139,8 @@
     <select id="findAttempt" resultMap="attempt">
         SELECT attempt.id, attempt.email_draft_id, attempt.email_send_attempts_status,
                attempt.gmail_message_id, attempt.gmail_thread_id, attempt.sent_at,
-               attempt.error_message, attempt.message_id_header, message.id AS message_id
+               attempt.error_message, attempt.message_id_header, attempt.attempt_count,
+               message.id AS message_id
         FROM email_send_attempts AS attempt
         JOIN email_drafts AS draft ON draft.id = attempt.email_draft_id
         LEFT JOIN case_email_threads AS thread
@@ -159,6 +161,18 @@
         WHERE id = #{draftId} AND email_drafts_status = 'FINALIZED'
         ON CONFLICT DO NOTHING
     </insert>
+
+    <update id="reserveRetry">
+        UPDATE email_send_attempts
+        SET email_send_attempts_status = 'SENDING',
+            gmail_connection_id = #{connectionId},
+            attempt_count = attempt_count + 1,
+            error_message = NULL,
+            updated_at = now()
+        WHERE id = #{attemptId}
+          AND attempt_count = #{attemptCount}
+          AND email_send_attempts_status = 'FAILED'
+    </update>
 
     <select id="existsOwnedDraft" resultType="boolean">
         SELECT EXISTS (

@@ -139,12 +139,13 @@ public class EmailDraftController {
       @PathVariable("draftId") Long draftId,
       @Valid @RequestBody(required = false) EmailSendRequest request) {
     var key = request == null ? null : request.getRequestKey();
+    var threadId = request == null ? null : request.getReplyThreadId();
+    var retryAttemptCount = request == null ? null : request.getRetryAttemptCount();
     var attempt =
-        sendService.send(
-            principal.getName(),
-            draftId,
-            key == null || key.isBlank() ? null : key,
-            request == null ? null : request.getReplyThreadId());
+        retryAttemptCount == null
+            ? sendService.send(
+                principal.getName(), draftId, key == null || key.isBlank() ? null : key, threadId)
+            : sendService.retry(principal.getName(), draftId, threadId, retryAttemptCount);
     var status =
         attempt.getStatus() == EmailSendStatus.SENDING ? HttpStatus.ACCEPTED : HttpStatus.OK;
     return ResponseEntity.status(status).body(new EmailSendAttemptResponse(attempt));

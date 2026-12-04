@@ -70,6 +70,11 @@ public interface EmailDraftDao {
       @Param("requestKey") String requestKey,
       @Param("messageIdHeader") String messageIdHeader);
 
+  int reserveRetry(
+      @Param("attemptId") long attemptId,
+      @Param("attemptCount") int attemptCount,
+      @Param("connectionId") long connectionId);
+
   void updateDraftStatus(@Param("draftId") long draftId, @Param("status") EmailDraftStatus status);
 
   int updateAttempt(

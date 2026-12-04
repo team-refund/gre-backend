@@ -163,16 +163,32 @@ public class EmailDraftTransactionService {
   @Transactional
   public SendClaim claimSend(
       String loginId, long draftId, String requestKey, String replyThreadId) {
+    return claimSend(loginId, draftId, requestKey, replyThreadId, null);
+  }
+
+  @Transactional
+  public SendClaim claimSend(
+      String loginId,
+      long draftId,
+      String requestKey,
+      String replyThreadId,
+      Integer retryAttemptCount) {
     var caseStatus = lockOwnedCaseStatus(loginId, draftId);
     var draft = requireLockedDraft(loginId, draftId);
     var existing = drafts.findAttempt(draftId);
-    if (existing != null) {
+    if (existing != null
+        && (retryAttemptCount == null
+            || existing.getStatus() != EmailSendStatus.FAILED
+            || existing.getAttemptCount() != retryAttemptCount)) {
       return new SendClaim(existing, null, null, List.of());
     }
     if (draft.getStatus() != EmailDraftStatus.FINALIZED) {
       throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
     }
     if (Set.of("ANALYZING", "RESOLVED", "CLOSED").contains(caseStatus)) {
+      throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
+    }
+    if (existing == null && retryAttemptCount != null) {
       throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
     }
     validateContent(draft);
@@ -186,14 +202,16 @@ public class EmailDraftTransactionService {
         || connection.getGoogleEmail() == null) {
       throw new BusinessException(ErrorCode.GMAIL_NOT_CONNECTED);
     }
+    var targetThreadId =
+        replyThreadId != null || existing == null ? replyThreadId : existing.getGmailThreadId();
     GmailReplyTarget replyTarget = null;
-    if (replyThreadId != null) {
+    if (targetThreadId != null) {
       var matches =
           caseEmails.findReplyTargets(
               draft.getCaseId(),
               connection.getId(),
               draft.getRecipientEmail(),
-              replyThreadId,
+              targetThreadId,
               1,
               0);
       if (matches.isEmpty()) {
@@ -201,9 +219,16 @@ public class EmailDraftTransactionService {
       }
       replyTarget = matches.getFirst();
     }
-    var key = requestKey == null ? UUID.randomUUID().toString() : requestKey;
-    var messageId = "<" + UUID.randomUUID() + "@mail.gre.invalid>";
-    if (drafts.insertSendAttempt(draftId, connection.getId(), key, messageId) != 1) {
+    int reserved;
+    if (existing == null) {
+      var key = requestKey == null ? UUID.randomUUID().toString() : requestKey;
+      var messageId = "<" + UUID.randomUUID() + "@mail.gre.invalid>";
+      reserved = drafts.insertSendAttempt(draftId, connection.getId(), key, messageId);
+    } else {
+      reserved =
+          drafts.reserveRetry(existing.getAttemptId(), retryAttemptCount, connection.getId());
+    }
+    if (reserved != 1) {
       throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
     }
     return new SendClaim(
@@ -258,7 +283,8 @@ public class EmailDraftTransactionService {
         failure == ErrorCode.EMAIL_SEND_UNCONFIRMED
             ? EmailSendStatus.UNKNOWN
             : EmailSendStatus.FAILED;
-    updateSendAttempt(claim.attempt().getAttemptId(), status, null, null, failure.name());
+    var replyThreadId = claim.replyTarget() == null ? null : claim.replyTarget().threadId();
+    updateSendAttempt(claim.attempt().getAttemptId(), status, null, replyThreadId, failure.name());
     return drafts.findAttempt(claim.draft().getId());
   }
 

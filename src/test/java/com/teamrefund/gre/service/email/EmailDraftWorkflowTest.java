@@ -136,6 +136,31 @@ class EmailDraftWorkflowTest {
   }
 
   @Test
+  void retryClaimsOnlyTheFailedAttemptSeenByTheUser() {
+    var draft = draft();
+    draft.setStatus(EmailDraftStatus.FINALIZED);
+    var connection = new GmailConnection();
+    connection.setId(3L);
+    connection.setStatus(GmailConnectionStatus.CONNECTED);
+    connection.setGoogleEmail("buyer@example.test");
+    var failed = attempt(EmailSendStatus.FAILED);
+    failed.setAttemptId(4L);
+    failed.setAttemptCount(2);
+    var sending = attempt(EmailSendStatus.SENDING);
+    when(dao.lockOwnedDraft(DRAFT_ID, LOGIN_ID)).thenReturn(draft);
+    when(dao.findAttempt(DRAFT_ID)).thenReturn(failed, failed, sending);
+    when(connections.getConnection(LOGIN_ID)).thenReturn(connection);
+    when(dao.reserveRetry(4L, 2, 3L)).thenReturn(1);
+
+    assertThat(transactions.claimSend(LOGIN_ID, DRAFT_ID, null, null, 1).shouldSend()).isFalse();
+    var claim = transactions.claimSend(LOGIN_ID, DRAFT_ID, null, null, 2);
+
+    assertThat(claim.shouldSend()).isTrue();
+    assertThat(claim.attempt()).isSameAs(sending);
+    verify(dao).reserveRetry(4L, 2, 3L);
+  }
+
+  @Test
   void sendRejectsAnUnapprovedDraftBeforeCallingGmail() {
     when(dao.lockOwnedDraft(DRAFT_ID, LOGIN_ID)).thenReturn(draft());
     var gmail = mock(GmailSendService.class);
