@@ -64,16 +64,22 @@ public class CommunityPostDraftService {
   // 사건 자료 없이 본문을 다듬거나 기존 결과에 수정 요청을 반영
   public PostDraftResponse polishDraft(
       String boardType, String currentContent, String instructions) {
-    String content;
     try {
-      content = communityPostDraftAgent.polish(boardType, currentContent, instructions);
+      var result = communityPostDraftAgent.polish(boardType, currentContent, instructions);
+      // AI가 처리 설명까지 반환했는지 확인. 본문은 아래 toDraftResponse에서 확인
+      if (result == null || !StringUtils.hasText(result.getSummary())) {
+        throw new BusinessException(ErrorCode.COMMUNITY_POST_DRAFT_GENERATION_FAILED);
+      }
+      var response = toDraftResponse(result.getContent());
+      // 프론트에서 본문 미리보기와 채팅 답변을 따로 표시할 수 있도록 함께 반환
+      response.setSummary(result.getSummary());
+      return response;
     } catch (RuntimeException cause) {
       // AI 호출 중 발생한 예외를 글쓰기 AI 실패로 변환
       var failure = new BusinessException(ErrorCode.COMMUNITY_POST_DRAFT_GENERATION_FAILED);
       failure.initCause(cause);
       throw failure;
     }
-    return toDraftResponse(content);
   }
 
   // AI 응답에 본문이 있는지 확인하고 글쓰기 화면에서 미리 볼 초안으로 반환
