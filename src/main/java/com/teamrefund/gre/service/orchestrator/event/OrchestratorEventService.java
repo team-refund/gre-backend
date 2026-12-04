@@ -60,7 +60,7 @@ public class OrchestratorEventService {
       try {
         subscription.emitter.send(SseEmitter.event().comment("keepalive"));
       } catch (IOException | RuntimeException exception) {
-        close(runId, subscription);
+        remove(runId, subscription);
       }
     }
   }
@@ -68,14 +68,23 @@ public class OrchestratorEventService {
   private void send(long runId, Subscription subscription) {
     // 초기 전송·진행 알림·하트비트가 같은 연결에 동시에 쓰이지 않도록 직렬화합니다.
     synchronized (subscription) {
+      OrchestratorRun run;
+      RunProgressResponse response;
       try {
-        var run = queries.getRun(subscription.loginId, runId);
-        var response = createResponse(run);
+        run = queries.getRun(subscription.loginId, runId);
+        response = createResponse(run);
+      } catch (RuntimeException exception) {
+        close(runId, subscription);
+        return;
+      }
+
+      try {
         subscription.emitter.send(SseEmitter.event().name("run-updated").data(response));
-        if (Set.of("COMPLETED", "FAILED", "CANCELLED").contains(run.getOrchestratorRunsStatus())) {
-          close(runId, subscription);
-        }
       } catch (IOException | RuntimeException exception) {
+        remove(runId, subscription);
+        return;
+      }
+      if (Set.of("COMPLETED", "FAILED", "CANCELLED").contains(run.getOrchestratorRunsStatus())) {
         close(runId, subscription);
       }
     }
@@ -112,7 +121,11 @@ public class OrchestratorEventService {
   private void close(long runId, Subscription subscription) {
     // 초기 전송에서 핸들러 연결 전에 완료되어도 구독은 즉시 제거합니다.
     remove(runId, subscription);
-    subscription.emitter.complete();
+    try {
+      subscription.emitter.complete();
+    } catch (IllegalStateException ignored) {
+      // 응답 완료와 클라이언트 연결 종료가 겹치면 서블릿 비동기 요청이 이미 닫혀 있을 수 있습니다.
+    }
   }
 
   private void remove(long runId, Subscription subscription) {

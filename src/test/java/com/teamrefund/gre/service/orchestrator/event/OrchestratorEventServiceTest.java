@@ -12,11 +12,13 @@ import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunQueryService;
 import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
+import java.io.IOException;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 class OrchestratorEventServiceTest {
   private final OrchestratorRunQueryService queries = mock(OrchestratorRunQueryService.class);
@@ -92,6 +94,59 @@ class OrchestratorEventServiceTest {
     events.publish(11);
     events.heartbeat();
     verifyNoInteractions(queries);
+  }
+
+  @Test
+  void disconnectedSubscriberIsRemovedWithoutCompletingItsAsyncContext() throws IOException {
+    try (var emitters = mockConstruction(SseEmitter.class)) {
+      var emitter = events.subscribe("test1", 11);
+      doThrow(new IOException("Connection closed"))
+          .when(emitter)
+          .send(any(SseEmitter.SseEventBuilder.class));
+      doThrow(new IllegalStateException("Async context already closed")).when(emitter).complete();
+
+      assertThatCode(() -> events.publish(11)).doesNotThrowAnyException();
+
+      verify(emitter, never()).complete();
+      clearInvocations(queries, emitter);
+      events.publish(11);
+      events.heartbeat();
+      verifyNoInteractions(queries, emitter);
+    }
+  }
+
+  @Test
+  void closesSubscriptionWhenRunLookupFails() {
+    try (var emitters = mockConstruction(SseEmitter.class)) {
+      var emitter = events.subscribe("test1", 11);
+      when(queries.getRun("test1", 11)).thenThrow(new IllegalStateException("Run lookup failed"));
+      clearInvocations(emitter);
+
+      assertThatCode(() -> events.publish(11)).doesNotThrowAnyException();
+
+      verify(emitter).complete();
+      verifyNoMoreInteractions(emitter);
+      clearInvocations(queries, emitter);
+      events.publish(11);
+      events.heartbeat();
+      verifyNoInteractions(queries, emitter);
+    }
+  }
+
+  @Test
+  void terminalSnapshotToleratesConcurrentAsyncContextClosure() {
+    try (var emitters = mockConstruction(SseEmitter.class)) {
+      var emitter = events.subscribe("test1", 11);
+      doThrow(new IllegalStateException("Async context already closed")).when(emitter).complete();
+      run.setOrchestratorRunsStatus("COMPLETED");
+
+      assertThatCode(() -> events.publish(11)).doesNotThrowAnyException();
+
+      verify(emitter).complete();
+      clearInvocations(queries, emitter);
+      events.publish(11);
+      verifyNoInteractions(queries, emitter);
+    }
   }
 
   @Test
