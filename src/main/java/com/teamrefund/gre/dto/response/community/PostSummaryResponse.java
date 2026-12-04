@@ -9,6 +9,7 @@ public class PostSummaryResponse {
   private Long postId;
   private String boardType; // 게시글이 속한 게시판 종류(FREE, QUESTIONS, DISPUTES)
   private String title;
+  private String contentPreview; // 게시글 목록에서 한 줄로 표시할 본문 미리보기
   private String questionStatus; // 질문게시판의 진행 상태
   private Long authorId;
   private Integer viewCount; // 게시글 조회수
