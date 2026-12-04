@@ -13,4 +13,8 @@ public interface EmailDraftMessageDao {
   // 기존 초안의 ID를 emailDraftId에 담아 사용자 요청 또는 AI 답변 한 건을 저장한다.
   // DB가 생성한 메시지 자체의 ID를 message.id에 설정한다. AI 답변의 ID는 assistantMessageId로 보낸다.
   int insert(EmailDraftMessage message);
+
+  int deleteEmbeddingsByCaseId(@Param("caseId") long caseId);
+
+  int deleteByCaseId(@Param("caseId") long caseId);
 }

@@ -13,4 +13,6 @@ public interface GmailThreadLinkDao {
 
   // 같은 사건에 이미 연결된 스레드면 0을 반환한다.
   int insert(CaseEmailThread thread);
+
+  int deleteByCaseId(@Param("caseId") long caseId);
 }

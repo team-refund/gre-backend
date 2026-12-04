@@ -4,8 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
-import com.teamrefund.gre.ai.policy.PolicyReviewRequest;
 import com.teamrefund.gre.dao.policy.PolicyRagResultDao;
 import com.teamrefund.gre.dto.response.policy.PolicyRagResponse.SearchStatus;
 import com.teamrefund.gre.exception.BusinessException;
@@ -40,7 +38,8 @@ class PolicyReviewFlowTest {
             });
     PolicyReviewAgent agent = createAgent(searchTool, dao, false);
 
-    assertEquals(15L, agent.reviewAndSave("case analysis"));
+    var review = agent.reviewPolicy("case analysis");
+    assertEquals(15L, agent.saveReviewResult(review, 42L).getPolicyRagResultId());
     verify(vectorStore, times(1)).similaritySearch(any(SearchRequest.class));
     verify(dao, times(1)).insert(any());
   }
@@ -54,7 +53,9 @@ class PolicyReviewFlowTest {
     PolicyRagResultDao dao = mock(PolicyRagResultDao.class);
     PolicyReviewAgent agent = createAgent(searchTool, dao, true);
 
-    assertThrows(BusinessException.class, () -> agent.reviewAndSave("case analysis"));
+    assertThrows(
+        BusinessException.class,
+        () -> agent.saveReviewResult(agent.reviewPolicy("case analysis"), 42L));
     verifyNoInteractions(dao);
   }
 
@@ -78,7 +79,7 @@ class PolicyReviewFlowTest {
     assertTrue(completed.isCompleted());
     assertEquals(1, chunks.size());
     assertEquals(1, result.size());
-    assertEquals(chunk.getId(), result.getFirst().get("chunkId"));
+    assertEquals("C1", result.getFirst().get("chunkId"));
     assertTrue(searchTool.searchPolicy("another query", context).isEmpty());
     verify(vectorStore, times(1)).similaritySearch(any(SearchRequest.class));
   }
@@ -117,13 +118,11 @@ class PolicyReviewFlowTest {
           "evidenceGaps": "return request"
         }
         """
-            .formatted(chunk.getId());
+            .formatted("C1");
     PolicyReviewAgent agent = createAgent(searchTool, dao, false, modelJson);
 
-    var result =
-        agent.reviewAndSave(
-            new PolicyReviewRequest("case analysis", "EBAY"),
-            new AgentExecutionContext(null, 42L, "policy", null));
+    var review = agent.reviewPolicy("case analysis");
+    var result = agent.saveReviewResult(review, 42L);
 
     assertEquals(42L, result.getCaseId());
     assertEquals(16L, result.getPolicyRagResultId());
@@ -135,6 +134,29 @@ class PolicyReviewFlowTest {
     assertEquals("return deadline", result.getReviews().getFirst().getMissingInformation());
     assertEquals("return request", result.getEvidenceGaps());
     verify(dao, times(1)).insert(any());
+  }
+
+  @Test
+  void unknownChunkAliasCannotBeSaved() throws Exception {
+    VectorStore vectorStore = mock(VectorStore.class);
+    when(vectorStore.similaritySearch(any(SearchRequest.class)))
+        .thenReturn(List.of(new Document("policy text")));
+    PolicyRagResultDao dao = mock(PolicyRagResultDao.class);
+    var agent =
+        createAgent(
+            new PolicySearchTool(vectorStore, 0.0, 5),
+            dao,
+            false,
+            """
+            {"searchStatus":"EVIDENCE_SUFFICIENT","reviews":[
+              {"chunkId":"C2","applicability":"APPLICABLE","reason":"reason"}
+            ]}
+            """);
+
+    assertThrows(
+        BusinessException.class,
+        () -> agent.saveReviewResult(agent.reviewPolicy("case analysis"), 42L));
+    verifyNoInteractions(dao);
   }
 
   private PolicyReviewAgent createAgent(

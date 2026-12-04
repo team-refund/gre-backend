@@ -44,4 +44,6 @@ public interface CaseEvidenceDao {
       @Param("caseId") long caseId,
       @Param("evidenceId") long evidenceId,
       @Param("analysisStatus") String analysisStatus);
+
+  int deleteByCaseId(@Param("caseId") long caseId);
 }

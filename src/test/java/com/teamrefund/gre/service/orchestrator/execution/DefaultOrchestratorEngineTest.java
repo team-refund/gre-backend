@@ -1,13 +1,27 @@
 package com.teamrefund.gre.service.orchestrator.execution;
 
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.teamrefund.gre.ai.EmailDraftAgent;
-import com.teamrefund.gre.ai.analysis.EvidenceAnalysisRequest;
 import com.teamrefund.gre.ai.email.EmailDraftResult;
-import com.teamrefund.gre.ai.orchestrator.*;
+import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
+import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
+import com.teamrefund.gre.ai.orchestrator.CaseContext;
+import com.teamrefund.gre.ai.orchestrator.NextAction;
+import com.teamrefund.gre.ai.orchestrator.OrchestratorDecision;
+import com.teamrefund.gre.ai.orchestrator.OrchestratorDecisionModel;
+import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
+import com.teamrefund.gre.ai.orchestrator.OrchestratorToolContext;
+import com.teamrefund.gre.ai.orchestrator.RequiredInformation;
 import com.teamrefund.gre.ai.policy.PolicyReviewResult;
 import com.teamrefund.gre.ai.policy.PolicySearchStatus;
 import com.teamrefund.gre.ai.review.CaseReviewResult;
@@ -15,9 +29,7 @@ import com.teamrefund.gre.exception.OrchestratorExecutionException;
 import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextService;
 import com.teamrefund.gre.service.orchestrator.policy.OrchestratorPolicyService;
 import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
-import com.teamrefund.gre.tool.image.ImageAnalysisTools;
 import com.teamrefund.gre.tool.policy.PolicyReviewTools;
-import com.teamrefund.gre.tool.review.CaseReviewTools;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -29,7 +41,6 @@ import tools.jackson.databind.json.JsonMapper;
 class DefaultOrchestratorEngineTest {
   private final OrchestratorDecisionModel model = mock(OrchestratorDecisionModel.class);
   private final OrchestratorContextService contexts = mock(OrchestratorContextService.class);
-  private final ImageAnalysisTools imageTools = mock(ImageAnalysisTools.class);
   private final EmailDraftAgent emailAgent = mock(EmailDraftAgent.class);
   private final DefaultOrchestratorEngine engine =
       new DefaultOrchestratorEngine(
@@ -38,7 +49,6 @@ class DefaultOrchestratorEngineTest {
           new OrchestratorValidationService(),
           JsonMapper.builder().build(),
           mock(OrchestratorRunService.class),
-          imageTools,
           emailAgent);
 
   private OrchestratorState state() {
@@ -63,25 +73,25 @@ class DefaultOrchestratorEngineTest {
   }
 
   @Test
-  void analyzesPhotosBeforeModelCanReviewTheCase() {
+  void modelCanDecideBeforeAnalyzingAvailablePhotos() {
     var state = state();
     when(contexts.findPhotosNeedingAnalysis(state)).thenReturn(List.of(9L));
+    var question = new RequiredInformation("order", "Order?", "TEXT", List.of(), true);
     when(model.decide(eq(state), anyString(), any()))
-        .thenReturn(
-            new OrchestratorDecision(
-                NextAction.FINISH_RUN, "Reviewed", List.of(), List.of(), null));
+        .thenAnswer(
+            call -> {
+              assertThat(state.getUnanalyzedPhotoIds()).containsExactly(9L);
+              assertThat(state.getEvidenceAnalysisResults()).isEmpty();
+              return new OrchestratorDecision(
+                  NextAction.REQUEST_USER_INFO,
+                  "Missing order",
+                  List.of(),
+                  List.of(question),
+                  null);
+            });
 
-    assertThatThrownBy(() -> engine.execute(state, "prompt", step -> {}))
-        .hasMessageContaining("without calling the case review tool");
-
-    var order = inOrder(imageTools, model);
-    order
-        .verify(imageTools)
-        .analyzeEvidenceImage(
-            argThat(
-                (EvidenceAnalysisRequest request) -> request.getEvidenceIds().equals(List.of(9L))),
-            any());
-    order.verify(model).decide(eq(state), eq("prompt"), any());
+    assertThat(engine.execute(state, "prompt", step -> {}).getNextAction())
+        .isEqualTo("REQUEST_USER_INFO");
   }
 
   @Test
@@ -102,9 +112,9 @@ class DefaultOrchestratorEngineTest {
         .thenAnswer(
             call -> {
               ToolContext context = call.getArgument(2);
-              assertThat(context.getContext().get(CaseReviewTools.LOGIN_ID)).isEqualTo("test1");
-              ((CaseReviewTools.ResultConsumer) context.getContext().get(CaseReviewTools.RESULT))
-                  .accept(analysis);
+              assertThat(OrchestratorToolContext.find(context).orElseThrow().getLoginId())
+                  .isEqualTo("test1");
+              OrchestratorToolContext.find(context).orElseThrow().acceptCaseReviewResult(analysis);
               var policyService = mock(OrchestratorPolicyService.class);
               when(policyService.review(state))
                   .thenReturn(
@@ -129,6 +139,49 @@ class DefaultOrchestratorEngineTest {
     assertThat(steps)
         .extracting(AgentStepResult::getStatus)
         .containsExactly("PROCESSING", "PROCESSING", "COMPLETED", "COMPLETED");
+  }
+
+  @Test
+  void caseReviewRefreshClearsPolicyResultBeforeReturningDecision() {
+    var state = state();
+    var previousPolicy =
+        new PolicyReviewResult(
+            7L,
+            3L,
+            PolicySearchStatus.POLICY_NOT_FOUND,
+            "No policy",
+            List.of(),
+            List.of(),
+            null,
+            List.of());
+    var refreshedReview =
+        new CaseReviewResult(
+            7L,
+            AgentResultStatus.COMPLETED,
+            "Refreshed",
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            null);
+    state.setPolicyReviewResult(previousPolicy);
+    when(model.decide(eq(state), anyString(), any()))
+        .thenAnswer(
+            call -> {
+              ToolContext context = call.getArgument(2);
+              OrchestratorToolContext.find(context)
+                  .orElseThrow()
+                  .acceptCaseReviewResult(refreshedReview);
+              assertThat(state.getPolicyReviewResult()).isNull();
+              return new OrchestratorDecision(
+                  NextAction.REQUEST_USER_INFO, "Missing order", List.of(), List.of(), null);
+            });
+
+    var result = engine.execute(state, "prompt", step -> {});
+
+    assertThat(state.getCaseReviewResult()).isSameAs(refreshedReview);
+    assertThat(result.getResultData()).doesNotContain("policyReviewResult");
   }
 
   @Test
@@ -329,8 +382,9 @@ class DefaultOrchestratorEngineTest {
         .thenAnswer(
             call -> {
               ToolContext context = call.getArgument(2);
-              ((CaseReviewTools.ResultConsumer) context.getContext().get(CaseReviewTools.RESULT))
-                  .accept(
+              OrchestratorToolContext.find(context)
+                  .orElseThrow()
+                  .acceptCaseReviewResult(
                       new CaseReviewResult(
                           7L,
                           AgentResultStatus.FAILED,

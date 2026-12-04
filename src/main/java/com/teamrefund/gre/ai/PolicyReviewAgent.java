@@ -1,10 +1,8 @@
 package com.teamrefund.gre.ai;
 
-import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
 import com.teamrefund.gre.ai.policy.ClauseReview;
 import com.teamrefund.gre.ai.policy.PolicyApplicability;
 import com.teamrefund.gre.ai.policy.PolicyClause;
-import com.teamrefund.gre.ai.policy.PolicyReviewRequest;
 import com.teamrefund.gre.ai.policy.PolicyReviewResult;
 import com.teamrefund.gre.ai.policy.PolicySearchStatus;
 import com.teamrefund.gre.dao.policy.PolicyRagResultDao;
@@ -23,10 +21,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.converter.BeanOutputConverter;
@@ -62,22 +60,9 @@ public class PolicyReviewAgent {
 
   // ==================== 운영 진입점 ====================
 
-  /** 사건 검토, DB 저장, 오케스트레이터 결과 반환을 순서대로 수행한다. */
-  public PolicyReviewResult reviewAndSave(
-      PolicyReviewRequest policyReviewRequest, AgentExecutionContext agentExecutionContext) {
-    long caseId = agentExecutionContext.getCaseId();
-    PolicyRagResponse policyRagResponse = reviewPolicy(policyReviewRequest.getCaseAnalysis());
-    return saveReviewResult(policyRagResponse, caseId);
-  }
-
   /** 모델 호출이 끝난 결과만 저장합니다. 지휘자는 별도 트랜잭션에서 취소 여부를 확인한 뒤 호출합니다. */
   public PolicyReviewResult saveReviewResult(PolicyRagResponse response, long caseId) {
     return createOrchestratorResult(saveReview(response, caseId));
-  }
-
-  public Long reviewAndSave(String caseAnalysis) {
-    PolicyRagResponse policyRagResponse = reviewPolicy(caseAnalysis);
-    return saveReview(policyRagResponse, null).getId();
   }
 
   // ==================== 공통 처리 · 모델 호출 → 검색 확인 → 검토 검증 ====================
@@ -104,6 +89,7 @@ public class PolicyReviewAgent {
     }
 
     PolicyRagModelResponse policyRagModelResponse = readModelResponse(modelResponseJson);
+    restoreChunkIds(policyRagModelResponse, retrievedChunks);
     validateReviews(policyRagModelResponse, retrievedChunks);
     return createReviewResponse(policyRagModelResponse, retrievedChunks);
   }
@@ -148,9 +134,26 @@ public class PolicyReviewAgent {
     }
   }
 
+  private void restoreChunkIds(PolicyRagModelResponse response, List<Document> retrievedChunks) {
+    if (response == null || response.getReviews() == null) {
+      return;
+    }
+    Map<String, String> chunkIds = new LinkedHashMap<>();
+    for (int index = 0; index < retrievedChunks.size(); index++) {
+      chunkIds.put("C" + (index + 1), retrievedChunks.get(index).getId());
+    }
+    for (Review review : response.getReviews()) {
+      if (review == null || !chunkIds.containsKey(review.getChunkId())) {
+        throw new BusinessException(ErrorCode.POLICY_REVIEW_FAILED);
+      }
+      review.setChunkId(chunkIds.get(review.getChunkId()));
+    }
+  }
+
   private void validateReviews(
       PolicyRagModelResponse policyRagModelResponse, List<Document> retrievedChunks) {
     if (policyRagModelResponse == null
+        || policyRagModelResponse.getSearchStatus() == null
         || policyRagModelResponse.getReviews() == null
         || policyRagModelResponse.getReviews().size() != retrievedChunks.size()) {
       log.warn("RAG 검토 응답 검증 실패. reason=RESPONSE_SHAPE");
@@ -163,8 +166,13 @@ public class PolicyReviewAgent {
     }
     Set<String> reviewedChunkIds = new HashSet<>();
     for (Review clauseReview : policyRagModelResponse.getReviews()) {
-      if (clauseReview == null) {
-        log.warn("RAG 검토 응답 검증 실패. reason=MISSING_REVIEW");
+      if (clauseReview.getApplicability() == null) {
+        log.warn(
+            "RAG 검토 응답 검증 실패. reason=MISSING_APPLICABILITY, chunkId={}", clauseReview.getChunkId());
+        throw new BusinessException(ErrorCode.POLICY_REVIEW_FAILED);
+      }
+      if (clauseReview.getReason() == null || clauseReview.getReason().isBlank()) {
+        log.warn("RAG 검토 응답 검증 실패. reason=MISSING_REASON, chunkId={}", clauseReview.getChunkId());
         throw new BusinessException(ErrorCode.POLICY_REVIEW_FAILED);
       }
       reviewedChunkIds.add(clauseReview.getChunkId());
@@ -277,20 +285,5 @@ public class PolicyReviewAgent {
         clauseReviews,
         storedPolicyReview.getEvidenceGaps(),
         storedPolicyReview.getSimilarityScores());
-  }
-
-  // ==================== RAG 테스트 API 지원 ====================
-
-  /** Postman 검증 API에 검토 결과와 저장 ID를 함께 반환한다. */
-  public SavedReview reviewAndSaveResult(String caseAnalysis) {
-    PolicyRagResponse policyRagResponse = reviewPolicy(caseAnalysis);
-    PolicyRagResult policyRagResult = saveReview(policyRagResponse, null);
-    return new SavedReview(policyRagResult.getId(), policyRagResponse);
-  }
-
-  @Value
-  public static class SavedReview {
-    Long id;
-    PolicyRagResponse review;
   }
 }

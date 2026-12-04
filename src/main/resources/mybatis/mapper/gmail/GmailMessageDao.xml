@@ -140,4 +140,9 @@
         <include refid="caseMessageSelect"/>
           AND message.id = #{messageId}
     </select>
+
+    <delete id="deleteByCaseId">
+        DELETE FROM email_messages
+        WHERE case_email_thread_id IN (SELECT id FROM case_email_threads WHERE case_id = #{caseId})
+    </delete>
 </mapper>

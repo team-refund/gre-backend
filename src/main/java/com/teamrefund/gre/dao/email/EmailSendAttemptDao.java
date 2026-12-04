@@ -24,4 +24,8 @@ public interface EmailSendAttemptDao {
 
   // 발송 성공이 확인된 시도에 Gmail 식별자와 발송 시각을 기록한다.
   int markSent(EmailSendAttempt attempt);
+
+  boolean hasUnsettledSendAttempt(@Param("caseId") long caseId);
+
+  int deleteByCaseId(@Param("caseId") long caseId);
 }

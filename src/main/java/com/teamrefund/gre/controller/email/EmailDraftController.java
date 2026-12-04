@@ -1,5 +1,6 @@
 package com.teamrefund.gre.controller.email;
 
+import com.teamrefund.gre.dto.query.email.EmailDraftDetailResult;
 import com.teamrefund.gre.dto.request.email.EmailDraftContentRequest;
 import com.teamrefund.gre.dto.request.email.EmailDraftRevisionRequest;
 import com.teamrefund.gre.dto.request.email.EmailSendRequest;
@@ -53,8 +54,7 @@ public class EmailDraftController {
   @GetMapping("/{draftId}")
   public EmailDraftResponse getDraft(Principal principal, @PathVariable("draftId") Long draftId) {
     var details = draftQueryService.getDraft(principal.getName(), draftId);
-    return new EmailDraftResponse(
-        details.getDraft(), details.getAttachmentEvidenceIds(), details.getAvailableEvidences());
+    return toDraftResponse(details);
   }
 
   // 현재 이메일 초안의 내용을 직접 수정합니다.
@@ -64,8 +64,7 @@ public class EmailDraftController {
       @PathVariable("draftId") long draftId,
       @Valid @RequestBody EmailDraftContentRequest request) {
     var details = draftTransactionService.updateDraft(principal.getName(), draftId, request);
-    return new EmailDraftResponse(
-        details.getDraft(), details.getAttachmentEvidenceIds(), details.getAvailableEvidences());
+    return toDraftResponse(details);
   }
 
   // 현재 편집 내용에 AI 수정 지시를 반영한 초안을 NDJSON 스트림으로 반환합니다.
@@ -130,8 +129,7 @@ public class EmailDraftController {
   public EmailDraftResponse reopenDraft(
       Principal principal, @PathVariable("draftId") long draftId) {
     var details = draftTransactionService.reopenDraft(principal.getName(), draftId);
-    return new EmailDraftResponse(
-        details.getDraft(), details.getAttachmentEvidenceIds(), details.getAvailableEvidences());
+    return toDraftResponse(details);
   }
 
   // 승인된 초안의 Gmail 발송을 요청합니다.
@@ -174,5 +172,10 @@ public class EmailDraftController {
       Principal principal, @PathVariable("draftId") Long draftId) {
     var attempt = draftQueryService.getSendAttempt(principal.getName(), draftId);
     return attempt == null ? List.of() : List.of(new EmailSendAttemptResponse(attempt));
+  }
+
+  private EmailDraftResponse toDraftResponse(EmailDraftDetailResult details) {
+    return new EmailDraftResponse(
+        details.getDraft(), details.getAttachmentEvidenceIds(), details.getAvailableEvidences());
   }
 }

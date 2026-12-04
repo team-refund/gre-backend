@@ -9,7 +9,9 @@ import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.CaseContext;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
+import com.teamrefund.gre.ai.orchestrator.OrchestratorToolContext;
 import com.teamrefund.gre.exception.BusinessException;
+import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.image.ImageAnalysisService;
 import java.util.List;
 import java.util.Map;
@@ -35,8 +37,7 @@ class ImageAnalysisToolsTest {
   }
 
   private ToolContext context(OrchestratorState state) {
-    return new ToolContext(
-        Map.of(ImageAnalysisTools.LOGIN_ID, "user", ImageAnalysisTools.STATE, state));
+    return new OrchestratorToolContext("user", state, null, null, null, null).toToolContext();
   }
 
   @Test
@@ -116,6 +117,56 @@ class ImageAnalysisToolsTest {
         assertThrows(
             IllegalStateException.class,
             () -> tools.analyzeEvidenceImage(request(29L), context(state))));
+  }
+
+  @Test
+  void mixedPhotoRetryUsesOnlyTheTransientlyFailedPhoto() {
+    var state = state();
+    var context = context(state);
+    var first = new EvidenceAnalysisResult(27L, 29L, AgentResultStatus.COMPLETED, "first", null);
+    var transientFailure =
+        new EvidenceAnalysisResult(
+            27L, 30L, AgentResultStatus.FAILED, "retry", "AI_REQUEST_FAILED");
+    var recovered =
+        new EvidenceAnalysisResult(27L, 30L, AgentResultStatus.COMPLETED, "second", null);
+    when(service.analyze(eq("user"), any(EvidenceAnalysisRequest.class)))
+        .thenReturn(List.of(first, transientFailure), List.of(recovered));
+
+    assertEquals(
+        List.of(first, transientFailure), tools.analyzeEvidenceImage(request(29L, 30L), context));
+    assertEquals(List.of(recovered, first), tools.analyzeEvidenceImage(request(30L, 29L), context));
+    assertEquals(List.of(first, recovered), tools.analyzeEvidenceImage(request(29L, 30L), context));
+
+    var requests = ArgumentCaptor.forClass(EvidenceAnalysisRequest.class);
+    verify(service, times(2)).analyze(eq("user"), requests.capture());
+    assertEquals(List.of(30L), requests.getValue().getEvidenceIds());
+  }
+
+  @Test
+  void invalidPhotoIsNeverAnalyzedAgainWithTheSameRunContext() {
+    var context = context(state());
+    var invalid =
+        new EvidenceAnalysisResult(
+            27L, 29L, AgentResultStatus.FAILED, "Invalid", "INVALID_IMAGE_FORMAT");
+    when(service.analyze(eq("user"), any(EvidenceAnalysisRequest.class)))
+        .thenReturn(List.of(invalid));
+
+    assertEquals(List.of(invalid), tools.analyzeEvidenceImage(request(29L), context));
+    assertEquals(List.of(invalid), tools.analyzeEvidenceImage(request(29L), context));
+    verify(service).analyze(eq("user"), any(EvidenceAnalysisRequest.class));
+  }
+
+  @Test
+  void rejectsNonPositiveEvidenceIdBeforeCallingService() {
+    var state = state();
+
+    var failure =
+        assertThrows(
+            BusinessException.class,
+            () -> tools.analyzeEvidenceImage(request(29L, 0L), context(state)));
+
+    assertEquals(ErrorCode.INVALID_REQUEST, failure.getErrorCode());
+    verifyNoInteractions(service);
   }
 
   @Test

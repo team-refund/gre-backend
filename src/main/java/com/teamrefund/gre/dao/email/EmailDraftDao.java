@@ -38,6 +38,9 @@ public interface EmailDraftDao {
 
   List<Long> findAttachmentEvidenceIds(long draftId);
 
+  String lockOwnedCaseStatusForDraft(
+      @Param("draftId") long draftId, @Param("loginId") String loginId);
+
   EmailDraftRow lockOwnedDraft(@Param("draftId") long draftId, @Param("loginId") String loginId);
 
   Instant updateDraft(
@@ -75,4 +78,6 @@ public interface EmailDraftDao {
       @Param("gmailMessageId") String gmailMessageId,
       @Param("gmailThreadId") String gmailThreadId,
       @Param("errorCode") String errorCode);
+
+  int deleteByCaseId(@Param("caseId") long caseId);
 }

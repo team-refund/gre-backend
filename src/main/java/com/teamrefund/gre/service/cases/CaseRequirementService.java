@@ -31,9 +31,6 @@ public class CaseRequirementService {
   @Transactional
   public OrchestratorRun submitRequirementUpdate(
       String loginId, long caseId, UUID requestKey, String requirement) {
-    if (caseId <= 0) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
     var userId = activeUserService.requireActiveUserId(loginId);
     // 같은 사건의 동시 수정을 직렬화해 중복 Run이나 상태 이력이 생성되지 않게 합니다.
     var refundCase = caseDao.lockByIdAndUserId(caseId, userId);

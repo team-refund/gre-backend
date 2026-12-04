@@ -3,6 +3,7 @@ package com.teamrefund.gre.service.orchestrator.run;
 import com.teamrefund.gre.dao.cases.CaseDao;
 import com.teamrefund.gre.dao.cases.CaseInteractionDao;
 import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
+import com.teamrefund.gre.dao.email.EmailSendAttemptDao;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.exception.BusinessException;
@@ -27,6 +28,7 @@ public class OrchestratorRunService {
   private final ActiveUserService users;
   private final CaseDao cases;
   private final CaseStatusHistoryDao histories;
+  private final EmailSendAttemptDao sendAttempts;
 
   public OrchestratorRun findByTrigger(long caseId, String triggerType, String triggerKey) {
     return orchestratorRunDao.findByTrigger(caseId, triggerType, triggerKey);
@@ -70,38 +72,48 @@ public class OrchestratorRunService {
   @Transactional
   public OrchestratorRun retry(String loginId, long runId) {
     long userId = users.requireActiveUserId(loginId);
-    var failed = orchestratorRunDao.findOwnedById(runId, loginId);
-    if (failed == null) {
+    var original = orchestratorRunDao.findOwnedById(runId, loginId);
+    if (original == null) {
       throw new BusinessException(ErrorCode.ORCHESTRATOR_RUN_NOT_FOUND);
     }
     // 요구사항 수정·완료 저장과 동일하게 사건을 먼저 잠가 동시 재실행을 직렬화합니다.
-    var refundCase = cases.lockByIdAndUserId(failed.getCaseId(), userId);
+    long caseId = original.getCaseId();
+    var refundCase = cases.lockByIdAndUserId(caseId, userId);
     if (refundCase == null) {
       throw new BusinessException(ErrorCode.CASE_NOT_FOUND);
     }
-    var latest = orchestratorRunDao.findLatestByCaseId(failed.getCaseId());
-    String triggerKey = "retry:" + runId;
-    var existing = findByTrigger(failed.getCaseId(), failed.getTriggerType(), triggerKey);
-    // 같은 실패에 대한 중복 요청은 새 Run을 추가하지 않습니다. 이후 다른 실행이 있으면 충돌입니다.
-    if (existing != null && latest.getId().equals(existing.getId())) {
-      return existing;
-    }
-    if (!latest.getId().equals(failed.getId())
-        || !"FAILED".equals(failed.getOrchestratorRunsStatus())
-        || !OrchestratorFailure.isRetryable(failed.getErrorMessage())
-        || Set.of("CLOSED", "RESOLVED").contains(refundCase.getCasesStatus())) {
+    if (Set.of("CLOSED", "RESOLVED").contains(refundCase.getCasesStatus())) {
       throw new BusinessException(ErrorCode.ORCHESTRATOR_RETRY_CONFLICT);
     }
-    var next = registerPendingRun(failed.getCaseId(), failed.getTriggerType(), triggerKey);
+    var latest = orchestratorRunDao.findLatestByCaseId(caseId);
+    String triggerKey = "retry:" + runId;
+    var existing = findByTrigger(caseId, original.getTriggerType(), triggerKey);
+    // 같은 실행에 대한 중복 요청이면 이미 접수된 재실행을 반환합니다.
+    if (existing != null && latest != null && latest.getId().equals(existing.getId())) {
+      return existing;
+    }
+    if (latest == null || !latest.getId().equals(original.getId()) || !canRetry(original)) {
+      throw new BusinessException(ErrorCode.ORCHESTRATOR_RETRY_CONFLICT);
+    }
+    if (sendAttempts.hasUnsettledSendAttempt(caseId)) {
+      throw new BusinessException(ErrorCode.ORCHESTRATOR_RETRY_CONFLICT);
+    }
+    var next = registerPendingRun(caseId, original.getTriggerType(), triggerKey);
     if (next == null) {
       throw new BusinessException(ErrorCode.ORCHESTRATOR_RETRY_CONFLICT);
     }
     if (!"ANALYZING".equals(refundCase.getCasesStatus())) {
-      if (cases.updateStatus(failed.getCaseId(), userId, "ANALYZING") != 1) {
+      if (cases.updateStatus(caseId, userId, "ANALYZING") != 1) {
         throw new BusinessException(ErrorCode.ORCHESTRATOR_RETRY_CONFLICT);
       }
-      histories.insertHistory(failed.getCaseId(), "ANALYZING", "실패한 분석의 재실행을 요청했습니다.");
+      histories.insertHistory(caseId, "ANALYZING", "분석 재실행을 요청했습니다.");
     }
     return next;
+  }
+
+  private boolean canRetry(OrchestratorRun run) {
+    return "COMPLETED".equals(run.getOrchestratorRunsStatus())
+        || ("FAILED".equals(run.getOrchestratorRunsStatus())
+            && OrchestratorFailure.isRetryable(run.getErrorMessage()));
   }
 }
