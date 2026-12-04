@@ -19,6 +19,9 @@ public interface FreePostDao {
   // 게시판의 최신 글을 최대 limit개 조회. 커뮤니티 홈에서 최근 3개 보여줄 때
   List<FreePost> findLatest(@Param("limit") int limit);
 
+  // 게시글 상세에서 상세 화면의 현재 글을 제외하고 최신 글을 최대 limit개 조회
+  List<FreePost> findRelated(@Param("postId") long postId, @Param("limit") int limit);
+
   // 게시글 앞의 offset개를 건너뛰고 최대 limit개 조회. 한페이지 보여주는거
   List<FreePost> findPage(@Param("limit") int limit, @Param("offset") long offset);
 

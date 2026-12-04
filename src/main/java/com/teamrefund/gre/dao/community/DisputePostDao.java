@@ -19,6 +19,12 @@ public interface DisputePostDao {
   // 게시판의 최신 글을 최대 limit개 조회. 커뮤니티 홈에서 최근 3개 보여줄 때
   List<DisputePost> findLatest(@Param("limit") int limit);
 
+  // 게시글 상세에서 현재 글을 제외하고 같은 피해 유형의 최신 글을 최대 limit개 조회
+  List<DisputePost> findRelated(
+      @Param("postId") long postId,
+      @Param("disputeType") String disputeType,
+      @Param("limit") int limit);
+
   // 게시글 앞의 offset개를 건너뛰고 최대 limit개 조회. 한페이지 보여주는거
   List<DisputePost> findPage(@Param("limit") int limit, @Param("offset") long offset);
 

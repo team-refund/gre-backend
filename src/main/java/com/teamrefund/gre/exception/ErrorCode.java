@@ -9,6 +9,9 @@ import org.springframework.http.HttpStatus;
 public enum ErrorCode {
   INVALID_REQUEST(HttpStatus.BAD_REQUEST, "요청 값이 올바르지 않습니다."),
   COMMUNITY_POST_NOT_FOUND(HttpStatus.NOT_FOUND, "게시글을 찾을 수 없습니다."),
+  COMMUNITY_POST_DRAFT_GENERATION_FAILED(HttpStatus.BAD_GATEWAY, "게시글 초안을 작성하지 못했습니다."),
+  COMMUNITY_POST_DRAFT_SOURCE_NOT_READY(
+      HttpStatus.CONFLICT, "사건 요약이 아직 준비되지 않았습니다. 분석 완료 후 다시 시도해 주세요."),
   COMMUNITY_COMMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다."),
   COMMUNITY_ACCEPTED_COMMENT_DELETE_FORBIDDEN(HttpStatus.FORBIDDEN, "채택된 댓글은 삭제할 수 없습니다."),
   COMMUNITY_ACCEPTED_COMMENT_UPDATE_FORBIDDEN(HttpStatus.FORBIDDEN, "채택된 댓글은 수정할 수 없습니다."),

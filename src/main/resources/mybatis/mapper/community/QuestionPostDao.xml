@@ -55,6 +55,16 @@
         LIMIT #{limit}
     </select>
 
+    <!-- 현재 글을 제외한 같은 분류의 글을 최신순으로 조회 -->
+    <select id="findRelated" resultMap="result">
+        SELECT <include refid="columns"/>
+        FROM question_posts
+        WHERE id &lt;&gt; #{postId}
+          AND question_category = #{questionCategory, jdbcType=VARCHAR}
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
     <select id="findPage" resultMap="result">
         SELECT <include refid="columns"/>
         FROM question_posts

@@ -1,6 +1,8 @@
 package com.teamrefund.gre.controller.community;
 
 import com.teamrefund.gre.dto.request.community.CommentRequest;
+import com.teamrefund.gre.dto.request.community.PostDraftRequest;
+import com.teamrefund.gre.dto.request.community.PostPolishRequest;
 import com.teamrefund.gre.dto.request.community.PostRequest;
 import com.teamrefund.gre.dto.request.community.QuestionStatusRequest;
 import com.teamrefund.gre.dto.response.community.CommentResponse;
@@ -8,6 +10,7 @@ import com.teamrefund.gre.dto.response.community.DisputePostResponse;
 import com.teamrefund.gre.dto.response.community.FreePostResponse;
 import com.teamrefund.gre.dto.response.community.PageResponse;
 import com.teamrefund.gre.dto.response.community.Pager;
+import com.teamrefund.gre.dto.response.community.PostDraftResponse;
 import com.teamrefund.gre.dto.response.community.PostSummaryResponse;
 import com.teamrefund.gre.dto.response.community.QuestionPostResponse;
 import com.teamrefund.gre.entity.community.CommunityComment;
@@ -16,6 +19,7 @@ import com.teamrefund.gre.entity.community.FreePost;
 import com.teamrefund.gre.entity.community.QuestionPost;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
+import com.teamrefund.gre.service.community.CommunityPostDraftService;
 import com.teamrefund.gre.service.community.CommunityService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -40,6 +44,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class CommunityController {
   private final CommunityService communityService;
+  private final CommunityPostDraftService communityPostDraftService;
 
   @GetMapping("/me")
   public ResponseEntity<Map<String, Long>> getCurrentUser(Authentication authentication) {
@@ -162,6 +167,68 @@ public class CommunityController {
     return ResponseEntity.ok(new PageResponse<>(items, pager));
   }
 
+  // 상세 보조패널에 표시할 같은 게시판의 다른 글 조회
+  @GetMapping("/{boardType:free|questions|disputes}/posts/{postId}/related")
+  public ResponseEntity<List<PostSummaryResponse>> relatedPosts(
+      @PathVariable("boardType") String boardType, @PathVariable("postId") long postId) {
+    List<PostSummaryResponse> items = new ArrayList<>();
+    switch (boardType) {
+      case "free":
+        {
+          var current = requirePost(communityService.getFreePost(postId));
+          for (var dbPost : communityService.listRelatedFreePosts(postId)) {
+            PostSummaryResponse summary = new PostSummaryResponse();
+            summary.setPostId(dbPost.getId());
+            summary.setBoardType("FREE");
+            summary.setTitle(dbPost.getTitle());
+            summary.setAuthorId(dbPost.getUserId());
+            summary.setViewCount(dbPost.getViewCount());
+            summary.setCreatedAt(dbPost.getCreatedAt());
+
+            items.add(summary);
+          }
+          break;
+        }
+      case "questions":
+        {
+          var current = requirePost(communityService.getQuestionPost(postId));
+          for (var dbPost :
+              communityService.listRelatedQuestionPosts(postId, current.getQuestionCategory())) {
+            PostSummaryResponse summary = new PostSummaryResponse();
+            summary.setPostId(dbPost.getId());
+            summary.setBoardType("QUESTIONS");
+            summary.setTitle(dbPost.getTitle());
+            summary.setAuthorId(dbPost.getUserId());
+            summary.setViewCount(dbPost.getViewCount());
+            summary.setCreatedAt(dbPost.getCreatedAt());
+            summary.setQuestionStatus(dbPost.getQuestionPostsQuestionStatus());
+            items.add(summary);
+          }
+          break;
+        }
+      case "disputes":
+        {
+          var current = requirePost(communityService.getDisputePost(postId));
+          for (var dbPost :
+              communityService.listRelatedDisputePosts(postId, current.getDisputeType())) {
+            PostSummaryResponse summary = new PostSummaryResponse();
+            summary.setPostId(dbPost.getId());
+            summary.setBoardType("DISPUTES");
+            summary.setTitle(dbPost.getTitle());
+            summary.setAuthorId(dbPost.getUserId());
+            summary.setViewCount(dbPost.getViewCount());
+            summary.setCreatedAt(dbPost.getCreatedAt());
+            summary.setResolutionStatus(dbPost.getDisputePostsResolutionStatus());
+            items.add(summary);
+          }
+          break;
+        }
+      default:
+        throw new BusinessException(ErrorCode.INVALID_REQUEST);
+    }
+    return ResponseEntity.ok(items);
+  }
+
   // 목록에서 보여줄 본문 미리보기. 줄바꿈과 연속 공백을 정리하고 최대 50자로 제한
   private String createContentPreview(String content) {
     // 본문이 없으면 빈 문자열 반환
@@ -176,6 +243,24 @@ public class CommunityController {
     }
     // 50자 이하면 정리한 본문을 그대로 반환. DB의 원문은 변경하지 않음
     return preview;
+  }
+
+  // 본인 사건을 바탕으로 게시글 본문 초안을 생성
+  @PostMapping("/post-drafts")
+  public ResponseEntity<PostDraftResponse> generatePostDraft(
+      @RequestBody PostDraftRequest request, Authentication authentication) {
+    String loginId = authentication.getName();
+    return ResponseEntity.ok(communityPostDraftService.generateDraft(loginId, request));
+  }
+
+  // 게시판에 맞게 메모나 본문을 다듬고 적용할 초안을 반환
+  @PostMapping("/post-drafts/polish")
+  public ResponseEntity<PostDraftResponse> polishPostDraft(@RequestBody PostPolishRequest request) {
+    String boardType = request.getBoardType();
+    String currentContent = request.getCurrentContent();
+    return ResponseEntity.ok(
+        communityPostDraftService.polishDraft(
+            boardType, currentContent, request.getInstructions()));
   }
 
   // 선택한 게시판에 글을 작성합니다.

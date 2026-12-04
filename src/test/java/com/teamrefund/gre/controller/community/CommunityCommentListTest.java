@@ -8,6 +8,7 @@ import com.teamrefund.gre.entity.community.CommunityComment;
 import com.teamrefund.gre.entity.community.DisputePost;
 import com.teamrefund.gre.entity.community.FreePost;
 import com.teamrefund.gre.entity.community.QuestionPost;
+import com.teamrefund.gre.service.community.CommunityPostDraftService;
 import com.teamrefund.gre.service.community.CommunityService;
 import java.util.stream.IntStream;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -19,7 +20,10 @@ class CommunityCommentListTest {
   @ValueSource(strings = {"free", "questions", "disputes"})
   void returnsAllCommentsWithoutPagination(String boardType) throws Exception {
     var service = mock(CommunityService.class);
-    var mvc = MockMvcBuilders.standaloneSetup(new CommunityController(service)).build();
+    var mvc =
+        MockMvcBuilders.standaloneSetup(
+                new CommunityController(service, mock(CommunityPostDraftService.class)))
+            .build();
     var comments =
         IntStream.rangeClosed(1, 21)
             .mapToObj(
