@@ -3,6 +3,7 @@ package com.teamrefund.gre.service.orchestrator.run;
 import com.teamrefund.gre.dao.cases.CaseDao;
 import com.teamrefund.gre.dao.cases.CaseInteractionDao;
 import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
+import com.teamrefund.gre.dao.email.EmailSendAttemptDao;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.exception.BusinessException;
@@ -27,6 +28,7 @@ public class OrchestratorRunService {
   private final ActiveUserService users;
   private final CaseDao cases;
   private final CaseStatusHistoryDao histories;
+  private final EmailSendAttemptDao sendAttempts;
 
   public OrchestratorRun findByTrigger(long caseId, String triggerType, String triggerKey) {
     return orchestratorRunDao.findByTrigger(caseId, triggerType, triggerKey);
@@ -91,6 +93,9 @@ public class OrchestratorRunService {
       return existing;
     }
     if (latest == null || !latest.getId().equals(original.getId()) || !canRetry(original)) {
+      throw new BusinessException(ErrorCode.ORCHESTRATOR_RETRY_CONFLICT);
+    }
+    if (sendAttempts.hasUnsettledSendAttempt(caseId)) {
       throw new BusinessException(ErrorCode.ORCHESTRATOR_RETRY_CONFLICT);
     }
     var next = registerPendingRun(caseId, original.getTriggerType(), triggerKey);
