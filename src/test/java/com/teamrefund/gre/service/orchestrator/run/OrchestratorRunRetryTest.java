@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 import com.teamrefund.gre.dao.cases.CaseDao;
 import com.teamrefund.gre.dao.cases.CaseInteractionDao;
 import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
+import com.teamrefund.gre.dao.email.EmailSendAttemptDao;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.entity.cases.Case;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
@@ -23,6 +24,7 @@ class OrchestratorRunRetryTest {
   private final ActiveUserService users = mock(ActiveUserService.class);
   private final CaseDao cases = mock(CaseDao.class);
   private final CaseStatusHistoryDao histories = mock(CaseStatusHistoryDao.class);
+  private final EmailSendAttemptDao sendAttempts = mock(EmailSendAttemptDao.class);
   private final OrchestratorRunDao runs = mock(OrchestratorRunDao.class);
 
   private final OrchestratorRunService service =
@@ -32,7 +34,8 @@ class OrchestratorRunRetryTest {
           mock(CaseInteractionDao.class),
           users,
           cases,
-          histories);
+          histories,
+          sendAttempts);
   private OrchestratorRun failed;
   private Case refundCase;
 
@@ -95,6 +98,21 @@ class OrchestratorRunRetryTest {
     assertThat(failed.getOrchestratorRunsStatus()).isEqualTo("COMPLETED");
     assertThat(failed.getResultData()).isEqualTo("{\"result\":{}}");
     verify(histories).insertHistory(7L, "ANALYZING", "분석 재실행을 요청했습니다.");
+  }
+
+  @Test
+  void rejectsRetryWhileEmailSendIsUnsettled() {
+    failed.setOrchestratorRunsStatus("COMPLETED");
+    refundCase.setCasesStatus("WAITING_SEND");
+    when(sendAttempts.hasUnsettledSendAttempt(7L)).thenReturn(true);
+
+    assertConflict();
+
+    var order = inOrder(cases, sendAttempts);
+    order.verify(cases).lockByIdAndUserId(7L, 5L);
+    order.verify(sendAttempts).hasUnsettledSendAttempt(7L);
+    verify(cases, never()).updateStatus(anyLong(), anyLong(), anyString());
+    verifyNoInteractions(histories);
   }
 
   @Test

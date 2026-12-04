@@ -60,6 +60,10 @@
     <sql id="ownedDraft">
         SELECT d.id, d.case_id, d.purpose, d.recipient_email, d.subject, d.body,
                d.email_drafts_status, d.updated_at
+        <include refid="ownedDraftSource"/>
+    </sql>
+
+    <sql id="ownedDraftSource">
         FROM email_drafts d
         JOIN cases c ON c.id = d.case_id
         JOIN users u ON u.id = c.user_id
@@ -68,6 +72,12 @@
           AND u.users_status = 'ACTIVE'
           AND u.deleted_at IS NULL
     </sql>
+
+    <select id="lockOwnedCaseStatusForDraft" resultType="string" useCache="false" flushCache="true">
+        SELECT c.cases_status
+        <include refid="ownedDraftSource"/>
+        FOR UPDATE OF c
+    </select>
 
     <select id="findOwnedDraft" resultMap="draft">
         <include refid="ownedDraft"/>

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 import com.teamrefund.gre.dao.cases.CaseDao;
 import com.teamrefund.gre.dao.cases.CaseInteractionDao;
 import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
+import com.teamrefund.gre.dao.email.EmailSendAttemptDao;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
@@ -26,7 +27,8 @@ class OrchestratorRunServiceTest {
           interactions,
           mock(ActiveUserService.class),
           mock(CaseDao.class),
-          mock(CaseStatusHistoryDao.class));
+          mock(CaseStatusHistoryDao.class),
+          mock(EmailSendAttemptDao.class));
 
   @Test
   void publishesExecutionRequestForNewRun() {
