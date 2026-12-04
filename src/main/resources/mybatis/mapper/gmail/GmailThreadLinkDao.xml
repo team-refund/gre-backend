@@ -23,4 +23,9 @@
         VALUES (#{caseId}, #{gmailConnectionId}, #{gmailThreadId})
         ON CONFLICT (case_id, gmail_connection_id, gmail_thread_id) DO NOTHING
     </insert>
+
+    <delete id="deleteByCaseId">
+        DELETE FROM case_email_threads
+        WHERE case_id = #{caseId}
+    </delete>
 </mapper>

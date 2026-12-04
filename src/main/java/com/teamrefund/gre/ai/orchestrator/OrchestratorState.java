@@ -27,6 +27,8 @@ public class OrchestratorState {
   /** 최근 발신 메일 이후 같은 스레드에 저장된 수신 메일이 없는 상태입니다. */
   private boolean awaitingSellerReply;
 
+  private List<Long> unanalyzedPhotoIds = List.of();
+
   /** Run 안에서 수행한 단계별 진행 정보입니다. */
   private List<AgentStepResult> steps;
 

@@ -45,6 +45,7 @@ class OrchestratorRunWorkerTest {
     run.setId(11L);
     run.setCaseId(7L);
     run.setTriggerType("CASE_CREATED");
+    run.setOrchestratorRunsStatus("PROCESSING");
     when(runs.findById(11)).thenReturn(run);
     when(engines.getIfAvailable()).thenReturn(engine);
     when(contexts.load(7))
@@ -137,6 +138,26 @@ class OrchestratorRunWorkerTest {
     verify(runs).markFailed(11, "ORCHESTRATOR_EXECUTION_FAILED");
     verify(events, times(2)).publish(11);
     verifyNoInteractions(engine, completion);
+    assertThat(states.getSteps(11)).isEmpty();
+  }
+
+  @Test
+  void lateProgressAfterCompletionDoesNotRecordAnotherFailure() {
+    when(runs.updateProgress(eq(11L), anyString())).thenReturn(0);
+    when(engine.execute(any(), anyString(), any()))
+        .thenAnswer(
+            call -> {
+              runs.findById(11).setOrchestratorRunsStatus("COMPLETED");
+              Consumer<AgentStepResult> callback = call.getArgument(2);
+              callback.accept(
+                  new AgentStepResult("analysis", null, "Analysis", "COMPLETED", "Summary", null));
+              return new OrchestratorEngine.Result("FINISH_RUN", "{}");
+            });
+
+    worker.execute(11);
+
+    verify(runs, never()).markFailed(anyLong(), anyString());
+    verifyNoInteractions(completion);
     assertThat(states.getSteps(11)).isEmpty();
   }
 

@@ -17,4 +17,6 @@ public interface EmailDraftAttachmentDao {
   // 첨부 목록을 교체하기 전에 지정한 초안의 기존 증빙 연결을 모두 지운다.
   // 초안 행을 잠근 뒤 초안 수정, 기존 연결 삭제, 새 연결 추가를 한 번에 저장한다.
   int clearAttachments(@Param("draftId") long draftId);
+
+  int deleteByCaseId(@Param("caseId") long caseId);
 }

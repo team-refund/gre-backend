@@ -23,6 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 class CaseResultQueryControllerTest {
   private final CaseResultQueryService queries = mock(CaseResultQueryService.class);
   private final CaseRegistrationService registration = mock(CaseRegistrationService.class);
+  private final CaseDeletionService deletion = mock(CaseDeletionService.class);
   private MockMvc mvc;
 
   @BeforeEach
@@ -36,12 +37,63 @@ class CaseResultQueryControllerTest {
             mock(CaseRequirementService.class),
             queries,
             mock(CaseEvidenceService.class),
+            1024L,
             mock(CaseLifecycleService.class),
+            deletion,
             mock(CaseReplySyncService.class));
     mvc =
         MockMvcBuilders.standaloneSetup(controller)
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
+  }
+
+  @Test
+  void rejectsInvalidHistoryPaginationBeforeCallingService() throws Exception {
+    for (var request :
+        List.of(
+            get("/api/cases/14/histories").param("page", "-1"),
+            get("/api/cases/14/histories").param("size", "101"))) {
+      mvc.perform(request.principal(() -> "test1"))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
+    verifyNoInteractions(queries);
+  }
+
+  @Test
+  void rejectsUnsupportedOrOversizedEvidenceUploads() throws Exception {
+    var text = new MockMultipartFile("file", "a.txt", "text/plain", new byte[] {1});
+    var large = new MockMultipartFile("file", "a.png", "image/png", new byte[1025]);
+    for (var file : List.of(text, large)) {
+      mvc.perform(multipart("/api/cases/14/evidences").file(file).principal(() -> "test1"))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
+  }
+
+  @Test
+  void rejectsInvalidCaseIdBeforeCallingDeletionService() throws Exception {
+    mvc.perform(delete("/api/cases/0").principal(() -> "test1"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    verifyNoInteractions(deletion);
+  }
+
+  @Test
+  void rejectsInvalidCaseInteractionFilters() throws Exception {
+    mvc.perform(
+            get("/api/cases/14/interactions")
+                .principal(() -> "test1")
+                .param("page", "-1")
+                .param("status", "UNKNOWN"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+  }
+
+  @Test
+  void deletesCaseForAuthenticatedUser() throws Exception {
+    mvc.perform(delete("/api/cases/14").principal(() -> "test1")).andExpect(status().isNoContent());
+    verify(deletion).deleteCase("test1", 14L);
   }
 
   @Test

@@ -39,4 +39,6 @@ public interface CaseDao {
       @Param("draftId") long draftId,
       @Param("expectedStatus") String expectedStatus,
       @Param("newStatus") String newStatus);
+
+  int deleteByIdAndUserId(@Param("caseId") long caseId, @Param("userId") long userId);
 }

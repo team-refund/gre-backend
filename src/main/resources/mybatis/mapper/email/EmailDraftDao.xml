@@ -251,4 +251,9 @@
                 AND attempt.email_send_attempts_status = 'SENT'
           )
     </update>
+
+    <delete id="deleteByCaseId">
+        DELETE FROM email_drafts
+        WHERE case_id = #{caseId}
+    </delete>
 </mapper>

@@ -36,12 +36,6 @@ public class CaseInteractionService {
   @Transactional(readOnly = true)
   public CaseInteractionPageResult list(
       String loginId, long caseId, String status, int page, int size) {
-    if (page < 0
-        || size < 1
-        || size > 100
-        || (status != null && !Set.of("PENDING", "ANSWERED", "CANCELLED").contains(status))) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
     requireCase(loginId, caseId, false);
     return new CaseInteractionPageResult(
         interactions.findPage(caseId, status, size, (long) page * size),
@@ -57,9 +51,6 @@ public class CaseInteractionService {
       throw new BusinessException(ErrorCode.CASE_INTERACTION_NOT_FOUND);
     }
     var response = request.getResponse();
-    if (response.isNull() || response.toString().length() > 20000) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
     var ids =
         request.getEvidenceIds() == null
             ? List.<Long>of()
@@ -163,9 +154,6 @@ public class CaseInteractionService {
   }
 
   private Case requireCase(String loginId, long caseId, boolean lock) {
-    if (caseId <= 0) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
     long userId = users.requireActiveUserId(loginId);
     var refundCase =
         lock ? cases.lockByIdAndUserId(caseId, userId) : cases.findByIdAndUserId(caseId, userId);

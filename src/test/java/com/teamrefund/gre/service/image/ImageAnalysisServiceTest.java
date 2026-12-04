@@ -203,6 +203,28 @@ class ImageAnalysisServiceTest {
     verifyNoInteractions(cases, evidences, agent);
   }
 
+  @Test
+  void rejectsEvidenceOutsideRunScopeBeforeAnalyzingAnyPhoto() {
+    var request = request(1, List.of(2L));
+    request.setEvidenceIds(List.of(2L, 3L));
+
+    var failure = assertThrows(BusinessException.class, () -> service.analyze("user", request));
+
+    assertEquals(ErrorCode.FORBIDDEN, failure.getErrorCode());
+    verifyNoInteractions(cases, evidences, agent);
+  }
+
+  @Test
+  void unsupportedContentTypeStopsBeforeImageAnalysisOrStatusWrite() {
+    evidence.setContentType("application/pdf");
+
+    var result = analyze("user", 1, 2);
+
+    assertEquals(AgentResultStatus.FAILED, result.getStatus());
+    assertEquals("INVALID_IMAGE_FORMAT", result.getSafeErrorCode());
+    verifyNoInteractions(evidences, agent);
+  }
+
   @Configuration
   @EnableTransactionManagement
   static class Config {}

@@ -81,13 +81,6 @@ class CaseInteractionServiceTest {
     assertThat(result.getTotal()).isEqualTo(41);
   }
 
-  @ParameterizedTest
-  @CsvSource({"-1,20,PENDING", "0,0,PENDING", "0,101,PENDING", "0,20,UNKNOWN"})
-  void rejectsInvalidListFilters(int page, int size, String status) {
-    expectError(() -> service.list("test1", 7, status, page, size), ErrorCode.INVALID_REQUEST);
-    verifyNoInteractions(interactions, users);
-  }
-
   @Test
   void rejectsOtherUsersCase() {
     when(users.requireActiveUserId("test1")).thenReturn(2L);

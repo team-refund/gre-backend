@@ -10,8 +10,6 @@ import com.teamrefund.gre.service.auth.ActiveUserService;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,21 +18,15 @@ import org.springframework.web.multipart.MultipartFile;
 /** 사건 등록 담당 코드에서 사건 ID와 첨부 사진으로 호출하는 증빙 저장 서비스입니다. */
 @Service
 public class CaseEvidenceService {
-  private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/png");
   private final ActiveUserService activeUserService;
   private final CaseDao caseDao;
   private final CaseEvidenceDao caseEvidenceDao;
-  private final long maxFileSize;
 
   public CaseEvidenceService(
-      ActiveUserService activeUserService,
-      CaseDao caseDao,
-      CaseEvidenceDao caseEvidenceDao,
-      @Value("${gre.evidence.max-file-size:10485760}") long maxFileSize) {
+      ActiveUserService activeUserService, CaseDao caseDao, CaseEvidenceDao caseEvidenceDao) {
     this.activeUserService = activeUserService;
     this.caseDao = caseDao;
     this.caseEvidenceDao = caseEvidenceDao;
-    this.maxFileSize = maxFileSize;
   }
 
   // 본인 사건의 증빙 정보를 확인한 뒤 실제 사진 파일을 조회
@@ -71,14 +63,6 @@ public class CaseEvidenceService {
 
     List<CaseEvidence> saved = new ArrayList<>(); // 저장 성공한 정보를 담을 목록(반환할거)
     for (MultipartFile photo : photos) {
-      if (photo == null
-          || photo.isEmpty() // 파일이 비었는지
-          || photo.getSize() > maxFileSize // 파일이 큰지
-          || photo.getContentType() == null // MIME 타입 정보가 없는지
-          || !IMAGE_TYPES.contains(photo.getContentType())) { // JPEG나PNG가 아닌지
-        throw new BusinessException(ErrorCode.INVALID_REQUEST); // 조건 맞으면 예외처리
-      }
-
       CaseEvidence evidence = new CaseEvidence(); // 사진 한장 정보 넣을 객체
       evidence.setCaseId(caseId); // 어떤 사건인지
       evidence.setEvidenceType("IMAGE"); // 자료유형 이미지로 설정

@@ -23,7 +23,6 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class CaseResultQueryService {
-  private static final int MAX_PAGE_SIZE = 100;
   private final ActiveUserService users;
   private final CaseDao cases;
   private final CaseStatusHistoryDao histories;
@@ -31,9 +30,6 @@ public class CaseResultQueryService {
   private final JsonMapper jsonMapper;
 
   public CaseHistoryPageResult listHistories(String loginId, long caseId, int page, int size) {
-    if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
     var refundCase = requireOwnedCase(loginId, caseId);
     return new CaseHistoryPageResult(
         histories.findPageByCaseIdAndUserId(
@@ -43,9 +39,6 @@ public class CaseResultQueryService {
 
   public CasePolicyReviewResult getPolicyReview(String loginId, long caseId, Long runId) {
     requireOwnedCase(loginId, caseId);
-    if (runId != null && runId <= 0) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
     var run = runId == null ? runs.findLatestByCaseId(caseId) : runs.findOwnedById(runId, loginId);
     if (runId != null && (run == null || !Objects.equals(run.getCaseId(), caseId))) {
       throw new BusinessException(ErrorCode.ORCHESTRATOR_RUN_NOT_FOUND);
@@ -72,9 +65,6 @@ public class CaseResultQueryService {
   }
 
   private Case requireOwnedCase(String loginId, long caseId) {
-    if (caseId <= 0) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
     var userId = users.requireActiveUserId(loginId);
     var refundCase = cases.findByIdAndUserId(caseId, userId);
     if (refundCase == null) {

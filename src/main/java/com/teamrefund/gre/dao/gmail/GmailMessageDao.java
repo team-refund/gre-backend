@@ -34,4 +34,6 @@ public interface GmailMessageDao {
 
   CaseEmailMessageResult findByCaseIdAndMessageId(
       @Param("caseId") long caseId, @Param("messageId") long messageId);
+
+  int deleteByCaseId(@Param("caseId") long caseId);
 }
