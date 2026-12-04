@@ -167,6 +167,68 @@ public class CommunityController {
     return ResponseEntity.ok(new PageResponse<>(items, pager));
   }
 
+  // 상세 보조패널에 표시할 같은 게시판의 다른 글 조회
+  @GetMapping("/{boardType:free|questions|disputes}/posts/{postId}/related")
+  public ResponseEntity<List<PostSummaryResponse>> relatedPosts(
+      @PathVariable("boardType") String boardType, @PathVariable("postId") long postId) {
+    List<PostSummaryResponse> items = new ArrayList<>();
+    switch (boardType) {
+      case "free":
+        {
+          var current = requirePost(communityService.getFreePost(postId));
+          for (var dbPost : communityService.listRelatedFreePosts(postId)) {
+            PostSummaryResponse summary = new PostSummaryResponse();
+            summary.setPostId(dbPost.getId());
+            summary.setBoardType("FREE");
+            summary.setTitle(dbPost.getTitle());
+            summary.setAuthorId(dbPost.getUserId());
+            summary.setViewCount(dbPost.getViewCount());
+            summary.setCreatedAt(dbPost.getCreatedAt());
+
+            items.add(summary);
+          }
+          break;
+        }
+      case "questions":
+        {
+          var current = requirePost(communityService.getQuestionPost(postId));
+          for (var dbPost :
+              communityService.listRelatedQuestionPosts(postId, current.getQuestionCategory())) {
+            PostSummaryResponse summary = new PostSummaryResponse();
+            summary.setPostId(dbPost.getId());
+            summary.setBoardType("QUESTIONS");
+            summary.setTitle(dbPost.getTitle());
+            summary.setAuthorId(dbPost.getUserId());
+            summary.setViewCount(dbPost.getViewCount());
+            summary.setCreatedAt(dbPost.getCreatedAt());
+            summary.setQuestionStatus(dbPost.getQuestionPostsQuestionStatus());
+            items.add(summary);
+          }
+          break;
+        }
+      case "disputes":
+        {
+          var current = requirePost(communityService.getDisputePost(postId));
+          for (var dbPost :
+              communityService.listRelatedDisputePosts(postId, current.getDisputeType())) {
+            PostSummaryResponse summary = new PostSummaryResponse();
+            summary.setPostId(dbPost.getId());
+            summary.setBoardType("DISPUTES");
+            summary.setTitle(dbPost.getTitle());
+            summary.setAuthorId(dbPost.getUserId());
+            summary.setViewCount(dbPost.getViewCount());
+            summary.setCreatedAt(dbPost.getCreatedAt());
+            summary.setResolutionStatus(dbPost.getDisputePostsResolutionStatus());
+            items.add(summary);
+          }
+          break;
+        }
+      default:
+        throw new BusinessException(ErrorCode.INVALID_REQUEST);
+    }
+    return ResponseEntity.ok(items);
+  }
+
   // 목록에서 보여줄 본문 미리보기. 줄바꿈과 연속 공백을 정리하고 최대 50자로 제한
   private String createContentPreview(String content) {
     // 본문이 없으면 빈 문자열 반환

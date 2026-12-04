@@ -48,6 +48,15 @@
         LIMIT #{limit}
     </select>
 
+    <!-- 현재 글을 제외한 관련 글을 최신순으로 조회 -->
+    <select id="findRelated" resultMap="result">
+        SELECT <include refid="columns"/>
+        FROM free_posts
+        WHERE id &lt;&gt; #{postId}
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
     <select id="findPage" resultMap="result">
         SELECT <include refid="columns"/>
         FROM free_posts

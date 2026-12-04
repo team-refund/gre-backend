@@ -19,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class CommunityService {
-
   private final FreePostDao freePostDao;
   private final QuestionPostDao questionPostDao;
   private final DisputePostDao disputePostDao;
@@ -54,6 +53,11 @@ public class CommunityService {
     return freePostDao.findById(postId);
   }
 
+  // 상세 화면에서 현재 글을 제외한 자유게시판 최신 글을 최대 5개 조회
+  public List<FreePost> listRelatedFreePosts(long postId) {
+    return freePostDao.findRelated(postId, 5);
+  }
+
   // 질문게시판 목록을 size개 조회. offset개를 건너뜀
   public List<QuestionPost> listQuestionPosts(int size, long offset) {
     return questionPostDao.findPage(size, offset);
@@ -69,6 +73,11 @@ public class CommunityService {
     return questionPostDao.findById(postId);
   }
 
+  // 상세 화면에서 현재 글을 제외한 같은 질문 분류의 글을 최대 5개 조회
+  public List<QuestionPost> listRelatedQuestionPosts(long postId, String category) {
+    return questionPostDao.findRelated(postId, category, 5);
+  }
+
   // 피해사례공유게시판 목록을 size개 조회. offset개를 건너뜀
   public List<DisputePost> listDisputePosts(int size, long offset) {
     return disputePostDao.findPage(size, offset);
@@ -82,6 +91,11 @@ public class CommunityService {
   // 피해사례공유게시판 게시글 상세 조회
   public DisputePost getDisputePost(long postId) {
     return disputePostDao.findById(postId);
+  }
+
+  // 상세 화면에서 현재 글을 제외한 같은 피해 유형의 글을 최대 5개 조회
+  public List<DisputePost> listRelatedDisputePosts(long postId, String disputeType) {
+    return disputePostDao.findRelated(postId, disputeType, 5);
   }
 
   // 게시글이 존재하는지 확인한 뒤 전체 댓글 목록을 조회
