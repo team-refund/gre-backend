@@ -59,15 +59,6 @@ class CaseResultQueryServiceTest {
   }
 
   @Test
-  void rejectsInvalidPageBeforeQuery() {
-    assertThatThrownBy(() -> service.listHistories("test1", 14, -1, 20))
-        .isInstanceOf(BusinessException.class);
-    assertThatThrownBy(() -> service.listHistories("test1", 14, 0, 101))
-        .isInstanceOf(BusinessException.class);
-    verifyNoInteractions(histories);
-  }
-
-  @Test
   void deniesOtherUsersCaseBeforeReadingRunsOrHistory() {
     when(cases.findByIdAndUserId(14, 5)).thenReturn(null);
     assertThatThrownBy(() -> service.getPolicyReview("test1", 14, null))

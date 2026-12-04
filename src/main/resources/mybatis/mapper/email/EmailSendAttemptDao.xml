@@ -89,4 +89,19 @@
           AND attempt_count = #{attemptCount}
           AND email_send_attempts_status IN ('SENDING', 'UNKNOWN')
     </update>
+
+    <select id="hasUnsettledSendAttempt" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM email_send_attempts attempt
+            JOIN email_drafts draft ON draft.id = attempt.email_draft_id
+            WHERE draft.case_id = #{caseId}
+              AND attempt.email_send_attempts_status IN ('SENDING', 'UNKNOWN')
+        )
+    </select>
+
+    <delete id="deleteByCaseId">
+        DELETE FROM email_send_attempts
+        WHERE email_draft_id IN (SELECT id FROM email_drafts WHERE case_id = #{caseId})
+    </delete>
 </mapper>

@@ -96,4 +96,9 @@
         FROM cases
         WHERE id = #{caseId}
     </select>
+
+    <delete id="deleteByIdAndUserId">
+        DELETE FROM cases
+        WHERE id = #{caseId} AND user_id = #{userId}
+    </delete>
 </mapper>

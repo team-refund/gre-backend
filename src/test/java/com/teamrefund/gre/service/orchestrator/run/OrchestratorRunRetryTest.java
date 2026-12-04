@@ -75,6 +75,29 @@ class OrchestratorRunRetryTest {
   }
 
   @Test
+  void registersNewRunForCompletedAnalysisAndPreservesItsResult() {
+    failed.setOrchestratorRunsStatus("COMPLETED");
+    failed.setResultData("{\"result\":{}}");
+    refundCase.setCasesStatus("IN_PROGRESS");
+    when(cases.updateStatus(7L, 5L, "ANALYZING")).thenReturn(1);
+    when(runs.insertPending(any()))
+        .thenAnswer(
+            call -> {
+              OrchestratorRun inserted = call.getArgument(0);
+              inserted.setId(12L);
+              return 1;
+            });
+
+    var next = service.retry("test1", 11L);
+
+    assertThat(next.getId()).isEqualTo(12L);
+    assertThat(next.getTriggerKey()).isEqualTo("retry:11");
+    assertThat(failed.getOrchestratorRunsStatus()).isEqualTo("COMPLETED");
+    assertThat(failed.getResultData()).isEqualTo("{\"result\":{}}");
+    verify(histories).insertHistory(7L, "ANALYZING", "분석 재실행을 요청했습니다.");
+  }
+
+  @Test
   void repeatedRequestReturnsExistingRetry() {
     var next = run(12, "PROCESSING");
     when(runs.findByTrigger(7, "CASE_CREATED", "retry:11")).thenReturn(next);
@@ -97,8 +120,8 @@ class OrchestratorRunRetryTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"PENDING", "PROCESSING", "COMPLETED", "CANCELLED"})
-  void rejectsRunsThatHaveNotFailed(String status) {
+  @ValueSource(strings = {"PENDING", "PROCESSING", "CANCELLED"})
+  void rejectsRunsThatAreNotEligibleForRetry(String status) {
     failed.setOrchestratorRunsStatus(status);
     assertConflict();
   }

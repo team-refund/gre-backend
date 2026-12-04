@@ -13,6 +13,7 @@ public class RunProgressResponse {
   private String status;
   private String nextAction;
   private List<RunStepResponse> steps;
+  private String caseSummary;
   private String safeErrorCode;
   private boolean retryable;
 

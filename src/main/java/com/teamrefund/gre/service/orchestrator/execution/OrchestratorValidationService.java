@@ -2,13 +2,22 @@ package com.teamrefund.gre.service.orchestrator.execution;
 
 import com.teamrefund.gre.ai.orchestrator.OrchestratorDecision;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
+import com.teamrefund.gre.ai.orchestrator.OrchestratorToolContext;
 import com.teamrefund.gre.exception.AiResponseException;
+import com.teamrefund.gre.exception.BusinessException;
+import com.teamrefund.gre.exception.ErrorCode;
 import java.util.Objects;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.stereotype.Service;
 
 /** 현재 도구 연결 범위와 별개로 지휘자 전체 계약을 서비스 경계에서 검증합니다. */
 @Service
 public class OrchestratorValidationService {
+  public static OrchestratorToolContext requireToolContext(ToolContext context) {
+    return OrchestratorToolContext.find(context)
+        .orElseThrow(() -> new BusinessException(ErrorCode.FORBIDDEN));
+  }
+
   public void validateDecision(OrchestratorState state, OrchestratorDecision decision) {
     if (decision == null || decision.getNextAction() == null) {
       throw new AiResponseException("Orchestrator nextAction is required");

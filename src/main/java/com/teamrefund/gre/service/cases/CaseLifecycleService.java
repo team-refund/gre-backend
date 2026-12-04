@@ -30,9 +30,6 @@ public class CaseLifecycleService {
 
   @Transactional(readOnly = true)
   public RunPage listRuns(String loginId, long caseId, int page, int size) {
-    if (caseId <= 0 || page < 0 || size < 1 || size > 100) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
     long userId = users.requireActiveUserId(loginId);
     if (cases.findByIdAndUserId(caseId, userId) == null) {
       throw new BusinessException(ErrorCode.CASE_NOT_FOUND);
@@ -95,9 +92,6 @@ public class CaseLifecycleService {
   }
 
   private Case lockCase(String loginId, long caseId) {
-    if (caseId <= 0) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
     var item = cases.lockByIdAndUserId(caseId, users.requireActiveUserId(loginId));
     if (item == null) {
       throw new BusinessException(ErrorCode.CASE_NOT_FOUND);

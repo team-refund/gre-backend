@@ -53,11 +53,14 @@ class OrchestratorCompletionServiceTest {
     when(runs.markCompleted(eq(1L), eq("REQUEST_REFUND_CONFIRMATION"), anyString())).thenReturn(1);
 
     service.complete(
-        1, new OrchestratorEngine.Result("REQUEST_REFUND_CONFIRMATION", "{}"), List.of());
+        1,
+        new OrchestratorEngine.Result(
+            "REQUEST_REFUND_CONFIRMATION", "{\"decision\":{\"reason\":\"???? ?? ??? ??????.\"}}"),
+        List.of());
 
     var order = inOrder(cases, histories, runs);
     order.verify(cases).updateStatus(7, 2, "WAITING_REFUND");
-    order.verify(histories).insertHistory(eq(7L), eq("WAITING_REFUND"), anyString());
+    order.verify(histories).insertHistory(7L, "WAITING_REFUND", "???? ?? ??? ??????.");
     order.verify(runs).markCompleted(eq(1L), eq("REQUEST_REFUND_CONFIRMATION"), anyString());
   }
 
@@ -104,6 +107,7 @@ class OrchestratorCompletionServiceTest {
     prepare("PROCESSING");
     when(interactions.insertInteraction(any())).thenReturn(1);
     when(cases.updateStatus(7, 2, "NEED_USER_INFO")).thenReturn(1);
+    when(histories.insertHistory(7L, "NEED_USER_INFO", "?? ??? ?? ??? ??????.")).thenReturn(1);
     when(runs.markCompleted(eq(1L), eq("REQUEST_USER_INFO"), anyString())).thenReturn(1);
     var question = new RequiredInformation("receipt", "Receipt?", "FILE_UPLOAD", List.of(), true);
     service.complete(

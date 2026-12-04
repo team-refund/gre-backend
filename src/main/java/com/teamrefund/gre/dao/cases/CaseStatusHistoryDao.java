@@ -32,4 +32,6 @@ public interface CaseStatusHistoryDao {
   // 본인 사건의 전체 이력을 최신순으로 조회한다.
   List<CaseStatusHistory> findByCaseIdAndUserId(
       @Param("caseId") long caseId, @Param("userId") long userId);
+
+  int deleteByCaseId(@Param("caseId") long caseId);
 }

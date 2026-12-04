@@ -71,6 +71,7 @@ public class OrchestratorCompletionService {
     if (Set.of("CLOSED", "RESOLVED").contains(refundCase.getCasesStatus())) {
       throw new IllegalStateException("Case is no longer active");
     }
+    var decisionReason = getDecisionReason(parsedResult);
     var requiredInformation =
         result.getRequiredInformation() == null
             ? List.<RequiredInformation>of()
@@ -78,7 +79,7 @@ public class OrchestratorCompletionService {
     if (REQUEST_USER_INFO.equals(result.getNextAction())) {
       validateQuestions(requiredInformation);
       saveQuestions(run.getCaseId(), runId, requiredInformation);
-      requestUserInformation(refundCase);
+      requestUserInformation(refundCase, decisionReason);
     } else if (!requiredInformation.isEmpty()) {
       throw new AiResponseException("Questions require REQUEST_USER_INFO");
     }
@@ -93,29 +94,17 @@ public class OrchestratorCompletionService {
       var draftId = emailDrafts.saveGeneratedDraft(draft);
       parsedResult.put("emailDraftId", draftId);
       if (!"WAITING_APPROVAL".equals(refundCase.getCasesStatus())) {
-        if (cases.updateStatus(run.getCaseId(), refundCase.getUserId(), "WAITING_APPROVAL") != 1
-            || histories.insertHistory(
-                    run.getCaseId(), "WAITING_APPROVAL", "이메일 초안이 작성되어 승인을 기다리고 있습니다.")
-                != 1) {
-          throw new IllegalStateException("Email draft case state was not saved");
-        }
+        updateCaseStatus(
+            refundCase, "WAITING_APPROVAL", decisionReason, "??? ??? ???? ??? ???? ????.");
       }
     }
     if ("ANALYZING".equals(refundCase.getCasesStatus())
         && NextAction.REQUEST_REFUND_CONFIRMATION.name().equals(result.getNextAction())) {
-      if (cases.updateStatus(run.getCaseId(), refundCase.getUserId(), "WAITING_REFUND") != 1
-          || histories.insertHistory(
-                  run.getCaseId(), "WAITING_REFUND", "판매자의 환불 처리 안내를 확인해 실제 환불 여부를 기다립니다.")
-              != 1) {
-        throw new IllegalStateException("Refund confirmation status was not saved");
-      }
+      updateCaseStatus(
+          refundCase, "WAITING_REFUND", decisionReason, "???? ?? ?? ??? ??? ?? ?? ??? ?????.");
     } else if ("ANALYZING".equals(refundCase.getCasesStatus())
         && Set.of("FINISH_RUN", "WAIT_FOR_SELLER_REPLY").contains(result.getNextAction())) {
-      if (cases.updateStatus(run.getCaseId(), refundCase.getUserId(), "IN_PROGRESS") != 1
-          || histories.insertHistory(run.getCaseId(), "IN_PROGRESS", "사건 검토를 마치고 후속 조치를 기다립니다.")
-              != 1) {
-        throw new IllegalStateException("Reviewed case status was not saved");
-      }
+      updateCaseStatus(refundCase, "IN_PROGRESS", decisionReason, "?? ??? ??? ?? ??? ?????.");
     }
     var snapshot =
         Map.of(
@@ -145,14 +134,28 @@ public class OrchestratorCompletionService {
     }
   }
 
-  private void requestUserInformation(Case refundCase) {
-    if (NEED_USER_INFO.equals(refundCase.getCasesStatus())) {
-      return;
+  private String getDecisionReason(Map<String, Object> result) {
+    if (result.get("decision") instanceof Map<?, ?> decision
+        && decision.get("reason") instanceof String reason
+        && !reason.isBlank()) {
+      return reason.strip();
     }
-    if (cases.updateStatus(refundCase.getId(), refundCase.getUserId(), NEED_USER_INFO) != 1) {
-      throw new IllegalStateException("Case state was not updated");
+    return null;
+  }
+
+  private void requestUserInformation(Case refundCase, String decisionReason) {
+    if (!NEED_USER_INFO.equals(refundCase.getCasesStatus())) {
+      updateCaseStatus(refundCase, NEED_USER_INFO, decisionReason, "?? ??? ?? ??? ??????.");
     }
-    histories.insertHistory(refundCase.getId(), NEED_USER_INFO, "추가 정보와 증빙 제출을 요청했습니다.");
+  }
+
+  private void updateCaseStatus(
+      Case refundCase, String status, String decisionReason, String fallbackDescription) {
+    var description = decisionReason == null ? fallbackDescription : decisionReason;
+    if (cases.updateStatus(refundCase.getId(), refundCase.getUserId(), status) != 1
+        || histories.insertHistory(refundCase.getId(), status, description) != 1) {
+      throw new IllegalStateException("Case status or history was not saved");
+    }
   }
 
   private void validateQuestions(List<RequiredInformation> questions) {

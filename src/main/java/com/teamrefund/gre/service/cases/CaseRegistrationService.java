@@ -10,7 +10,6 @@ import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.auth.ActiveUserService;
 import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
-import java.net.URI;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -42,7 +41,6 @@ public class CaseRegistrationService {
     var userId = activeUserService.requireActiveUserId(loginId);
     var purchaseSite = request.getPurchaseSite().strip();
     var merchantName = request.getMerchantName().strip();
-    validatePurchaseSite(purchaseSite);
 
     var refundCase = new Case();
     refundCase.setUserId(userId);
@@ -97,19 +95,5 @@ public class CaseRegistrationService {
     return merchantName.substring(0, merchantName.offsetByCodePoints(0, merchantLength))
         + " "
         + typeLabel;
-  }
-
-  private void validatePurchaseSite(String purchaseSite) {
-    URI uri;
-    try {
-      uri = URI.create(purchaseSite);
-    } catch (IllegalArgumentException exception) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
-    if (uri.getHost() == null
-        || (!"http".equalsIgnoreCase(uri.getScheme())
-            && !"https".equalsIgnoreCase(uri.getScheme()))) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
   }
 }
