@@ -92,7 +92,7 @@ public class OrchestratorRunService {
     if (existing != null && latest != null && latest.getId().equals(existing.getId())) {
       return existing;
     }
-    if (latest == null || !latest.getId().equals(original.getId()) || !canRetry(original)) {
+    if (latest == null || !latest.getId().equals(original.getId()) || !canRetry(latest)) {
       throw new BusinessException(ErrorCode.ORCHESTRATOR_RETRY_CONFLICT);
     }
     if (sendAttempts.hasUnsettledSendAttempt(caseId)) {
@@ -112,8 +112,10 @@ public class OrchestratorRunService {
   }
 
   private boolean canRetry(OrchestratorRun run) {
-    return "COMPLETED".equals(run.getOrchestratorRunsStatus())
-        || ("FAILED".equals(run.getOrchestratorRunsStatus())
-            && OrchestratorFailure.isRetryable(run.getErrorMessage()));
+    return switch (run.getOrchestratorRunsStatus()) {
+      case "PENDING", "PROCESSING", "COMPLETED" -> true;
+      case "FAILED" -> OrchestratorFailure.isRetryable(run.getErrorMessage());
+      default -> false;
+    };
   }
 }

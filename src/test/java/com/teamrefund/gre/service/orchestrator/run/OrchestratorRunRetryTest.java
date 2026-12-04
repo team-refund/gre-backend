@@ -14,6 +14,7 @@ import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.auth.ActiveUserService;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,16 +27,11 @@ class OrchestratorRunRetryTest {
   private final CaseStatusHistoryDao histories = mock(CaseStatusHistoryDao.class);
   private final EmailSendAttemptDao sendAttempts = mock(EmailSendAttemptDao.class);
   private final OrchestratorRunDao runs = mock(OrchestratorRunDao.class);
+  private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
 
   private final OrchestratorRunService service =
       new OrchestratorRunService(
-          runs,
-          mock(ApplicationEventPublisher.class),
-          mock(CaseInteractionDao.class),
-          users,
-          cases,
-          histories,
-          sendAttempts);
+          runs, events, mock(CaseInteractionDao.class), users, cases, histories, sendAttempts);
   private OrchestratorRun failed;
   private Case refundCase;
 
@@ -138,9 +134,33 @@ class OrchestratorRunRetryTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"PENDING", "PROCESSING", "CANCELLED"})
-  void rejectsRunsThatAreNotEligibleForRetry(String status) {
-    failed.setOrchestratorRunsStatus(status);
+  @ValueSource(strings = {"PENDING", "PROCESSING"})
+  void restartsActiveRunAndPublishesItsCancellation(String status) {
+    when(runs.findLatestByCaseId(7)).thenReturn(run(11, status));
+    when(runs.insertPending(any()))
+        .thenAnswer(
+            call -> {
+              OrchestratorRun inserted = call.getArgument(0);
+              inserted.setId(12L);
+              return 1;
+            });
+    when(runs.cancelOtherActiveRuns(7, 12)).thenReturn(List.of(11L));
+
+    var next = service.retry("test1", 11);
+
+    assertThat(next.getId()).isEqualTo(12L);
+    assertThat(next.getOrchestratorRunsStatus()).isEqualTo("PENDING");
+    assertThat(next.getTriggerKey()).isEqualTo("retry:11");
+    var order = inOrder(runs, events);
+    order.verify(runs).insertPending(next);
+    order.verify(runs).cancelOtherActiveRuns(7, 12);
+    order.verify(events).publishEvent(new OrchestratorRunQueuedEvent(12, List.of(11L)));
+  }
+
+  @Test
+  void rejectsCancelledRunEvenWhenInitiallyReadAsProcessing() {
+    failed.setOrchestratorRunsStatus("PROCESSING");
+    when(runs.findLatestByCaseId(7)).thenReturn(run(11, "CANCELLED"));
     assertConflict();
   }
 
