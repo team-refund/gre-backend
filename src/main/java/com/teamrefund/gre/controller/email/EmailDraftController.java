@@ -3,11 +3,13 @@ package com.teamrefund.gre.controller.email;
 import com.teamrefund.gre.dto.query.email.EmailDraftDetailResult;
 import com.teamrefund.gre.dto.request.email.EmailDraftContentRequest;
 import com.teamrefund.gre.dto.request.email.EmailDraftRevisionRequest;
+import com.teamrefund.gre.dto.request.email.EmailDraftTranslationRequest;
 import com.teamrefund.gre.dto.request.email.EmailSendRequest;
 import com.teamrefund.gre.dto.response.email.DraftApprovalResponse;
 import com.teamrefund.gre.dto.response.email.EmailDraftMessageResponse;
 import com.teamrefund.gre.dto.response.email.EmailDraftResponse;
 import com.teamrefund.gre.dto.response.email.EmailDraftRevisionResponse;
+import com.teamrefund.gre.dto.response.email.EmailDraftTranslationResponse;
 import com.teamrefund.gre.dto.response.email.EmailReplyThreadResponse;
 import com.teamrefund.gre.dto.response.email.EmailSendAttemptResponse;
 import com.teamrefund.gre.entity.email.EmailDraftStatus;
@@ -19,6 +21,7 @@ import com.teamrefund.gre.service.email.EmailDraftQueryService;
 import com.teamrefund.gre.service.email.EmailDraftRevisionService;
 import com.teamrefund.gre.service.email.EmailDraftSendService;
 import com.teamrefund.gre.service.email.EmailDraftTransactionService;
+import com.teamrefund.gre.service.email.EmailDraftTranslateService;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import java.util.List;
@@ -47,6 +50,7 @@ public class EmailDraftController {
   private final EmailDraftTransactionService draftTransactionService;
   private final EmailDraftSendService sendService;
   private final EmailDraftRevisionService revisionService;
+  private final EmailDraftTranslateService draftTranslationService;
   private final EmailDraftMessageService messageService;
   private final JsonMapper jsonMapper;
 
@@ -130,6 +134,15 @@ public class EmailDraftController {
       Principal principal, @PathVariable("draftId") long draftId) {
     var details = draftTransactionService.reopenDraft(principal.getName(), draftId);
     return toDraftResponse(details);
+  }
+
+  @PostMapping("/{draftId}/translation")
+  public EmailDraftTranslationResponse translateDraft(
+      Principal principal,
+      @PathVariable("draftId") long draftId,
+      @Valid @RequestBody EmailDraftTranslationRequest request) {
+    draftQueryService.getDraft(principal.getName(), draftId);
+    return draftTranslationService.translateDraft(request);
   }
 
   // 승인된 초안의 Gmail 발송을 요청합니다.
