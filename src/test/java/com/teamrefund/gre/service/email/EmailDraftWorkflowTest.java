@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import com.teamrefund.gre.dao.cases.CaseDao;
 import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dao.email.EmailDraftDao;
+import com.teamrefund.gre.dao.email.EmailSendAttemptDao;
 import com.teamrefund.gre.dao.gmail.CaseEmailDao;
 import com.teamrefund.gre.dto.query.email.EmailDraftRow;
 import com.teamrefund.gre.dto.query.email.EmailSendAttempt;
@@ -40,12 +41,14 @@ class EmailDraftWorkflowTest {
   private static final String LOGIN_ID = "buyer";
 
   private final EmailDraftDao dao = mock(EmailDraftDao.class);
+  private final EmailSendAttemptDao sendAttempts = mock(EmailSendAttemptDao.class);
   private final GmailConnectionService connections = mock(GmailConnectionService.class);
   private final CaseDao cases = mock(CaseDao.class);
   private final CaseStatusHistoryDao histories = mock(CaseStatusHistoryDao.class);
   private final CaseEmailDao caseEmails = mock(CaseEmailDao.class);
   private final EmailDraftTransactionService transactions =
-      new EmailDraftTransactionService(dao, caseEmails, connections, cases, histories);
+      new EmailDraftTransactionService(
+          dao, sendAttempts, caseEmails, connections, cases, histories);
 
   @BeforeEach
   void lockCaseInWaitingSendState() {
@@ -124,7 +127,7 @@ class EmailDraftWorkflowTest {
     when(connections.getConnection(LOGIN_ID)).thenReturn(connection);
     when(dao.insertSendAttempt(eq(DRAFT_ID), eq(3L), eq("click-123"), anyString())).thenReturn(1);
 
-    var claim = transactions.claimSend(LOGIN_ID, DRAFT_ID, "click-123", null);
+    var claim = transactions.claimSend(LOGIN_ID, DRAFT_ID, "click-123", null, null);
 
     assertThat(claim.attempt()).isSameAs(attempt);
     assertThat(claim.replyTarget()).isNull();
@@ -143,7 +146,7 @@ class EmailDraftWorkflowTest {
     assertThatThrownBy(
             () ->
                 new EmailDraftSendService(transactions, gmail)
-                    .send(LOGIN_ID, DRAFT_ID, "key", null))
+                    .send(LOGIN_ID, DRAFT_ID, "key", null, null))
         .isInstanceOfSatisfying(
             BusinessException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_CASE_STATE));
@@ -158,7 +161,7 @@ class EmailDraftWorkflowTest {
     when(dao.lockOwnedCaseStatusForDraft(DRAFT_ID, LOGIN_ID)).thenReturn("ANALYZING");
     when(dao.lockOwnedDraft(DRAFT_ID, LOGIN_ID)).thenReturn(draft);
 
-    assertThatThrownBy(() -> transactions.claimSend(LOGIN_ID, DRAFT_ID, "key", null))
+    assertThatThrownBy(() -> transactions.claimSend(LOGIN_ID, DRAFT_ID, "key", null, null))
         .isInstanceOfSatisfying(
             BusinessException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_CASE_STATE));
@@ -170,16 +173,46 @@ class EmailDraftWorkflowTest {
   @Test
   void repeatedRequestsReturnTheExistingAttemptWithoutCallingGmail() {
     var existing = attempt(EmailSendStatus.UNKNOWN);
+    existing.setAttemptCount(1);
     when(dao.lockOwnedDraft(DRAFT_ID, LOGIN_ID)).thenReturn(draft());
     when(dao.findAttempt(DRAFT_ID)).thenReturn(existing);
     var gmail = mock(GmailSendService.class);
 
     assertThat(
             new EmailDraftSendService(transactions, gmail)
-                .send(LOGIN_ID, DRAFT_ID, "new-key", null))
+                .send(LOGIN_ID, DRAFT_ID, "new-key", null, 1))
         .isSameAs(existing);
 
     verifyNoInteractions(gmail, connections);
+  }
+
+  @Test
+  void retriesOnlyTheMatchingFailedAttempt() {
+    var approved = draft();
+    approved.setStatus(EmailDraftStatus.FINALIZED);
+    var connection = new GmailConnection();
+    connection.setId(3L);
+    connection.setStatus(GmailConnectionStatus.CONNECTED);
+    connection.setGoogleEmail("buyer@example.test");
+    var failed = attempt(EmailSendStatus.FAILED);
+    failed.setAttemptId(4L);
+    failed.setAttemptCount(1);
+    var sending = attempt(EmailSendStatus.SENDING);
+    sending.setAttemptCount(2);
+    var failedAgain = attempt(EmailSendStatus.FAILED);
+    failedAgain.setAttemptCount(2);
+    when(dao.lockOwnedDraft(DRAFT_ID, LOGIN_ID)).thenReturn(approved);
+    when(dao.findAttempt(DRAFT_ID)).thenReturn(failed, failed, sending, failedAgain);
+    when(connections.getConnection(LOGIN_ID)).thenReturn(connection);
+    when(sendAttempts.reserveRetry(4L, 1, 3L)).thenReturn(1);
+
+    assertThat(transactions.claimSend(LOGIN_ID, DRAFT_ID, "initial", null, null).shouldSend())
+        .isFalse();
+    assertThat(transactions.claimSend(LOGIN_ID, DRAFT_ID, "retry", null, 1).shouldSend()).isTrue();
+    assertThat(transactions.claimSend(LOGIN_ID, DRAFT_ID, "retry", null, 1).shouldSend()).isFalse();
+
+    verify(sendAttempts).reserveRetry(4L, 1, 3L);
+    verify(dao, never()).insertSendAttempt(anyLong(), anyLong(), anyString(), anyString());
   }
 
   @Test
@@ -220,7 +253,7 @@ class EmailDraftWorkflowTest {
     sending.setMessageIdHeader("<gre@example.test>");
     var claim = new SendClaim(sending, draft(), new GmailConnection(), List.of());
     var unknown = attempt(EmailSendStatus.UNKNOWN);
-    when(tx.claimSend(LOGIN_ID, DRAFT_ID, null, null)).thenReturn(claim);
+    when(tx.claimSend(LOGIN_ID, DRAFT_ID, null, null, null)).thenReturn(claim);
     when(gmail.send(
             LOGIN_ID,
             claim.connection(),
@@ -231,7 +264,7 @@ class EmailDraftWorkflowTest {
         .thenThrow(new BusinessException(ErrorCode.EMAIL_SEND_UNCONFIRMED));
     when(tx.recordSendFailure(claim, ErrorCode.EMAIL_SEND_UNCONFIRMED)).thenReturn(unknown);
 
-    assertThat(new EmailDraftSendService(tx, gmail).send(LOGIN_ID, DRAFT_ID, null, null))
+    assertThat(new EmailDraftSendService(tx, gmail).send(LOGIN_ID, DRAFT_ID, null, null, null))
         .isSameAs(unknown);
   }
 

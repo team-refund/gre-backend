@@ -144,7 +144,8 @@ public class EmailDraftController {
             principal.getName(),
             draftId,
             key == null || key.isBlank() ? null : key,
-            request == null ? null : request.getReplyThreadId());
+            request == null ? null : request.getReplyThreadId(),
+            request == null ? null : request.getRetryAttemptCount());
     var status =
         attempt.getStatus() == EmailSendStatus.SENDING ? HttpStatus.ACCEPTED : HttpStatus.OK;
     return ResponseEntity.status(status).body(new EmailSendAttemptResponse(attempt));
