@@ -2,6 +2,7 @@ package com.teamrefund.gre.controller.community;
 
 import com.teamrefund.gre.dto.request.community.CommentRequest;
 import com.teamrefund.gre.dto.request.community.PostDraftRequest;
+import com.teamrefund.gre.dto.request.community.PostPolishRequest;
 import com.teamrefund.gre.dto.request.community.PostRequest;
 import com.teamrefund.gre.dto.request.community.QuestionStatusRequest;
 import com.teamrefund.gre.dto.response.community.CommentResponse;
@@ -186,8 +187,18 @@ public class CommunityController {
   @PostMapping("/post-drafts")
   public ResponseEntity<PostDraftResponse> generatePostDraft(
       @RequestBody PostDraftRequest request, Authentication authentication) {
-    String loginId = authentication == null ? null : authentication.getName();
+    String loginId = authentication.getName();
     return ResponseEntity.ok(communityPostDraftService.generateDraft(loginId, request));
+  }
+
+  // 게시판에 맞게 메모나 본문을 다듬고 적용할 초안을 반환
+  @PostMapping("/post-drafts/polish")
+  public ResponseEntity<PostDraftResponse> polishPostDraft(@RequestBody PostPolishRequest request) {
+    String boardType = request.getBoardType();
+    String currentContent = request.getCurrentContent();
+    return ResponseEntity.ok(
+        communityPostDraftService.polishDraft(
+            boardType, currentContent, request.getInstructions()));
   }
 
   // 선택한 게시판에 글을 작성합니다.

@@ -2,6 +2,7 @@ package com.teamrefund.gre.service.community;
 
 import com.teamrefund.gre.ai.community.CommunityPostDraftAgent;
 import com.teamrefund.gre.dao.cases.CaseDao;
+import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.dto.query.community.PostDraftSourceResult;
 import com.teamrefund.gre.dto.request.community.PostDraftRequest;
@@ -25,6 +26,9 @@ public class CommunityPostDraftService {
   // 본인 소유의 사건 정보와 현재 상태 조회
   private final CaseDao caseDao;
 
+  // 본인 사건의 진행 이력 조회
+  private final CaseStatusHistoryDao caseStatusHistoryDao;
+
   // 사건 상세와 동일하게 가장 최근 AI 실행 조회
   private final OrchestratorRunDao orchestratorRunDao;
 
@@ -34,35 +38,46 @@ public class CommunityPostDraftService {
   // 사건 자료를 바탕으로 본문 초안을 작성하는 Agent
   private final CommunityPostDraftAgent communityPostDraftAgent;
 
-  // 본인 사건의 자료를 조회한 뒤 AI로 게시글 본문 초안을 생성
+  // 본인 사건의 자료를 조회해 게시글 초안을 생성하거나 기존 초안을 수정
   public PostDraftResponse generateDraft(String loginId, PostDraftRequest request) {
-    if (request == null || request.getCaseId() == null || request.getCaseId() <= 0) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
     String boardType = request.getBoardType();
-    if (!"questions".equals(boardType) && !"disputes".equals(boardType)) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
-
-    boolean hasCurrentContent = StringUtils.hasText(request.getCurrentContent());
     boolean hasInstructions = StringUtils.hasText(request.getInstructions());
-    if (hasCurrentContent != hasInstructions) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
 
     PostDraftSourceResult source = getDraftSource(loginId, request.getCaseId());
     String content;
     try {
+      // 수정 요청이 있으면 기존 초안에 반영하고, 없으면 사건 자료로 첫 초안을 생성
       content =
           hasInstructions
               ? communityPostDraftAgent.revise(
                   boardType, source, request.getCurrentContent(), request.getInstructions())
               : communityPostDraftAgent.generate(boardType, source);
-    } catch (RuntimeException exception) {
+    } catch (RuntimeException cause) {
+      // 글쓰기 AI 실패로 전달하고 원래 예외는 추적할 수 있도록 보존
       var failure = new BusinessException(ErrorCode.COMMUNITY_POST_DRAFT_GENERATION_FAILED);
-      failure.initCause(exception);
+      failure.initCause(cause);
       throw failure;
     }
+    return toDraftResponse(content);
+  }
+
+  // 사건 자료 없이 본문을 다듬거나 기존 결과에 수정 요청을 반영
+  public PostDraftResponse polishDraft(
+      String boardType, String currentContent, String instructions) {
+    String content;
+    try {
+      content = communityPostDraftAgent.polish(boardType, currentContent, instructions);
+    } catch (RuntimeException cause) {
+      // AI 호출 중 발생한 예외를 글쓰기 AI 실패로 변환
+      var failure = new BusinessException(ErrorCode.COMMUNITY_POST_DRAFT_GENERATION_FAILED);
+      failure.initCause(cause);
+      throw failure;
+    }
+    return toDraftResponse(content);
+  }
+
+  // AI 응답에 본문이 있는지 확인하고 글쓰기 화면에서 미리 볼 초안으로 반환
+  private PostDraftResponse toDraftResponse(String content) {
     if (!StringUtils.hasText(content)) {
       throw new BusinessException(ErrorCode.COMMUNITY_POST_DRAFT_GENERATION_FAILED);
     }
@@ -77,7 +92,7 @@ public class CommunityPostDraftService {
     return activeUserService.requireActiveUserId(loginId);
   }
 
-  // 본인 사건의 현재 상태와 사건 상세에서 사용하는 요약을 조회
+  // 본인 사건의 현재 상태, 사건 상세 요약, 진행 이력을 조회
   public PostDraftSourceResult getDraftSource(String loginId, long caseId) {
     long userId = getUserId(loginId);
     Case refundCase = caseDao.findByIdAndUserId(caseId, userId);
@@ -90,7 +105,9 @@ public class CommunityPostDraftService {
       throw new BusinessException(ErrorCode.COMMUNITY_POST_DRAFT_SOURCE_NOT_READY);
     }
 
-    // 개인정보가 담긴 사건 엔티티 전체 대신 필요한 자료만 전달
-    return new PostDraftSourceResult(refundCase.getId(), refundCase.getCasesStatus(), summary);
+    // 최신순 조회 결과를 사건 등록부터 읽을 수 있도록 오래된 순으로 전달
+    var histories = caseStatusHistoryDao.findByCaseIdAndUserId(caseId, userId).reversed();
+    return new PostDraftSourceResult(
+        refundCase.getId(), refundCase.getCasesStatus(), summary, histories);
   }
 }

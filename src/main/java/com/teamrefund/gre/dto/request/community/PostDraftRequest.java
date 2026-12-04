@@ -11,9 +11,9 @@ public class PostDraftRequest {
   // 작성할 게시판 종류. questions: 질문게시판, disputes: 피해사례공유게시판
   private String boardType;
 
-  // 현재 작성 중인 본문. 최초 생성 시 없으면 비워 두고, 수정 시 기존 초안을 전달
+  // 수정할 기존 초안. 사건 자료로 최초 초안을 생성할 때는 비워 둠
   private String currentContent;
 
-  // 사용자의 작성·수정 요청. 예: "더 짧게 정리해 주세요."
+  // 기존 초안에 반영할 수정 요청. 최초 초안 생성 시에는 비워 둠
   private String instructions;
 }
