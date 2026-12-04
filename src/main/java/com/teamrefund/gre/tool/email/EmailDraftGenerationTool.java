@@ -32,6 +32,8 @@ import tools.jackson.databind.json.JsonMapper;
 /** 사건 정보를 바탕으로 최초 이메일 초안을 생성합니다. */
 @Component
 public class EmailDraftGenerationTool {
+  private static final String DRAFT_GENERATION_CONTEXT_KEY = "draftGeneration";
+
   private final ChatClient chatClient;
   private final String draftPrompt;
   private final JsonMapper jsonMapper;
@@ -49,17 +51,22 @@ public class EmailDraftGenerationTool {
 
   // ==================== 도구 진입점 · 최초 초안 생성 ====================
 
+  public DraftGeneration prepareGeneration(EmailDraftRequest request) {
+    validateRequest(request);
+    return new DraftGeneration(request);
+  }
+
   @Tool(description = "현재 사건의 분석과 정책 검토 결과로 최초 이메일 초안을 생성합니다.", returnDirect = true)
   public EmailDraftResult generate(ToolContext context) {
-    var generation = (DraftGeneration) context.getContext().get(DraftGeneration.CONTEXT_KEY);
+    var generation = (DraftGeneration) context.getContext().get(DRAFT_GENERATION_CONTEXT_KEY);
     // 같은 실행에서 도구가 다시 호출되면 이미 검증한 생성 결과를 반환한다.
-    if (generation.getResult() == null) {
-      var request = generation.getRequest();
+    if (generation.result == null) {
+      var request = generation.request;
       var draft = callModel(PromptInput.from(request));
       validateDraftContent(draft);
-      generation.setResult(toResult(request, draft));
+      generation.result = toResult(request, draft);
     }
-    return generation.getResult();
+    return generation.result;
   }
 
   // ==================== 모델 호출 · 응답 변환 ====================
@@ -84,18 +91,7 @@ public class EmailDraftGenerationTool {
       failure.initCause(cause);
       throw failure;
     }
-    if (draft == null) {
-      throw new BusinessException(ErrorCode.EMAIL_DRAFT_GENERATION_FAILED);
-    }
     return draft;
-  }
-
-  // ==================== 응답 검증 · 호출자용 결과 조립 ====================
-
-  private static void validateDraftContent(DraftContent draft) {
-    if (!StringUtils.hasText(draft.subject()) || !StringUtils.hasText(draft.body())) {
-      throw new BusinessException(ErrorCode.EMAIL_DRAFT_GENERATION_FAILED);
-    }
   }
 
   private static EmailDraftResult toResult(EmailDraftRequest request, DraftContent draft) {
@@ -175,6 +171,41 @@ public class EmailDraftGenerationTool {
       context.put("language", request.getLanguage());
       context.put("attachmentCount", request.getAttachmentEvidenceIds().size());
       return context;
+    }
+  }
+
+  /** 도구 실행 한 건의 검증된 입력과 생성 결과를 보관합니다. */
+  public static final class DraftGeneration {
+    private final EmailDraftRequest request;
+    private EmailDraftResult result;
+
+    private DraftGeneration(EmailDraftRequest request) {
+      this.request = request;
+    }
+
+    public Map<String, Object> context() {
+      return Map.of(DRAFT_GENERATION_CONTEXT_KEY, this);
+    }
+
+    public EmailDraftResult getResult() {
+      return result;
+    }
+  }
+
+  public static void validateRequest(EmailDraftRequest request) {
+    if (request == null
+        || request.getCaseContext() == null
+        || request.getExecutionContext() == null
+        || request.getExecutionContext().getCaseId() == null) {
+      throw new BusinessException(ErrorCode.INVALID_REQUEST);
+    }
+  }
+
+  private static void validateDraftContent(DraftContent draft) {
+    if (draft == null
+        || !StringUtils.hasText(draft.subject())
+        || !StringUtils.hasText(draft.body())) {
+      throw new BusinessException(ErrorCode.EMAIL_DRAFT_GENERATION_FAILED);
     }
   }
 }

@@ -6,7 +6,6 @@ import com.teamrefund.gre.ai.email.SummaryExtractor;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
-import com.teamrefund.gre.tool.email.DraftGeneration;
 import com.teamrefund.gre.tool.email.EmailDraftGenerationTool;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -50,7 +49,7 @@ public class EmailDraftAgent {
 
   /** 오케스트레이터의 최초 초안 요청을 받아 초안 생성 도구를 실행합니다. */
   public EmailDraftResult run(EmailDraftRequest request) {
-    var generation = new DraftGeneration(request);
+    var generation = draftGenerationTool.prepareGeneration(request);
     // 실행별 입력과 결과를 ToolContext로 공유하고, 같은 실행의 중복 생성은 도구에서 방지한다.
     chatClient
         .prompt()
@@ -74,12 +73,7 @@ public class EmailDraftAgent {
       String currentSubject,
       String currentBody,
       String instructions) {
-    if (draftContext == null
-        || draftContext.getCaseContext() == null
-        || draftContext.getExecutionContext() == null
-        || draftContext.getExecutionContext().getCaseId() == null) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
+    EmailDraftGenerationTool.validateRequest(draftContext);
 
     // 구독마다 프롬프트와 누적 상태를 만들고, 구성 중 오류도 스트림으로 전달한다.
     return Flux.defer(

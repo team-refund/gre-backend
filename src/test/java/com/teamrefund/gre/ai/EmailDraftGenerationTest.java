@@ -8,7 +8,6 @@ import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.CaseContext;
 import com.teamrefund.gre.ai.review.CaseReviewResult;
-import com.teamrefund.gre.tool.email.DraftGeneration;
 import com.teamrefund.gre.tool.email.EmailDraftGenerationTool;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -61,7 +60,7 @@ class EmailDraftGenerationTest {
             "en",
             List.of(9L));
 
-    var draft = tool.generate(new ToolContext(new DraftGeneration(request).context()));
+    var draft = tool.generate(new ToolContext(tool.prepareGeneration(request).context()));
 
     var argument = ArgumentCaptor.forClass(String.class);
     verify(modelRequest).user(argument.capture());
