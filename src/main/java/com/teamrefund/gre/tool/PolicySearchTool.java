@@ -77,7 +77,7 @@ public class PolicySearchTool {
         retrievedChunks.add(chunk);
         toolResults.add(
             Map.of(
-                "chunkId", chunk.getId(),
+                "chunkId", "C" + retrievedChunks.size(),
                 "text", chunk.getText(),
                 "metadata", chunk.getMetadata()));
       }

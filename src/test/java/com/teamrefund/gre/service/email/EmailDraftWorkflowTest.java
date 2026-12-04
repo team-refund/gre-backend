@@ -123,7 +123,7 @@ class EmailDraftWorkflowTest {
     when(connections.getConnection(LOGIN_ID)).thenReturn(connection);
     when(dao.insertSendAttempt(eq(DRAFT_ID), eq(3L), eq("click-123"), anyString())).thenReturn(1);
 
-    var claim = transactions.claimSend(LOGIN_ID, DRAFT_ID, "click-123");
+    var claim = transactions.claimSend(LOGIN_ID, DRAFT_ID, "click-123", null);
 
     assertThat(claim.attempt()).isSameAs(attempt);
     assertThat(claim.replyTarget()).isNull();
@@ -137,7 +137,9 @@ class EmailDraftWorkflowTest {
     var gmail = mock(GmailSendService.class);
 
     assertThatThrownBy(
-            () -> new EmailDraftSendService(transactions, gmail).send(LOGIN_ID, DRAFT_ID, "key"))
+            () ->
+                new EmailDraftSendService(transactions, gmail)
+                    .send(LOGIN_ID, DRAFT_ID, "key", null))
         .isInstanceOfSatisfying(
             BusinessException.class,
             error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_CASE_STATE));
@@ -152,7 +154,9 @@ class EmailDraftWorkflowTest {
     when(dao.findAttempt(DRAFT_ID)).thenReturn(existing);
     var gmail = mock(GmailSendService.class);
 
-    assertThat(new EmailDraftSendService(transactions, gmail).send(LOGIN_ID, DRAFT_ID, "new-key"))
+    assertThat(
+            new EmailDraftSendService(transactions, gmail)
+                .send(LOGIN_ID, DRAFT_ID, "new-key", null))
         .isSameAs(existing);
 
     verifyNoInteractions(gmail, connections);
@@ -188,7 +192,7 @@ class EmailDraftWorkflowTest {
     sending.setMessageIdHeader("<gre@example.test>");
     var claim = new SendClaim(sending, draft(), new GmailConnection(), List.of());
     var unknown = attempt(EmailSendStatus.UNKNOWN);
-    when(tx.claimSend(LOGIN_ID, DRAFT_ID, null)).thenReturn(claim);
+    when(tx.claimSend(LOGIN_ID, DRAFT_ID, null, null)).thenReturn(claim);
     when(gmail.send(
             LOGIN_ID,
             claim.connection(),
@@ -199,7 +203,7 @@ class EmailDraftWorkflowTest {
         .thenThrow(new BusinessException(ErrorCode.EMAIL_SEND_UNCONFIRMED));
     when(tx.recordSendFailure(claim, ErrorCode.EMAIL_SEND_UNCONFIRMED)).thenReturn(unknown);
 
-    assertThat(new EmailDraftSendService(tx, gmail).send(LOGIN_ID, DRAFT_ID, null))
+    assertThat(new EmailDraftSendService(tx, gmail).send(LOGIN_ID, DRAFT_ID, null, null))
         .isSameAs(unknown);
   }
 
