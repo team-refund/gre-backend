@@ -4,9 +4,8 @@ import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.ai.policy.PolicyReviewResult;
 import com.teamrefund.gre.ai.policy.PolicySearchStatus;
-import com.teamrefund.gre.exception.OrchestratorExecutionException;
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.exception.OrchestratorFailure;
-import com.teamrefund.gre.exception.OrchestratorToolFailureException;
 import com.teamrefund.gre.service.orchestrator.execution.OrchestratorValidationService;
 import com.teamrefund.gre.service.orchestrator.policy.OrchestratorPolicyService;
 import java.util.function.Consumer;
@@ -43,7 +42,7 @@ public class PolicyReviewTools {
     }
     if (state.getCaseReviewResult() == null
         || state.getCaseReviewResult().getStatus() != AgentResultStatus.COMPLETED) {
-      throw new OrchestratorToolFailureException("CASE_REVIEW_REQUIRED", 0);
+      throw AgentException.toolFailure("CASE_REVIEW_REQUIRED", 0);
     }
     var attempts = scope.getAttempts();
     attempts.requireAvailable(TASK);
@@ -53,7 +52,7 @@ public class PolicyReviewTools {
     PolicyReviewResult result;
     try {
       result = service.review(state);
-    } catch (OrchestratorExecutionException exception) {
+    } catch (AgentException exception) {
       var code = exception.getSafeErrorCode();
       publish(progress, "FAILED", "정책 검토에 실패했습니다.", code);
       throw attempts.recordFailure(TASK, code, OrchestratorFailure.AI_REQUEST_FAILED.equals(code));

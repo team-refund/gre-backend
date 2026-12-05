@@ -198,14 +198,16 @@ public class EmailDraftTransactionService {
         || connection.getGoogleEmail() == null) {
       throw new BusinessException(ErrorCode.GMAIL_NOT_CONNECTED);
     }
+    var targetThreadId =
+        replyThreadId != null || existing == null ? replyThreadId : existing.getGmailThreadId();
     GmailReplyTarget replyTarget = null;
-    if (replyThreadId != null) {
+    if (targetThreadId != null) {
       var matches =
           caseEmails.findReplyTargets(
               draft.getCaseId(),
               connection.getId(),
               draft.getRecipientEmail(),
-              replyThreadId,
+              targetThreadId,
               1,
               0);
       if (matches.isEmpty()) {
@@ -277,7 +279,9 @@ public class EmailDraftTransactionService {
         failure == ErrorCode.EMAIL_SEND_UNCONFIRMED
             ? EmailSendStatus.UNKNOWN
             : EmailSendStatus.FAILED;
-    updateSendAttempt(claim.attempt().getAttemptId(), status, null, null, failure.name());
+    var replyThreadId = claim.replyTarget() == null ? null : claim.replyTarget().threadId();
+    updateSendAttempt(
+        claim.attempt().getAttemptId(), status, null, replyThreadId, failure.getCode());
     return drafts.findAttempt(claim.draft().getId());
   }
 

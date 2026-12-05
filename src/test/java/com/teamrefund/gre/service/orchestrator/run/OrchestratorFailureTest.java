@@ -5,7 +5,7 @@ import static org.mockito.Mockito.*;
 
 import com.openai.errors.OpenAIIoException;
 import com.openai.errors.OpenAIServiceException;
-import com.teamrefund.gre.exception.AiResponseException;
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.exception.OrchestratorFailure;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -35,7 +35,9 @@ class OrchestratorFailureTest {
             OrchestratorFailure.classify(
                 new RuntimeException(new OpenAIIoException("timeout")), "GENERAL"))
         .isEqualTo("AI_REQUEST_FAILED");
-    assertThat(OrchestratorFailure.classify(new AiResponseException("invalid question"), "GENERAL"))
+    assertThat(
+            OrchestratorFailure.classify(
+                AgentException.invalidResponse("invalid question"), "GENERAL"))
         .isEqualTo("AI_RESPONSE_INVALID");
     assertThat(
             OrchestratorFailure.classify(

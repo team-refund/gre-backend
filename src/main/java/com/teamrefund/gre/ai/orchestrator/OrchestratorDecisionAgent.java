@@ -1,17 +1,17 @@
 package com.teamrefund.gre.ai.orchestrator;
 
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
-import com.teamrefund.gre.exception.OrchestratorExecutionException;
 import com.teamrefund.gre.exception.OrchestratorFailure;
 import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
-import com.teamrefund.gre.exception.OrchestratorToolFailureException;
 import com.teamrefund.gre.service.orchestrator.execution.OrchestratorValidationService;
 import com.teamrefund.gre.tool.image.ImageAnalysisTools;
 import com.teamrefund.gre.tool.policy.PolicyReviewTools;
 import com.teamrefund.gre.tool.review.CaseReviewTools;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -86,7 +86,7 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
               input,
               finalOnly ? List.of() : definitions);
       scope.checkCancellation();
-      var output = requireCompletedOutput(response);
+      var output = OrchestratorValidationService.requireCompletedOutput(response, jsonMapper);
       boolean requestedTool =
           output.stream().anyMatch(item -> "function_call".equals(item.get("type")));
       if (!finalOnly || !requestedTool) {
@@ -97,7 +97,7 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
       input.addAll(output);
       if (finalOnly) {
         if (requestedTool) {
-          throw new IllegalStateException("Orchestrator final response requested a tool");
+          throw AgentException.invalidResponse("Orchestrator final response requested a tool");
         }
         return readDecision(state.getRunId(), output);
       }
@@ -107,7 +107,7 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
       }
       stalledRounds = scope.getAttempts().getExecutionCount() == before ? stalledRounds + 1 : 0;
     }
-    throw new IllegalStateException("Orchestrator tool round limit exceeded");
+    throw AgentException.invalidResponse("Orchestrator tool round limit exceeded");
   }
 
   private void publishDecisionProgress(
@@ -167,18 +167,6 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
     return response;
   }
 
-  private List<Map<String, Object>> requireCompletedOutput(Map<String, Object> response) {
-    if (!"completed".equals(response.get("status"))) {
-      throw new IllegalStateException("Orchestrator response did not complete");
-    }
-    var output = response.get("output");
-    if (!(output instanceof List<?>)) {
-      throw new IllegalStateException("Orchestrator response has no output");
-    }
-    return jsonMapper.convertValue(output, new TypeReference<List<Map<String, Object>>>() {});
-  }
-
-  /** 등록된 도구만 서버 컨텍스트로 실행합니다. 모델의 인수로 사용자·사건 범위를 바꾸지 않습니다. */
   private boolean executeTools(
       long runId,
       List<Map<String, Object>> output,
@@ -191,13 +179,14 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
         continue;
       }
       scope.checkCancellation();
+      var callId = OrchestratorValidationService.requireToolCallId(item.get("call_id"));
       if (calledTool) {
         input.add(
             Map.of(
                 "type",
                 "function_call_output",
                 "call_id",
-                item.get("call_id"),
+                callId,
                 "output",
                 "{\"safeErrorCode\":\"ONE_TOOL_PER_ROUND\"}"));
         continue;
@@ -205,9 +194,9 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
       calledTool = true;
       var tool = toolCallbacks.get(item.get("name"));
       if (tool == null) {
-        throw new IllegalArgumentException("Unregistered orchestrator tool");
+        throw AgentException.invalidResponse("Unregistered orchestrator tool");
       }
-      var result = executeTool(runId, tool, (String) item.get("arguments"), context);
+      var result = executeTool(runId, tool, item.get("arguments"), context);
       var outputWithRetryInfo =
           scope.getAttempts().getRemainingRetries().isEmpty()
               ? result
@@ -218,23 +207,19 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
                       "remainingRetriesByTask",
                       scope.getAttempts().getRemainingRetries()));
       input.add(
-          Map.of(
-              "type",
-              "function_call_output",
-              "call_id",
-              item.get("call_id"),
-              "output",
-              outputWithRetryInfo));
+          Map.of("type", "function_call_output", "call_id", callId, "output", outputWithRetryInfo));
     }
     return calledTool;
   }
 
-  private String executeTool(long runId, ToolCallback tool, String arguments, ToolContext context) {
+  private String executeTool(long runId, ToolCallback tool, Object arguments, ToolContext context) {
     long startedAt = System.nanoTime();
     var toolName = tool.getToolDefinition().name();
     log.info("지휘자 도구 실행 시작. runId={}, tool={}", runId, toolName);
     try {
-      var result = tool.call(arguments, context);
+      var result =
+          tool.call(
+              OrchestratorValidationService.requireToolArguments(arguments, jsonMapper), context);
       log.info(
           "지휘자 도구 반환 완료. runId={}, tool={}, elapsedMs={}",
           runId,
@@ -247,16 +232,22 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
           instanceof OrchestratorRunCancelledException cancelled) {
         throw cancelled;
       }
-      if (NestedExceptionUtils.getMostSpecificCause(exception)
-          instanceof OrchestratorToolFailureException failure) {
-        return jsonMapper.writeValueAsString(
-            Map.of(
-                "safeErrorCode",
-                failure.getSafeErrorCode(),
-                "retryable",
-                failure.getRemainingRetries() > 0,
-                "remainingRetries",
-                failure.getRemainingRetries()));
+      for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+        if (cause instanceof AgentException failure) {
+          var remaining = failure.getRemainingRetries();
+          if (remaining == null) {
+            throw failure;
+          }
+          Map<String, Object> output = new LinkedHashMap<>();
+          output.put("safeErrorCode", failure.getSafeErrorCode());
+          output.put("retryable", remaining > 0);
+          output.put("remainingRetries", remaining);
+          if (failure.getField() != null) {
+            output.put("field", failure.getField());
+            output.put("reason", failure.getReason());
+          }
+          return jsonMapper.writeValueAsString(output);
+        }
       }
       if (NestedExceptionUtils.getMostSpecificCause(exception) instanceof BusinessException failure
           && (failure.getErrorCode() == ErrorCode.FORBIDDEN
@@ -264,15 +255,11 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
         return jsonMapper.writeValueAsString(
             Map.of(
                 "safeErrorCode",
-                failure.getErrorCode().name(),
+                failure.getErrorCode().getCode(),
                 "retryable",
                 false,
                 "remainingRetries",
                 0));
-      }
-      if (NestedExceptionUtils.getMostSpecificCause(exception)
-          instanceof OrchestratorExecutionException failure) {
-        throw failure;
       }
       log.warn(
           "지휘자 도구 실행 오류. runId={}, tool={}, errorType={}, elapsedMs={}",
@@ -302,7 +289,7 @@ public class OrchestratorDecisionAgent implements OrchestratorDecisionModel {
     try {
       decision = decisionConverter.convert(text.toString());
     } catch (JacksonException exception) {
-      throw new OrchestratorExecutionException(OrchestratorFailure.AI_RESPONSE_INVALID, exception);
+      throw new AgentException(OrchestratorFailure.AI_RESPONSE_INVALID, exception);
     }
     log.info(
         "지휘자 판단 반환. runId={}, nextAction={}, questionCount={}, hasDraftPurpose={}",

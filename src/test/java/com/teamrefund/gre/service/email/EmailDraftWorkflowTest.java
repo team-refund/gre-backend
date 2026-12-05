@@ -20,6 +20,7 @@ import com.teamrefund.gre.dao.email.EmailSendAttemptDao;
 import com.teamrefund.gre.dao.gmail.CaseEmailDao;
 import com.teamrefund.gre.dto.query.email.EmailDraftRow;
 import com.teamrefund.gre.dto.query.email.EmailSendAttempt;
+import com.teamrefund.gre.dto.query.gmail.GmailReplyTarget;
 import com.teamrefund.gre.dto.request.email.EmailDraftContentRequest;
 import com.teamrefund.gre.entity.cases.Case;
 import com.teamrefund.gre.entity.email.EmailDraftStatus;
@@ -136,6 +137,61 @@ class EmailDraftWorkflowTest {
     order.verify(dao).lockOwnedCaseStatusForDraft(DRAFT_ID, LOGIN_ID);
     order.verify(dao).lockOwnedDraft(DRAFT_ID, LOGIN_ID);
     order.verify(dao).insertSendAttempt(eq(DRAFT_ID), eq(3L), eq("click-123"), anyString());
+  }
+
+  @Test
+  void retryPreservesReplyThreadForTheFailedAttemptSeenByTheUser() {
+    var draft = draft();
+    draft.setStatus(EmailDraftStatus.FINALIZED);
+    var connection = new GmailConnection();
+    connection.setId(3L);
+    connection.setStatus(GmailConnectionStatus.CONNECTED);
+    connection.setGoogleEmail("buyer@example.test");
+    var failed = attempt(EmailSendStatus.FAILED);
+    failed.setAttemptId(4L);
+    failed.setAttemptCount(2);
+    failed.setGmailThreadId("existing-thread");
+    var target = new GmailReplyTarget("existing-thread", "original-message");
+    var sending = attempt(EmailSendStatus.SENDING);
+    when(dao.lockOwnedDraft(DRAFT_ID, LOGIN_ID)).thenReturn(draft);
+    when(dao.findAttempt(DRAFT_ID)).thenReturn(failed, failed, sending);
+    when(connections.getConnection(LOGIN_ID)).thenReturn(connection);
+    when(caseEmails.findReplyTargets(10L, 3L, "seller@example.test", "existing-thread", 1, 0))
+        .thenReturn(List.of(target));
+    when(sendAttempts.reserveRetry(4L, 2, 3L)).thenReturn(1);
+
+    assertThat(transactions.claimSend(LOGIN_ID, DRAFT_ID, null, null, 1).shouldSend()).isFalse();
+    var claim = transactions.claimSend(LOGIN_ID, DRAFT_ID, null, null, 2);
+
+    assertThat(claim.shouldSend()).isTrue();
+    assertThat(claim.attempt()).isSameAs(sending);
+    assertThat(claim.replyTarget()).isSameAs(target);
+    verify(sendAttempts).reserveRetry(4L, 2, 3L);
+  }
+
+  @Test
+  void recordsReplyThreadWhenSendFails() {
+    var sending = attempt(EmailSendStatus.SENDING);
+    sending.setAttemptId(4L);
+    var target = new GmailReplyTarget("existing-thread", "original-message");
+    var claim = new SendClaim(sending, draft(), new GmailConnection(), List.of(), target);
+    when(dao.updateAttempt(
+            4L,
+            EmailSendStatus.FAILED,
+            null,
+            target.threadId(),
+            ErrorCode.EMAIL_SEND_FAILED.getCode()))
+        .thenReturn(1);
+
+    transactions.recordSendFailure(claim, ErrorCode.EMAIL_SEND_FAILED);
+
+    verify(dao)
+        .updateAttempt(
+            4L,
+            EmailSendStatus.FAILED,
+            null,
+            target.threadId(),
+            ErrorCode.EMAIL_SEND_FAILED.getCode());
   }
 
   @Test

@@ -10,7 +10,6 @@ import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.auth.ActiveUserService;
 import com.teamrefund.gre.service.gmail.GmailMessageService;
 import com.teamrefund.gre.service.gmail.GmailThreadService;
-import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -23,7 +22,6 @@ public class CaseReplySyncService {
   private final GmailMessageDao messages;
   private final GmailThreadService gmail;
   private final CaseLifecycleService lifecycle;
-  private final OrchestratorRunService runs;
   private final GmailMessageService gmailMessages;
 
   public OrchestratorRun check(String loginId, long caseId) {
@@ -34,10 +32,8 @@ public class CaseReplySyncService {
     }
     var threadId = outbound.getGmailThreadId();
     gmail.save(loginId, caseId, item.getMerchantEmail(), threadId);
-    var messageId = messages.findLatestReplyMessageId(caseId, outbound.getMessageId());
-    if (messageId == null
-        || runs.findByTrigger(caseId, CaseLifecycleService.EMAIL_RECEIVED, messageId.toString())
-            != null) {
+    var messageId = messages.findLatestUnqueuedReplyMessageId(caseId, outbound.getMessageId());
+    if (messageId == null) {
       gmail.saveReplyFromAnotherThread(
           loginId,
           caseId,
@@ -45,32 +41,43 @@ public class CaseReplySyncService {
           item.getOrderNumber(),
           threadId,
           outbound.getSentOrReceivedAt());
-      messageId = messages.findLatestReplyMessageId(caseId, outbound.getMessageId());
+      messageId = messages.findLatestUnqueuedReplyMessageId(caseId, outbound.getMessageId());
     }
     return messageId == null ? null : lifecycle.analyzeReply(loginId, caseId, messageId);
   }
 
   public GmailMessageSearchResult listCandidates(String loginId, long caseId, String pageToken) {
     var item = requireCaseAwaitingReply(loginId, caseId);
-    return gmailMessages.searchReplyMetadata(loginId, item.getMerchantEmail(), pageToken);
+    var outbound = messages.findLatestOutbound(caseId);
+    var sentAt = outbound == null ? null : outbound.getSentOrReceivedAt();
+    var candidates = gmailMessages.searchReplyMetadata(loginId, item.getMerchantEmail(), pageToken);
+    if (sentAt == null) {
+      return candidates;
+    }
+
+    var eligible =
+        candidates.getMessages().stream()
+            .filter(
+                message ->
+                    message.getReceivedAt() != null && message.getReceivedAt().isAfter(sentAt))
+            .toList();
+    return new GmailMessageSearchResult(eligible, candidates.getNextPageToken());
   }
 
   public OrchestratorRun analyzeSelectedThread(
       String loginId, long caseId, String threadId, String gmailMessageId) {
     var item = requireCaseAwaitingReply(loginId, caseId);
     var outbound = messages.findLatestOutbound(caseId);
-    gmail.save(loginId, caseId, item.getMerchantEmail(), threadId);
+    var sentAt = outbound == null ? null : outbound.getSentOrReceivedAt();
+    gmail.saveSelectedReply(
+        loginId, caseId, item.getMerchantEmail(), threadId, gmailMessageId, sentAt);
     var messageId =
         messages.findSellerMessageId(
-            caseId,
-            threadId,
-            item.getMerchantEmail(),
-            outbound == null ? null : outbound.getSentOrReceivedAt(),
-            gmailMessageId);
+            caseId, threadId, item.getMerchantEmail(), sentAt, gmailMessageId);
     if (messageId == null) {
       throw new BusinessException(ErrorCode.CASE_EMAIL_MESSAGE_NOT_FOUND);
     }
-    return lifecycle.analyzeReply(loginId, caseId, messageId);
+    return lifecycle.analyzeSelectedReply(loginId, caseId, messageId);
   }
 
   private Case requireCaseAwaitingReply(String loginId, long caseId) {

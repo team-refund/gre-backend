@@ -7,6 +7,7 @@ import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.dao.cases.CaseEvidenceDao;
 import com.teamrefund.gre.entity.cases.CaseEvidence;
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.exception.OrchestratorFailure;
@@ -48,6 +49,19 @@ public class ImageAnalysisService {
 
   // 요청에 담긴 증빙자료를 하나씩 분석하고 결과 목록을 반환
   // loginId는 서버에서 확인한 로그인 ID
+  public static List<Long> requireEvidenceIds(EvidenceAnalysisRequest request) {
+    if (request == null || request.getEvidenceIds() == null || request.getEvidenceIds().isEmpty()) {
+      throw AgentException.invalidInput("evidenceIds", "REQUIRED");
+    }
+    var evidenceIds = request.getEvidenceIds();
+    for (Long evidenceId : evidenceIds) {
+      if (evidenceId == null || evidenceId <= 0) {
+        throw AgentException.invalidInput("evidenceIds", "POSITIVE_IDS_REQUIRED");
+      }
+    }
+    return evidenceIds;
+  }
+
   public List<EvidenceAnalysisResult> analyze(String loginId, EvidenceAnalysisRequest request) {
     return analyze(loginId, request, () -> {}, step -> {});
   }
@@ -58,40 +72,35 @@ public class ImageAnalysisService {
       Runnable checkCancellation,
       Consumer<AgentStepResult> progress) {
     // 필요한 정보가 있는지, 요청 안의 두 사건 번호가 같은지 확인
-    if (request == null
-        || request.getExecutionContext() == null
-        || request.getExecutionContext().getCaseId() == null
-        || request.getCaseContext() == null
-        || !Objects.equals(
-            request.getExecutionContext().getCaseId(), request.getCaseContext().getCaseId())
-        || request.getEvidenceIds() == null
-        || request.getEvidenceIds().isEmpty()) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
+    if (request == null) {
+      throw AgentException.invalidInput("request", "REQUIRED");
     }
+    if (request.getExecutionContext() == null
+        || request.getExecutionContext().getCaseId() == null) {
+      throw AgentException.invalidInput("executionContext.caseId", "REQUIRED");
+    }
+    if (request.getCaseContext() == null
+        || !Objects.equals(
+            request.getExecutionContext().getCaseId(), request.getCaseContext().getCaseId())) {
+      throw AgentException.invalidInput("caseContext.caseId", "CASE_MISMATCH");
+    }
+    var evidenceIds = requireEvidenceIds(request);
     long caseId = request.getExecutionContext().getCaseId();
     var runId = request.getExecutionContext().getRunId();
     var allowedIds = request.getCaseContext().getEvidenceIds();
     // 전체 요청의 증빙 범위를 확인한 뒤에만 분석을 시작합니다.
-    for (Long evidenceId : request.getEvidenceIds()) {
-      if (evidenceId == null || evidenceId <= 0) {
-        throw new BusinessException(ErrorCode.INVALID_REQUEST);
-      }
+    for (long evidenceId : evidenceIds) {
       if (allowedIds == null || !allowedIds.contains(evidenceId)) {
         throw new BusinessException(ErrorCode.FORBIDDEN);
       }
     }
     List<EvidenceAnalysisResult> results = new ArrayList<>();
-    log.info(
-        "증빙 사진 분석 요청. runId={}, caseId={}, photoCount={}",
-        runId,
-        caseId,
-        request.getEvidenceIds().size());
-    for (long evidenceId : request.getEvidenceIds()) {
+    log.info("증빙 사진 분석 요청. runId={}, caseId={}, photoCount={}", runId, caseId, evidenceIds.size());
+    for (long evidenceId : evidenceIds) {
       checkCancellation.run();
       var evidence = caseService.getEvidence(loginId, caseId, evidenceId);
       var stepId = "image-analysis-" + evidenceId;
-      var photoProgress =
-          "%d번째 사진(이번 요청 총 %d장)".formatted(results.size() + 1, request.getEvidenceIds().size());
+      var photoProgress = "%d번째 사진(이번 요청 총 %d장)".formatted(results.size() + 1, evidenceIds.size());
       progress.accept(
           new AgentStepResult(
               stepId,

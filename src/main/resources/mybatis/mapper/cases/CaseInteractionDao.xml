@@ -90,11 +90,7 @@
         SELECT interaction.response ->> 'requirement'
         FROM case_interactions interaction
         JOIN orchestrator_runs run ON run.id = interaction.run_id
-        WHERE (<include refid="requirementFilter"/>)
-           OR (interaction.case_id = #{caseId}
-               AND interaction.case_interactions_status = 'ANSWERED'
-               AND interaction.response ->> 'requirement' IS NOT NULL
-               AND interaction.response -> 'response' IS NOT NULL)
+        WHERE <include refid="requirementFilter"/>
         ORDER BY interaction.responded_at DESC NULLS LAST, interaction.id DESC
         LIMIT 1
     </select>

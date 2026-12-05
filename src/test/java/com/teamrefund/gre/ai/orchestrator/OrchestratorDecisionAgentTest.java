@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.teamrefund.gre.ai.review.CaseReviewResult;
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
 import com.teamrefund.gre.service.image.ImageAnalysisService;
 import com.teamrefund.gre.service.orchestrator.policy.OrchestratorPolicyService;
@@ -18,6 +19,8 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.ai.chat.model.ToolContext;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -42,13 +45,14 @@ class OrchestratorDecisionAgentTest {
   private final JsonMapper json = JsonMapper.builder().build();
   private final OrchestratorResponsesClient client = mock(OrchestratorResponsesClient.class);
   private final CaseReviewService reviews = mock(CaseReviewService.class);
+  private final ImageAnalysisService images = mock(ImageAnalysisService.class);
   private final OrchestratorDecisionAgent agent =
       new OrchestratorDecisionAgent(
           client,
           json,
           new CaseReviewTools(reviews),
           new PolicyReviewTools(mock(OrchestratorPolicyService.class)),
-          new ImageAnalysisTools(mock(ImageAnalysisService.class)),
+          new ImageAnalysisTools(images),
           "gpt-6.2-sol",
           "low");
 
@@ -165,10 +169,62 @@ class OrchestratorDecisionAgentTest {
                         List.of(Map.of("type", "output_text", "text", "invalid json"))))));
     assertThatThrownBy(() -> agent.decide(state(), "Prompt", context(null, null, null)))
         .isInstanceOfSatisfying(
-            com.teamrefund.gre.exception.OrchestratorExecutionException.class,
+            com.teamrefund.gre.exception.AgentException.class,
             error -> assertThat(error.getSafeErrorCode()).isEqualTo("AI_RESPONSE_INVALID"));
     verifyNoInteractions(reviews);
     verify(client).create(anyString(), anyMap());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"'{', arguments, INVALID_JSON", "'[]', arguments, JSON_OBJECT_REQUIRED"})
+  void returnsInvalidArgumentsWithoutExecutingTool(String arguments, String field, String reason) {
+    when(client.create(anyString(), anyMap()))
+        .thenReturn(
+            Map.of(
+                "status",
+                "completed",
+                "output",
+                List.of(
+                    Map.of(
+                        "type",
+                        "function_call",
+                        "name",
+                        ImageAnalysisTools.TOOL_NAME,
+                        "call_id",
+                        "invalid",
+                        "arguments",
+                        arguments))),
+            response(decisionOutput()));
+
+    agent.decide(state(), "Prompt", context(null, null, null));
+
+    verifyNoInteractions(images);
+    var request = org.mockito.ArgumentCaptor.forClass(Map.class);
+    verify(client, times(2)).create(anyString(), request.capture());
+    var continued = json.valueToTree(request.getValue());
+    var input = continued.path("input");
+    var output = json.readTree(input.get(input.size() - 1).path("output").asString());
+    assertThat(output.path("safeErrorCode").asString()).isEqualTo("INVALID_REQUEST");
+    assertThat(output.path("field").asString()).isEqualTo(field);
+    assertThat(output.path("reason").asString()).isEqualTo(reason);
+    assertThat(output.path("remainingRetries").asInt()).isZero();
+  }
+
+  @ParameterizedTest
+  @CsvSource({"{}", "'{\"call_id\":\" \"}'", "'{\"call_id\":17}'"})
+  void rejectsInvalidCallIdBeforeExecutingTool(String fields) {
+    var call = new java.util.HashMap<>(response(fields));
+    call.put("type", "function_call");
+    call.put("name", "review_case");
+    call.put("arguments", "{}");
+    when(client.create(anyString(), anyMap()))
+        .thenReturn(Map.of("status", "completed", "output", List.of(call)));
+
+    assertThatThrownBy(() -> agent.decide(state(), "Prompt", context(null, null, null)))
+        .isInstanceOfSatisfying(
+            AgentException.class,
+            failure -> assertThat(failure.getSafeErrorCode()).isEqualTo("AI_RESPONSE_INVALID"));
+    verifyNoInteractions(reviews);
   }
 
   @Test
@@ -180,7 +236,9 @@ class OrchestratorDecisionAgentTest {
       {"status":"completed","output":[{"type":"function_call","name":"send_email","call_id":"c","arguments":"{}"}]}
       """));
     assertThatThrownBy(() -> agent.decide(state(), "Prompt", context(null, null, null)))
-        .isInstanceOf(IllegalArgumentException.class);
+        .isInstanceOfSatisfying(
+            AgentException.class,
+            failure -> assertThat(failure.getSafeErrorCode()).isEqualTo("AI_RESPONSE_INVALID"));
     verifyNoInteractions(reviews);
   }
 
@@ -209,7 +267,9 @@ class OrchestratorDecisionAgentTest {
       {"status":"incomplete","output":[]}
       """));
     assertThatThrownBy(() -> agent.decide(state(), "Prompt", context(null, null, null)))
-        .isInstanceOf(IllegalStateException.class);
+        .isInstanceOfSatisfying(
+            AgentException.class,
+            failure -> assertThat(failure.getSafeErrorCode()).isEqualTo("AI_RESPONSE_INVALID"));
     verifyNoInteractions(reviews);
   }
 

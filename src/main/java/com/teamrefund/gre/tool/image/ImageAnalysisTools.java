@@ -22,10 +22,12 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class ImageAnalysisTools {
+  public static final String TOOL_NAME = "analyze_evidence_image";
+
   private final ImageAnalysisService imageAnalysisService;
 
   @Tool(
-      name = "analyze_evidence_image",
+      name = TOOL_NAME,
       description =
           "현재 사건의 증빙 사진을 분석합니다. 최초 분석은 사진 설명과 분석 상태를 DB에 저장하고, 재분석은 기존 설명을 유지한 채 새 결과를 반환합니다.")
   public List<EvidenceAnalysisResult> analyzeEvidenceImage(
@@ -44,16 +46,7 @@ public class ImageAnalysisTools {
       throw new BusinessException(ErrorCode.FORBIDDEN);
     }
 
-    if (request == null || request.getEvidenceIds() == null || request.getEvidenceIds().isEmpty()) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
-    var ids = new LinkedHashSet<Long>();
-    for (Long evidenceId : request.getEvidenceIds()) {
-      if (evidenceId == null || evidenceId <= 0) {
-        throw new BusinessException(ErrorCode.INVALID_REQUEST);
-      }
-      ids.add(evidenceId);
-    }
+    var ids = new LinkedHashSet<>(ImageAnalysisService.requireEvidenceIds(request));
 
     var attempts = scope.getAttempts();
     var pendingIds =

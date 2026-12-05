@@ -19,7 +19,8 @@ public interface GmailMessageDao {
 
   CaseEmailMessageResult findLatestOutbound(@Param("caseId") long caseId);
 
-  Long findLatestReplyMessageId(@Param("caseId") long caseId, @Param("outboundId") long outboundId);
+  Long findLatestUnqueuedReplyMessageId(
+      @Param("caseId") long caseId, @Param("outboundId") long outboundId);
 
   Long findSellerMessageId(
       @Param("caseId") long caseId,

@@ -115,6 +115,7 @@
     <update id="markFailed">
         UPDATE orchestrator_runs
         SET orchestrator_runs_status = 'FAILED',
+            result_data = COALESCE(CAST(#{resultData,jdbcType=VARCHAR} AS jsonb), result_data),
             error_message = #{errorMessage},
             updated_at = now(),
             completed_at = now()
