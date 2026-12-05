@@ -6,7 +6,7 @@ import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.ai.review.CaseReviewModel;
 import com.teamrefund.gre.ai.review.CaseReviewRequest;
 import com.teamrefund.gre.ai.review.CaseReviewResult;
-import com.teamrefund.gre.exception.AiResponseException;
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.exception.OrchestratorFailure;
 import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
 import java.util.ArrayList;
@@ -94,7 +94,9 @@ public class CaseReviewService {
           phase,
           exception.getClass().getSimpleName(),
           code,
-          "RESPONSE_VALIDATION".equals(phase) && exception instanceof AiResponseException
+          "RESPONSE_VALIDATION".equals(phase)
+                  && exception instanceof AgentException failure
+                  && OrchestratorFailure.AI_RESPONSE_INVALID.equals(failure.getSafeErrorCode())
               ? exception.getMessage()
               : null);
       result =

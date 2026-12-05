@@ -25,7 +25,7 @@ import com.teamrefund.gre.ai.orchestrator.RequiredInformation;
 import com.teamrefund.gre.ai.policy.PolicyReviewResult;
 import com.teamrefund.gre.ai.policy.PolicySearchStatus;
 import com.teamrefund.gre.ai.review.CaseReviewResult;
-import com.teamrefund.gre.exception.OrchestratorExecutionException;
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextService;
 import com.teamrefund.gre.service.orchestrator.policy.OrchestratorPolicyService;
 import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
@@ -394,7 +394,9 @@ class DefaultOrchestratorEngineTest {
             new OrchestratorDecision(
                 NextAction.FINISH_RUN, "Reviewed", List.of(), List.of(), null));
     assertThatThrownBy(() -> engine.execute(state, "prompt", step -> {}))
-        .isInstanceOf(IllegalStateException.class)
+        .isInstanceOfSatisfying(
+            AgentException.class,
+            failure -> assertThat(failure.getSafeErrorCode()).isEqualTo("AI_RESPONSE_INVALID"))
         .hasMessageContaining("policy tool");
   }
 
@@ -420,7 +422,7 @@ class DefaultOrchestratorEngineTest {
             new OrchestratorDecision(
                 NextAction.FINISH_RUN, "Reviewed", List.of(), List.of(), null));
     assertThatThrownBy(() -> engine.execute(state, "prompt", step -> {}))
-        .isInstanceOf(OrchestratorExecutionException.class)
+        .isInstanceOf(AgentException.class)
         .hasMessage("POLICY_REVIEW_FAILED");
   }
 
@@ -432,7 +434,9 @@ class DefaultOrchestratorEngineTest {
             new OrchestratorDecision(
                 NextAction.FINISH_RUN, "Reviewed", List.of(), List.of(), null));
     assertThatThrownBy(() -> engine.execute(state, "prompt", step -> {}))
-        .isInstanceOf(IllegalStateException.class);
+        .isInstanceOfSatisfying(
+            AgentException.class,
+            failure -> assertThat(failure.getSafeErrorCode()).isEqualTo("AI_RESPONSE_INVALID"));
   }
 
   @Test
@@ -459,7 +463,7 @@ class DefaultOrchestratorEngineTest {
             });
     assertThatThrownBy(() -> engine.execute(state, "prompt", step -> {}))
         .isInstanceOfSatisfying(
-            OrchestratorExecutionException.class,
+            AgentException.class,
             error -> assertThat(error.getSafeErrorCode()).isEqualTo("CASE_REVIEW_FAILED"));
   }
 }

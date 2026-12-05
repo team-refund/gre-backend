@@ -14,6 +14,7 @@ import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.entity.cases.Case;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.service.email.EmailDraftTransactionService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -153,7 +154,7 @@ class OrchestratorCompletionServiceTest {
             () ->
                 service.complete(
                     1, new OrchestratorEngine.Result("REQUEST_USER_INFO", "{}"), List.of()))
-        .isInstanceOf(IllegalArgumentException.class);
+        .isInstanceOf(AgentException.class);
     verifyNoInteractions(interactions, histories);
   }
 
@@ -169,7 +170,7 @@ class OrchestratorCompletionServiceTest {
                     new OrchestratorEngine.Result(
                         "REQUEST_USER_INFO", "{}", List.of(receipt, delivery)),
                     List.of()))
-        .isInstanceOf(IllegalArgumentException.class);
+        .isInstanceOf(AgentException.class);
     verifyNoInteractions(interactions, histories);
     verify(cases, never()).updateStatus(anyLong(), anyLong(), anyString());
     verify(runs, never()).markCompleted(anyLong(), anyString(), anyString());

@@ -10,7 +10,7 @@ import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.entity.cases.Case;
 import com.teamrefund.gre.entity.cases.CaseInteraction;
-import com.teamrefund.gre.exception.AiResponseException;
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.service.email.EmailDraftTransactionService;
 import java.util.HashSet;
 import java.util.List;
@@ -81,7 +81,7 @@ public class OrchestratorCompletionService {
       saveQuestions(run.getCaseId(), runId, requiredInformation);
       requestUserInformation(refundCase, decisionReason);
     } else if (!requiredInformation.isEmpty()) {
-      throw new AiResponseException("Questions require REQUEST_USER_INFO");
+      throw AgentException.invalidResponse("Questions require REQUEST_USER_INFO");
     }
 
     if (NextAction.DRAFT_EMAIL.name().equals(result.getNextAction())) {
@@ -89,7 +89,7 @@ public class OrchestratorCompletionService {
       if (draft == null
           || !Objects.equals(draft.getCaseId(), refundCase.getId())
           || !Objects.equals(draft.getRecipientEmail(), refundCase.getMerchantEmail())) {
-        throw new AiResponseException("Email draft does not match the active case");
+        throw AgentException.invalidResponse("Email draft does not match the active case");
       }
       var draftId = emailDrafts.saveGeneratedDraft(draft);
       parsedResult.put("emailDraftId", draftId);
@@ -160,7 +160,7 @@ public class OrchestratorCompletionService {
 
   private void validateQuestions(List<RequiredInformation> questions) {
     if (questions.size() != 1) {
-      throw new AiResponseException("Expected exactly one question");
+      throw AgentException.invalidResponse("Expected exactly one question");
     }
     var keys = new HashSet<String>();
     for (var question : questions) {
@@ -173,13 +173,13 @@ public class OrchestratorCompletionService {
           || question.getQuestion().length() > 10000
           || question.getInputType() == null
           || !Set.of("TEXT", "SELECT", "FILE_UPLOAD").contains(question.getInputType())) {
-        throw new AiResponseException("Invalid question");
+        throw AgentException.invalidResponse("Invalid question");
       }
       if ("SELECT".equals(question.getInputType())) {
         if (question.getOptions() == null
             || question.getOptions().isEmpty()
             || question.getOptions().size() > 100) {
-          throw new AiResponseException("Expected selection options");
+          throw AgentException.invalidResponse("Expected selection options");
         }
         var values = new HashSet<String>();
         for (var option : question.getOptions()) {
@@ -189,7 +189,7 @@ public class OrchestratorCompletionService {
               || !values.add(option.getValue())
               || option.getLabel() == null
               || option.getLabel().isBlank()) {
-            throw new AiResponseException("Invalid selection option");
+            throw AgentException.invalidResponse("Invalid selection option");
           }
         }
       }

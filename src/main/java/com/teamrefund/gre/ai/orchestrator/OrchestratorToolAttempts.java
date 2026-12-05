@@ -1,6 +1,6 @@
 package com.teamrefund.gre.ai.orchestrator;
 
-import com.teamrefund.gre.exception.OrchestratorToolFailureException;
+import com.teamrefund.gre.exception.AgentException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -11,7 +11,7 @@ import lombok.Getter;
 public final class OrchestratorToolAttempts {
   private static final int MAX_ATTEMPTS = 3;
   private final Map<String, Integer> failureCounts = new HashMap<>();
-  private final Map<String, OrchestratorToolFailureException> failures = new HashMap<>();
+  private final Map<String, AgentException> failures = new HashMap<>();
   private final Set<Long> completedPhotos = new HashSet<>();
   @Getter private int executionCount;
 
@@ -30,12 +30,10 @@ public final class OrchestratorToolAttempts {
     return failure == null || failure.getRemainingRetries() > 0;
   }
 
-  public OrchestratorToolFailureException recordFailure(
-      String task, String code, boolean transientFailure) {
+  public AgentException recordFailure(String task, String code, boolean transientFailure) {
     int failed = failureCounts.merge(task, 1, Integer::sum);
     var failure =
-        new OrchestratorToolFailureException(
-            code, transientFailure ? Math.max(0, MAX_ATTEMPTS - failed) : 0);
+        AgentException.toolFailure(code, transientFailure ? Math.max(0, MAX_ATTEMPTS - failed) : 0);
     failures.put(task, failure);
     return failure;
   }

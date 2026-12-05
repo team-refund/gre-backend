@@ -1,6 +1,6 @@
 package com.teamrefund.gre.ai.review;
 
-import com.teamrefund.gre.exception.OrchestratorExecutionException;
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.exception.OrchestratorFailure;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -72,7 +72,7 @@ public class CaseReviewAgent implements CaseReviewModel {
           .call()
           .entity(CaseReviewResult.class);
     } catch (JacksonException exception) {
-      throw new OrchestratorExecutionException(OrchestratorFailure.AI_RESPONSE_INVALID, exception);
+      throw new AgentException(OrchestratorFailure.AI_RESPONSE_INVALID, exception);
     }
   }
 }

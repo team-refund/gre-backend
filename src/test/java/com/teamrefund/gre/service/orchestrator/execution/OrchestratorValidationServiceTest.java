@@ -1,5 +1,6 @@
 package com.teamrefund.gre.service.orchestrator.execution;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -11,6 +12,7 @@ import com.teamrefund.gre.ai.orchestrator.OrchestratorDecision;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.ai.orchestrator.RequiredInformation;
 import com.teamrefund.gre.ai.review.CaseReviewResult;
+import com.teamrefund.gre.exception.AgentException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,6 +36,18 @@ class OrchestratorValidationServiceTest {
             questions,
             action == NextAction.DRAFT_EMAIL ? "REQUEST_REFUND" : null);
     assertThatCode(() -> service.validateDecision(state(), decision)).doesNotThrowAnyException();
+  }
+
+  @Test
+  void classifiesUnrelatedEvidenceInDecisionAsInvalidModelResponse() {
+    var decision =
+        new OrchestratorDecision(
+            NextAction.FINISH_RUN, "Review completed", List.of(99L), List.of(), null);
+
+    assertThatThrownBy(() -> service.validateDecision(state(), decision))
+        .isInstanceOfSatisfying(
+            AgentException.class,
+            failure -> assertThat(failure.getSafeErrorCode()).isEqualTo("AI_RESPONSE_INVALID"));
   }
 
   private OrchestratorState state() {

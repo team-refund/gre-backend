@@ -10,6 +10,7 @@ import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.CaseContext;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorToolContext;
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.image.ImageAnalysisService;
@@ -162,10 +163,12 @@ class ImageAnalysisToolsTest {
 
     var failure =
         assertThrows(
-            BusinessException.class,
+            AgentException.class,
             () -> tools.analyzeEvidenceImage(request(29L, 0L), context(state)));
 
-    assertEquals(ErrorCode.INVALID_REQUEST, failure.getErrorCode());
+    assertEquals(ErrorCode.INVALID_REQUEST.getCode(), failure.getSafeErrorCode());
+    assertEquals("evidenceIds", failure.getField());
+    assertEquals("POSITIVE_IDS_REQUIRED", failure.getReason());
     verifyNoInteractions(service);
   }
 

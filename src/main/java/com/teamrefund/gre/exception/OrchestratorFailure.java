@@ -8,6 +8,7 @@ import java.util.Set;
 public final class OrchestratorFailure {
   public static final String AI_REQUEST_FAILED = "AI_REQUEST_FAILED";
   public static final String AI_RESPONSE_INVALID = "AI_RESPONSE_INVALID";
+  public static final String EMAIL_DRAFT_GENERATION_FAILED = "EMAIL_DRAFT_GENERATION_FAILED";
   private static final Set<String> RETRYABLE_CODES = Set.of(AI_REQUEST_FAILED, AI_RESPONSE_INVALID);
 
   private OrchestratorFailure() {}
@@ -17,12 +18,14 @@ public final class OrchestratorFailure {
   }
 
   public static String classify(Throwable exception, String fallback) {
+    String code = fallback;
     for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
-      if (cause instanceof AiResponseException) {
-        return AI_RESPONSE_INVALID;
-      }
-      if (cause instanceof OrchestratorExecutionException execution) {
+      if (cause instanceof AgentException execution) {
         return execution.getSafeErrorCode();
+      }
+      if (cause instanceof BusinessException business
+          && business.getErrorCode() == ErrorCode.EMAIL_DRAFT_GENERATION_FAILED) {
+        code = EMAIL_DRAFT_GENERATION_FAILED;
       }
       if (cause instanceof OpenAIIoException) {
         return AI_REQUEST_FAILED;
@@ -34,6 +37,6 @@ public final class OrchestratorFailure {
         }
       }
     }
-    return fallback;
+    return code;
   }
 }

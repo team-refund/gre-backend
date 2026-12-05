@@ -11,6 +11,7 @@ import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.CaseContext;
 import com.teamrefund.gre.dao.cases.CaseEvidenceDao;
 import com.teamrefund.gre.entity.cases.CaseEvidence;
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.cases.CaseService;
@@ -199,7 +200,10 @@ class ImageAnalysisServiceTest {
   void rejectsMismatchedCaseContextsBeforeReadingEvidence() {
     var request = request(1, List.of(2L));
     request.getCaseContext().setCaseId(9L);
-    assertThrows(BusinessException.class, () -> service.analyze("user", request));
+    var failure = assertThrows(AgentException.class, () -> service.analyze("user", request));
+    assertEquals("INVALID_REQUEST", failure.getSafeErrorCode());
+    assertEquals("caseContext.caseId", failure.getField());
+    assertEquals("CASE_MISMATCH", failure.getReason());
     verifyNoInteractions(cases, evidences, agent);
   }
 

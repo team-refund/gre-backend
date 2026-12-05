@@ -6,7 +6,7 @@ import static org.mockito.Mockito.*;
 import com.teamrefund.gre.ai.orchestrator.*;
 import com.teamrefund.gre.ai.policy.*;
 import com.teamrefund.gre.ai.review.CaseReviewResult;
-import com.teamrefund.gre.exception.OrchestratorToolFailureException;
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.service.orchestrator.policy.OrchestratorPolicyService;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,11 +42,9 @@ class PolicyReviewToolsTest {
     if (status == PolicySearchStatus.FAILED) {
       assertThatThrownBy(() -> tool.reviewPolicy(context))
           .isInstanceOfSatisfying(
-              OrchestratorToolFailureException.class,
-              failure -> assertThat(failure.getRemainingRetries()).isZero());
+              AgentException.class, failure -> assertThat(failure.getRemainingRetries()).isZero());
       assertThat(state.getPolicyReviewResult()).isNull();
-      assertThatThrownBy(() -> tool.reviewPolicy(context))
-          .isInstanceOf(OrchestratorToolFailureException.class);
+      assertThatThrownBy(() -> tool.reviewPolicy(context)).isInstanceOf(AgentException.class);
     } else {
       assertThat(tool.reviewPolicy(context)).isSameAs(result);
       assertThat(state.getPolicyReviewResult()).isSameAs(result);
