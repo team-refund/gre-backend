@@ -32,7 +32,7 @@ class CommunityErrorFlowTest {
       doThrow(new BusinessException(code)).when(service).getFreePost(1);
       mvc.perform(get("/api/community/free/posts/1"))
           .andExpect(status().is(code.getStatus().value()))
-          .andExpect(jsonPath("$.code").value(code.name()))
+          .andExpect(jsonPath("$.code").value(code.getCode()))
           .andExpect(jsonPath("$.message").value(code.getMessage()))
           .andExpect(jsonPath("$.path").value("/api/community/free/posts/1"));
     }

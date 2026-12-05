@@ -284,7 +284,8 @@ public class EmailDraftTransactionService {
             ? EmailSendStatus.UNKNOWN
             : EmailSendStatus.FAILED;
     var replyThreadId = claim.replyTarget() == null ? null : claim.replyTarget().threadId();
-    updateSendAttempt(claim.attempt().getAttemptId(), status, null, replyThreadId, failure.name());
+    updateSendAttempt(
+        claim.attempt().getAttemptId(), status, null, replyThreadId, failure.getCode());
     return drafts.findAttempt(claim.draft().getId());
   }
 
