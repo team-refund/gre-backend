@@ -7,6 +7,7 @@ import com.teamrefund.gre.dao.community.FreePostDao;
 import com.teamrefund.gre.dao.community.QuestionPostDao;
 import com.teamrefund.gre.dto.query.community.PopularPostResult;
 import com.teamrefund.gre.entity.community.CommunityComment;
+import com.teamrefund.gre.entity.community.CommunityPostLike;
 import com.teamrefund.gre.entity.community.DisputePost;
 import com.teamrefund.gre.entity.community.FreePost;
 import com.teamrefund.gre.entity.community.QuestionPost;
@@ -146,7 +147,11 @@ public class CommunityService {
 
   // 게시글에 로그인 사용자의 좋아요를 등록. 이미 눌렀으면 추가하지 않음
   public void addPostLike(String boardType, long postId, long userId) {
-    communityPostLikeDao.insertLike(boardType, postId, userId);
+    CommunityPostLike like = new CommunityPostLike();
+    like.setBoardType(boardType);
+    like.setPostId(postId);
+    like.setUserId(userId);
+    communityPostLikeDao.insertLike(like);
   }
 
   // 게시글에 로그인 사용자가 누른 좋아요를 취소

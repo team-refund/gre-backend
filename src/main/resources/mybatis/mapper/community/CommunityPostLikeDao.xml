@@ -29,7 +29,7 @@
         LIMIT 5
     </select>
 
-    <insert id="insertLike">
+    <insert id="insertLike" parameterType="com.teamrefund.gre.entity.community.CommunityPostLike">
         INSERT INTO community_post_likes (board_type, post_id, user_id)
         VALUES (#{boardType}, #{postId}, #{userId})
         ON CONFLICT (board_type, post_id, user_id) DO NOTHING

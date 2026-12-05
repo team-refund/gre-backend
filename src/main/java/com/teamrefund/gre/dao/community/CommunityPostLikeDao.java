@@ -1,6 +1,7 @@
 package com.teamrefund.gre.dao.community;
 
 import com.teamrefund.gre.dto.query.community.PopularPostResult;
+import com.teamrefund.gre.entity.community.CommunityPostLike;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -12,10 +13,7 @@ public interface CommunityPostLikeDao {
       @Param("boardType") String boardType, @Param("sort") String sort);
 
   // 로그인 사용자가 게시글에 좋아요를 등록
-  int insertLike(
-      @Param("boardType") String boardType,
-      @Param("postId") long postId,
-      @Param("userId") long userId);
+  int insertLike(CommunityPostLike like);
 
   // 로그인 사용자가 해당 게시글에 누른 좋아요를 취소
   int deleteLike(
