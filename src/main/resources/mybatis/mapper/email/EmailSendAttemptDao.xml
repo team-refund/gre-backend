@@ -44,6 +44,7 @@
         UPDATE email_send_attempts AS attempt
         SET email_send_attempts_status = 'SENDING',
             attempt_count = attempt.attempt_count + 1,
+            gmail_connection_id = #{connectionId},
             error_message = NULL,
             updated_at = now()
         FROM email_drafts AS draft

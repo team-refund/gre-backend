@@ -14,7 +14,10 @@ public interface EmailSendAttemptDao {
   int reserveSend(EmailSendAttempt attempt);
 
   // 미발송이 확인된 FAILED 기록을 재사용하고 시도 횟수를 늘린다.
-  int reserveRetry(@Param("attemptId") long attemptId, @Param("attemptCount") int attemptCount);
+  int reserveRetry(
+      @Param("attemptId") long attemptId,
+      @Param("attemptCount") int attemptCount,
+      @Param("connectionId") long connectionId);
 
   // 발송 여부가 불확실한 시도를 UNKNOWN으로 기록한다.
   int markUnknown(EmailSendAttempt attempt);

@@ -1,6 +1,7 @@
 package com.teamrefund.gre.ai.community;
 
 import com.teamrefund.gre.dto.query.community.PostDraftSourceResult;
+import com.teamrefund.gre.dto.query.community.PostPolishResult;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
@@ -52,11 +53,12 @@ public class CommunityPostDraftAgent {
         """
             .formatted(formatCaseInformation(boardType, source), currentContent, instructions);
     // 다듬기와 수정에 공통으로 적용하는 작성 규칙을 전달
-    return call(polishPrompt, revisionRequest);
+    // 사건 기반 수정 API는 기존처럼 수정된 본문만 사용
+    return callPolish(revisionRequest).getContent();
   }
 
-  // 게시판 종류에 맞춰 사용자가 입력한 메모나 본문을 다듬음
-  public String polish(String boardType, String currentContent, String instructions) {
+  // 사용자가 입력한 글을 다듬고, 수정된 본문과 채팅용 처리 설명을 함께 반환
+  public PostPolishResult polish(String boardType, String currentContent, String instructions) {
     String polishRequest =
         """
         게시판 종류(boardType): %s
@@ -68,7 +70,17 @@ public class CommunityPostDraftAgent {
     if (instructions != null && !instructions.isBlank()) {
       polishRequest += "\n사용자 수정 요청:\n" + instructions;
     }
-    return call(polishPrompt, polishRequest);
+    return callPolish(polishRequest);
+  }
+
+  // 본문과 처리 설명을 각각 받을 수 있도록 AI 응답을 객체로 변환
+  private PostPolishResult callPolish(String request) {
+    Prompt prompt =
+        Prompt.builder()
+            .messages(new SystemMessage(polishPrompt), new UserMessage(request))
+            .build();
+    // AI의 구조화된 응답을 content와 summary 필드가 있는 객체로 변환
+    return chatClient.prompt(prompt).call().entity(PostPolishResult.class);
   }
 
   private String formatCaseInformation(String boardType, PostDraftSourceResult source) {
