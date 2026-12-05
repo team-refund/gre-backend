@@ -9,6 +9,7 @@ import lombok.Getter;
 public class EmailSendAttemptResponse {
   private final long attemptId;
   private final long draftId;
+  private final int attemptCount;
   private final Long messageId;
   private final EmailSendStatus status;
   private final String gmailMessageId;
@@ -19,6 +20,7 @@ public class EmailSendAttemptResponse {
   public EmailSendAttemptResponse(EmailSendAttempt attempt) {
     this.attemptId = attempt.getAttemptId();
     this.draftId = attempt.getDraftId();
+    this.attemptCount = attempt.getAttemptCount();
     this.messageId = attempt.getMessageId();
     this.status = attempt.getStatus();
     this.gmailMessageId = attempt.getGmailMessageId();

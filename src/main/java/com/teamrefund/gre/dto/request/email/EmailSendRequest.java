@@ -1,6 +1,7 @@
 package com.teamrefund.gre.dto.request.email;
 
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
@@ -13,4 +14,6 @@ public class EmailSendRequest {
 
   @Pattern(regexp = "[a-zA-Z0-9_-]{1,255}")
   private String replyThreadId;
+
+  @PositiveOrZero private Integer retryAttemptCount;
 }

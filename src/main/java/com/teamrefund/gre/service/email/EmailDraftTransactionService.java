@@ -5,6 +5,7 @@ import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.dao.cases.CaseDao;
 import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dao.email.EmailDraftDao;
+import com.teamrefund.gre.dao.email.EmailSendAttemptDao;
 import com.teamrefund.gre.dao.gmail.CaseEmailDao;
 import com.teamrefund.gre.dto.query.email.EmailDraftDetailResult;
 import com.teamrefund.gre.dto.query.email.EmailDraftRow;
@@ -34,6 +35,7 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 public class EmailDraftTransactionService {
   private final EmailDraftDao drafts;
+  private final EmailSendAttemptDao sendAttempts;
   private final CaseEmailDao caseEmails;
   private final GmailConnectionService connections;
   private final CaseDao cases;
@@ -159,15 +161,25 @@ public class EmailDraftTransactionService {
     }
   }
 
-  /** 승인된 초안의 발송을 선점하고 반복 요청에는 기존 시도를 반환합니다. */
+  /** 승인된 초안의 첫 발송 또는 지정한 실패 시도의 재발송을 선점합니다. */
   @Transactional
   public SendClaim claimSend(
-      String loginId, long draftId, String requestKey, String replyThreadId) {
+      String loginId,
+      long draftId,
+      String requestKey,
+      String replyThreadId,
+      Integer retryAttemptCount) {
     var caseStatus = lockOwnedCaseStatus(loginId, draftId);
     var draft = requireLockedDraft(loginId, draftId);
     var existing = drafts.findAttempt(draftId);
-    if (existing != null) {
+    if (existing != null
+        && (existing.getStatus() != EmailSendStatus.FAILED
+            || retryAttemptCount == null
+            || existing.getAttemptCount() != retryAttemptCount)) {
       return new SendClaim(existing, null, null, List.of());
+    }
+    if (existing == null && retryAttemptCount != null) {
+      throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
     }
     if (draft.getStatus() != EmailDraftStatus.FINALIZED) {
       throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
@@ -201,9 +213,16 @@ public class EmailDraftTransactionService {
       }
       replyTarget = matches.getFirst();
     }
-    var key = requestKey == null ? UUID.randomUUID().toString() : requestKey;
-    var messageId = "<" + UUID.randomUUID() + "@mail.gre.invalid>";
-    if (drafts.insertSendAttempt(draftId, connection.getId(), key, messageId) != 1) {
+    int reserved;
+    if (existing == null) {
+      var key = requestKey == null ? UUID.randomUUID().toString() : requestKey;
+      var messageId = "<" + UUID.randomUUID() + "@mail.gre.invalid>";
+      reserved = drafts.insertSendAttempt(draftId, connection.getId(), key, messageId);
+    } else {
+      reserved =
+          sendAttempts.reserveRetry(existing.getAttemptId(), retryAttemptCount, connection.getId());
+    }
+    if (reserved != 1) {
       throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
     }
     return new SendClaim(

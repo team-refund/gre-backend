@@ -15,8 +15,13 @@ public class EmailDraftSendService {
 
   /** 발송을 선점한 요청만 Gmail에 전달하고 결과를 별도 트랜잭션에 기록합니다. */
   public EmailSendAttempt send(
-      String loginId, long draftId, String requestKey, String replyThreadId) {
-    var claim = transactions.claimSend(loginId, draftId, requestKey, replyThreadId);
+      String loginId,
+      long draftId,
+      String requestKey,
+      String replyThreadId,
+      Integer retryAttemptCount) {
+    var claim =
+        transactions.claimSend(loginId, draftId, requestKey, replyThreadId, retryAttemptCount);
     if (!claim.shouldSend()) {
       return claim.attempt();
     }
