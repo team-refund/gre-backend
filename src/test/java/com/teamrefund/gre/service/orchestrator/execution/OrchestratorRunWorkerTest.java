@@ -8,8 +8,9 @@ import com.openai.errors.OpenAIIoException;
 import com.teamrefund.gre.ai.orchestrator.*;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
-import com.teamrefund.gre.exception.AiResponseException;
-import com.teamrefund.gre.exception.OrchestratorExecutionException;
+import com.teamrefund.gre.exception.AgentException;
+import com.teamrefund.gre.exception.BusinessException;
+import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
 import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextService;
 import com.teamrefund.gre.service.orchestrator.context.OrchestratorStateService;
@@ -90,28 +91,123 @@ class OrchestratorRunWorkerTest {
   @Test
   void recordsSubAgentFailureCodeAndFailedStage() {
     when(engine.execute(any(), anyString(), any()))
-        .thenThrow(new OrchestratorExecutionException("CASE_REVIEW_FAILED"));
+        .thenThrow(new AgentException("CASE_REVIEW_FAILED"));
     worker.execute(11);
-    verify(runs).updateProgress(eq(11L), contains("FAILED"));
-    verify(runs).markFailed(11, "CASE_REVIEW_FAILED");
+    verify(runs).markFailed(eq(11L), eq("CASE_REVIEW_FAILED"), contains("FAILED"));
     verifyNoInteractions(completion);
     assertThat(states.getSteps(11)).isEmpty();
+  }
+
+  @Test
+  void recordsActiveEmailDraftFailureWithItsStage() {
+    when(engine.execute(any(), anyString(), any()))
+        .thenAnswer(
+            call -> {
+              Consumer<AgentStepResult> callback = call.getArgument(2);
+              callback.accept(
+                  new AgentStepResult(
+                      "email-draft",
+                      "orchestrator",
+                      "EMAIL_DRAFT",
+                      "Draft",
+                      "PROCESSING",
+                      "",
+                      null));
+              throw new BusinessException(ErrorCode.EMAIL_DRAFT_GENERATION_FAILED);
+            });
+
+    worker.execute(11);
+
+    verify(runs)
+        .markFailed(
+            eq(11L),
+            eq("EMAIL_DRAFT_GENERATION_FAILED"),
+            argThat(
+                snapshot ->
+                    snapshot.contains("\"stepId\":\"email-draft\"")
+                        && !snapshot.contains("\"status\":\"PROCESSING\"")));
+    verifyNoInteractions(completion);
+  }
+
+  @Test
+  void draftProgressWriteFailureKeepsGeneralExecutionCode() {
+    when(runs.updateProgress(eq(11L), anyString()))
+        .thenThrow(new IllegalStateException("progress write failed"));
+    when(engine.execute(any(), anyString(), any()))
+        .thenAnswer(
+            call -> {
+              Consumer<AgentStepResult> callback = call.getArgument(2);
+              callback.accept(
+                  new AgentStepResult(
+                      "email-draft",
+                      "orchestrator",
+                      "EMAIL_DRAFT",
+                      "Draft",
+                      "PROCESSING",
+                      "",
+                      null));
+              return null;
+            });
+
+    worker.execute(11);
+
+    verify(runs).markFailed(eq(11L), eq("ORCHESTRATOR_EXECUTION_FAILED"), anyString());
+    verifyNoInteractions(completion);
+  }
+
+  @Test
+  void retriesFailureWriteAfterDatabaseRecoveryWithoutRerunningAnalysis() {
+    var original = AgentException.invalidResponse("invalid model response");
+    var unavailable = new IllegalStateException("database unavailable");
+    when(engine.execute(any(), anyString(), any())).thenThrow(original);
+    when(runs.markFailed(eq(11L), eq("AI_RESPONSE_INVALID"), anyString()))
+        .thenThrow(unavailable)
+        .thenThrow(unavailable)
+        .thenReturn(1);
+
+    worker.execute(11);
+    worker.retryPendingFailureWrites();
+    worker.retryPendingFailureWrites();
+    worker.retryPendingFailureWrites();
+
+    assertThat(original.getSuppressed()).containsExactly(unavailable);
+    verify(runs, times(3)).markFailed(eq(11L), eq("AI_RESPONSE_INVALID"), contains("FAILED"));
+    verify(engine).execute(any(), anyString(), any());
+    verify(events, times(3)).publish(11);
+    verifyNoInteractions(completion);
+  }
+
+  @Test
+  void discardsPendingFailureWriteWhenRunIsNoLongerProcessing() {
+    when(engine.execute(any(), anyString(), any()))
+        .thenThrow(AgentException.invalidResponse("bad"));
+    when(runs.markFailed(eq(11L), eq("AI_RESPONSE_INVALID"), anyString()))
+        .thenThrow(new IllegalStateException("database unavailable"))
+        .thenReturn(0);
+
+    worker.execute(11);
+    worker.retryPendingFailureWrites();
+    worker.retryPendingFailureWrites();
+
+    verify(runs, times(2)).markFailed(eq(11L), eq("AI_RESPONSE_INVALID"), anyString());
+    verify(engine).execute(any(), anyString(), any());
+    verify(events, times(2)).publish(11);
   }
 
   @Test
   void recordsRecoverableNetworkFailureAfterSdkRetries() {
     when(engine.execute(any(), anyString(), any())).thenThrow(new OpenAIIoException("timeout"));
     worker.execute(11);
-    verify(runs).markFailed(11, "AI_REQUEST_FAILED");
+    verify(runs).markFailed(eq(11L), eq("AI_REQUEST_FAILED"), anyString());
     verifyNoInteractions(completion);
   }
 
   @Test
   void recordsInvalidModelDecisionAsRecoverable() {
     when(engine.execute(any(), anyString(), any()))
-        .thenThrow(new AiResponseException("invalid question"));
+        .thenThrow(AgentException.invalidResponse("invalid question"));
     worker.execute(11);
-    verify(runs).markFailed(11, "AI_RESPONSE_INVALID");
+    verify(runs).markFailed(eq(11L), eq("AI_RESPONSE_INVALID"), anyString());
   }
 
   @Test
@@ -126,7 +222,7 @@ class OrchestratorRunWorkerTest {
     when(engine.execute(any(), anyString(), any()))
         .thenThrow(new OrchestratorRunCancelledException(11));
     worker.execute(11);
-    verify(runs, never()).markFailed(anyLong(), anyString());
+    verify(runs, never()).markFailed(anyLong(), anyString(), anyString());
     verifyNoInteractions(completion);
     assertThat(states.getSteps(11)).isEmpty();
   }
@@ -135,7 +231,7 @@ class OrchestratorRunWorkerTest {
   void initialNotificationFailureStillRecordsFailureAndClearsState() {
     doThrow(new IllegalStateException("notification failed")).doNothing().when(events).publish(11);
     worker.execute(11);
-    verify(runs).markFailed(11, "ORCHESTRATOR_EXECUTION_FAILED");
+    verify(runs).markFailed(eq(11L), eq("ORCHESTRATOR_EXECUTION_FAILED"), anyString());
     verify(events, times(2)).publish(11);
     verifyNoInteractions(engine, completion);
     assertThat(states.getSteps(11)).isEmpty();
@@ -156,7 +252,7 @@ class OrchestratorRunWorkerTest {
 
     worker.execute(11);
 
-    verify(runs, never()).markFailed(anyLong(), anyString());
+    verify(runs, never()).markFailed(anyLong(), anyString(), anyString());
     verifyNoInteractions(completion);
     assertThat(states.getSteps(11)).isEmpty();
   }
@@ -173,7 +269,7 @@ class OrchestratorRunWorkerTest {
               return new OrchestratorEngine.Result("FINISH_RUN", "{}");
             });
     worker.execute(11);
-    verify(runs).markFailed(11, "ORCHESTRATOR_EXECUTION_FAILED");
+    verify(runs).markFailed(eq(11L), eq("ORCHESTRATOR_EXECUTION_FAILED"), anyString());
     verifyNoInteractions(completion);
   }
 }

@@ -108,6 +108,7 @@ public class OrchestratorEventService {
                           "AI_RESPONSE_INVALID",
                           "CASE_REVIEW_FAILED",
                           "POLICY_REVIEW_FAILED",
+                          "EMAIL_DRAFT_GENERATION_FAILED",
                           "CASE_ANALYSIS_FAILED",
                           "ORCHESTRATOR_EXECUTION_FAILED",
                           "ORCHESTRATOR_ENGINE_UNAVAILABLE")

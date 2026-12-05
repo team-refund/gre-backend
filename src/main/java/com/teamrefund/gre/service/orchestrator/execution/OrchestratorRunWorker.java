@@ -4,6 +4,7 @@ import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorEngine;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.exception.OrchestratorFailure;
 import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
 import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextService;
@@ -13,10 +14,12 @@ import com.teamrefund.gre.service.orchestrator.run.OrchestratorCompletionService
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -32,6 +35,7 @@ public class OrchestratorRunWorker {
   private final OrchestratorCompletionService completion;
   private final OrchestratorStateService states;
   private final JsonMapper jsonMapper;
+  private final Map<Long, PendingFailure> pendingFailures = new ConcurrentHashMap<>();
 
   public void execute(long runId) {
     // 선점한 실행만 처리하므로 큐 중복 등록으로 같은 Run을 다시 실행하지 않습니다.
@@ -51,8 +55,7 @@ public class OrchestratorRunWorker {
           run.getTriggerType());
       var engine = engines.getIfAvailable();
       if (engine == null) {
-        runs.markFailed(runId, "ORCHESTRATOR_ENGINE_UNAVAILABLE");
-        return;
+        throw new AgentException("ORCHESTRATOR_ENGINE_UNAVAILABLE");
       }
       var prompt =
           new ClassPathResource("prompts/orchestrator.txt")
@@ -72,9 +75,7 @@ public class OrchestratorRunWorker {
     } catch (OrchestratorRunCancelledException exception) {
       log.info("이미 실행 상태를 벗어난 Run 작업 중단. runId={}", runId);
     } catch (Exception exception) {
-      log.error("Orchestrator run {} failed", runId, exception);
-      var errorCode = OrchestratorFailure.classify(exception, "ORCHESTRATOR_EXECUTION_FAILED");
-      recordFailure(runId, errorCode);
+      recordFailure(runId, exception);
     } finally {
       // 메모리를 비운 뒤 구독자는 DB에 저장된 단계와 최종 상태를 조회합니다.
       states.remove(runId);
@@ -103,13 +104,28 @@ public class OrchestratorRunWorker {
     events.publish(runId);
   }
 
-  /** 실패 단계 저장이 실패해도 Run의 최종 실패 상태 기록은 시도합니다. */
-  private void recordFailure(long runId, String errorCode) {
-    var run = runs.findById(runId);
-    if (run != null && "CANCELLED".equals(run.getOrchestratorRunsStatus())) {
-      return;
-    }
+  private void recordFailure(long runId, Exception exception) {
+    var activeSteps =
+        states.getSteps(runId).stream()
+            .filter(step -> "PROCESSING".equals(step.getStatus()))
+            .toList();
+    var errorCode = OrchestratorFailure.classify(exception, "ORCHESTRATOR_EXECUTION_FAILED");
+    String snapshot = null;
     try {
+      for (var step : activeSteps) {
+        if (!"orchestrator".equals(step.getStepId())) {
+          states.update(
+              runId,
+              new AgentStepResult(
+                  step.getStepId(),
+                  step.getParentStepId(),
+                  step.getAgentOrTool(),
+                  step.getLabel(),
+                  "FAILED",
+                  "작업을 완료하지 못했습니다.",
+                  errorCode));
+        }
+      }
       states.update(
           runId,
           new AgentStepResult(
@@ -120,10 +136,45 @@ public class OrchestratorRunWorker {
               "FAILED",
               "실행 중 오류가 발생해 중단했습니다.",
               errorCode));
-      runs.updateProgress(
-          runId, jsonMapper.writeValueAsString(Map.of("steps", states.getSteps(runId))));
-    } finally {
-      runs.markFailed(runId, errorCode);
+      snapshot = jsonMapper.writeValueAsString(Map.of("steps", states.getSteps(runId)));
+    } catch (RuntimeException snapshotFailure) {
+      if (snapshotFailure != exception) {
+        exception.addSuppressed(snapshotFailure);
+      }
     }
+    var failure = new PendingFailure(errorCode, snapshot);
+    try {
+      if (runs.markFailed(runId, failure.errorCode(), failure.snapshot()) == 0) {
+        log.info("Run failure update skipped. runId={}, code={}", runId, errorCode);
+        return;
+      }
+    } catch (RuntimeException persistenceFailure) {
+      pendingFailures.put(runId, failure);
+      if (persistenceFailure != exception) {
+        exception.addSuppressed(persistenceFailure);
+      }
+    }
+    log.error("Orchestrator run {} failed. code={}", runId, errorCode, exception);
   }
+
+  @Scheduled(fixedDelay = 5000)
+  void retryPendingFailureWrites() {
+    pendingFailures.forEach(
+        (runId, failure) -> {
+          int updated;
+          try {
+            updated = runs.markFailed(runId, failure.errorCode(), failure.snapshot());
+          } catch (RuntimeException exception) {
+            log.debug("Run failure write is still pending. runId={}", runId, exception);
+            return;
+          }
+          pendingFailures.remove(runId, failure);
+          if (updated == 1) {
+            log.info("Run failure write recovered. runId={}, code={}", runId, failure.errorCode());
+            events.publish(runId);
+          }
+        });
+  }
+
+  private record PendingFailure(String errorCode, String snapshot) {}
 }
