@@ -23,6 +23,8 @@ import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -130,6 +132,58 @@ class GmailThreadServiceTest {
     assertThat(messages.getValue())
         .extracting(GmailThreadMessage::getGmailMessageId)
         .containsExactly("matched");
+    server.verify();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"selected", "old", "missing"})
+  void verifiesSelectedReplyBeforeSavingOnlyThatMessage(String selectedId) {
+    var connection = new GmailConnection();
+    connection.setUserId(2L);
+    connection.setGoogleEmail("buyer@example.test");
+    when(connections.getConnection("buyer")).thenReturn(connection);
+    when(dao.existsOwnedCase(12L, 2L)).thenReturn(true);
+    when(tokens.getReadToken("buyer")).thenReturn("test-token");
+    var builder = RestClient.builder().baseUrl("https://gmail.googleapis.com");
+    var server = MockRestServiceServer.bindTo(builder).build();
+    server
+        .expect(
+            requestTo(
+                "https://gmail.googleapis.com/gmail/v1/users/me/threads/thread-1?format=full"))
+        .andRespond(
+            withSuccess(
+                """
+            {"id":"thread-1","messages":[
+              {"id":"selected","internalDate":"1700000001000","payload":{"mimeType":"text/plain",
+                "headers":[{"name":"From","value":"seller@example.test"}]}},
+              {"id":"old","internalDate":"1699999999000","payload":{"mimeType":"text/plain",
+                "headers":[{"name":"From","value":"seller@example.test"}]}},
+              {"id":"unrelated-incomplete-message","payload":{}}
+            ]}
+            """,
+                MediaType.APPLICATION_JSON));
+    var service = new GmailThreadService(connections, tokens, dao, storage, builder.build());
+    var outboundAt = Instant.ofEpochMilli(1700000000000L);
+
+    if ("selected".equals(selectedId)) {
+      service.saveSelectedReply(
+          "buyer", 12, "seller@example.test", "thread-1", selectedId, outboundAt);
+      verify(storage).save(eq(12L), eq(connection), eq("thread-1"), messages.capture());
+      assertThat(messages.getValue())
+          .extracting(GmailThreadMessage::getGmailMessageId)
+          .containsExactly("selected");
+    } else {
+      assertThatThrownBy(
+              () ->
+                  service.saveSelectedReply(
+                      "buyer", 12, "seller@example.test", "thread-1", selectedId, outboundAt))
+          .isInstanceOfSatisfying(
+              BusinessException.class,
+              failure ->
+                  assertThat(failure.getErrorCode())
+                      .isEqualTo(ErrorCode.CASE_EMAIL_MESSAGE_NOT_FOUND));
+      verifyNoInteractions(storage);
+    }
     server.verify();
   }
 

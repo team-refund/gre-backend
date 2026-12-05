@@ -399,7 +399,7 @@ public class CaseController {
       Principal principal,
       @Positive @PathVariable("caseId") long caseId,
       @Valid @RequestBody CaseReplyAnalysisRequest request) {
-    var run = lifecycle.analyzeReply(principal.getName(), caseId, request.getMessageId());
+    var run = lifecycle.analyzeSelectedReply(principal.getName(), caseId, request.getMessageId());
     return ResponseEntity.accepted()
         .body(new CaseRunAcceptedResponse(run.getId(), run.getOrchestratorRunsStatus()));
   }
