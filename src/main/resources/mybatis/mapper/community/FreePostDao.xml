@@ -17,6 +17,26 @@
         created_at, updated_at
     </sql>
 
+    <!-- 댓글이 여러 개 일치해도 게시글은 한 번만 조회 -->
+    <sql id="searchCondition">
+        <choose>
+            <when test="searchType == 'author'">
+                CAST(free_posts.user_id AS text) = #{keyword}
+            </when>
+            <when test="searchType == 'comment'">
+                EXISTS (
+                    SELECT 1 FROM community_comments c
+                    WHERE c.free_post_id = free_posts.id
+                      AND strpos(lower(c.content), lower(#{keyword})) &gt; 0
+                )
+            </when>
+            <otherwise>
+                (strpos(lower(free_posts.title), lower(#{keyword})) &gt; 0
+                 OR strpos(lower(free_posts.content), lower(#{keyword})) &gt; 0)
+            </otherwise>
+        </choose>
+    </sql>
+
     <insert id="insertPost" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         INSERT INTO free_posts (
             user_id, title, content
@@ -67,6 +87,19 @@
     <select id="countPosts" resultType="long">
         SELECT COUNT(*)
         FROM free_posts
+    </select>
+
+    <select id="findSearchPage" resultMap="result">
+        SELECT <include refid="columns"/>
+        FROM free_posts
+        WHERE <include refid="searchCondition"/>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countSearchPosts" resultType="long">
+        SELECT COUNT(*) FROM free_posts
+        WHERE <include refid="searchCondition"/>
     </select>
 
     <select id="findById" resultMap="result">

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.teamrefund.gre.dao.community.CommunityPostLikeDao">
+    <resultMap id="popularPost" type="com.teamrefund.gre.dto.query.community.PopularPostResult">
+        <id property="postId" column="id"/>
+        <result property="title" column="title"/>
+        <result property="likeCount" column="like_count"/>
+        <result property="viewCount" column="view_count"/>
+    </resultMap>
+
+    <select id="findPopularPosts" resultMap="popularPost">
+        SELECT p.id, p.title, p.view_count, COUNT(l.user_id) AS like_count
+        FROM
+        <choose>
+            <when test="boardType == 'free-posts'">free_posts</when>
+            <when test="boardType == 'question-posts'">question_posts</when>
+            <otherwise>dispute_posts</otherwise>
+        </choose> p
+        LEFT JOIN community_post_likes l
+          ON l.board_type = #{boardType} AND l.post_id = p.id
+        WHERE p.created_at &gt;= CURRENT_TIMESTAMP - INTERVAL '7 days'
+          AND p.created_at &lt;= CURRENT_TIMESTAMP
+        GROUP BY p.id, p.title, p.view_count, p.created_at
+        <choose>
+            <when test="sort == 'likes'">ORDER BY like_count DESC, p.created_at DESC, p.id DESC</when>
+            <otherwise>ORDER BY p.view_count DESC, p.created_at DESC, p.id DESC</otherwise>
+        </choose>
+        LIMIT 5
+    </select>
+
+    <insert id="insertLike">
+        INSERT INTO community_post_likes (board_type, post_id, user_id)
+        VALUES (#{boardType}, #{postId}, #{userId})
+        ON CONFLICT (board_type, post_id, user_id) DO NOTHING
+    </insert>
+
+    <delete id="deleteLike">
+        DELETE FROM community_post_likes
+        WHERE board_type = #{boardType}
+          AND post_id = #{postId}
+          AND user_id = #{userId}
+    </delete>
+
+    <select id="existsLike" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM community_post_likes
+            WHERE board_type = #{boardType}
+              AND post_id = #{postId}
+              AND user_id = #{userId}
+        )
+    </select>
+
+    <select id="countLikes" resultType="long">
+        SELECT COUNT(*)
+        FROM community_post_likes
+        WHERE board_type = #{boardType}
+          AND post_id = #{postId}
+    </select>
+
+    <delete id="deleteLikesByPost">
+        DELETE FROM community_post_likes
+        WHERE board_type = #{boardType}
+          AND post_id = #{postId}
+    </delete>
+</mapper>
