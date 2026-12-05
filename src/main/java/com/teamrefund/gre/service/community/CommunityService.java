@@ -1,10 +1,13 @@
 package com.teamrefund.gre.service.community;
 
 import com.teamrefund.gre.dao.community.CommunityCommentDao;
+import com.teamrefund.gre.dao.community.CommunityPostLikeDao;
 import com.teamrefund.gre.dao.community.DisputePostDao;
 import com.teamrefund.gre.dao.community.FreePostDao;
 import com.teamrefund.gre.dao.community.QuestionPostDao;
+import com.teamrefund.gre.dto.query.community.PopularPostResult;
 import com.teamrefund.gre.entity.community.CommunityComment;
+import com.teamrefund.gre.entity.community.CommunityPostLike;
 import com.teamrefund.gre.entity.community.DisputePost;
 import com.teamrefund.gre.entity.community.FreePost;
 import com.teamrefund.gre.entity.community.QuestionPost;
@@ -23,6 +26,7 @@ public class CommunityService {
   private final QuestionPostDao questionPostDao;
   private final DisputePostDao disputePostDao;
   private final CommunityCommentDao communityCommentDao;
+  private final CommunityPostLikeDao communityPostLikeDao;
   private final ActiveUserService activeUserService;
 
   // 질문 작성자를 확인한 뒤 채택 댓글과 질문 상태를 함께 변경
@@ -48,6 +52,18 @@ public class CommunityService {
     return freePostDao.countPosts();
   }
 
+  // 검색어가 없으면 전체 목록, 있으면 검색 결과를 한 페이지 조회
+  public List<FreePost> listFreePosts(int size, long offset, String searchType, String keyword) {
+    if (keyword.isEmpty()) return freePostDao.findPage(size, offset);
+    return freePostDao.findSearchPage(size, offset, searchType, keyword);
+  }
+
+  // 검색 조건에 맞는 전체 게시글 수 조회
+  public long pagingFreePostTotalRows(String searchType, String keyword) {
+    if (keyword.isEmpty()) return freePostDao.countPosts();
+    return freePostDao.countSearchPosts(searchType, keyword);
+  }
+
   // 자유게시판 게시글 상세 조회
   public FreePost getFreePost(long postId) {
     return freePostDao.findById(postId);
@@ -66,6 +82,19 @@ public class CommunityService {
   // 질문게시판 전체 게시글 수 조회. 전체 페이지 수 계산에 사용
   public long pagingQuestionPostTotalRows() {
     return questionPostDao.countPosts();
+  }
+
+  // 검색어가 없으면 전체 목록, 있으면 검색 결과를 한 페이지 조회
+  public List<QuestionPost> listQuestionPosts(
+      int size, long offset, String searchType, String keyword) {
+    if (keyword.isEmpty()) return questionPostDao.findPage(size, offset);
+    return questionPostDao.findSearchPage(size, offset, searchType, keyword);
+  }
+
+  // 검색 조건에 맞는 전체 게시글 수 조회
+  public long pagingQuestionPostTotalRows(String searchType, String keyword) {
+    if (keyword.isEmpty()) return questionPostDao.countPosts();
+    return questionPostDao.countSearchPosts(searchType, keyword);
   }
 
   // 질문게시판 게시글 상세 조회
@@ -88,6 +117,19 @@ public class CommunityService {
     return disputePostDao.countPosts();
   }
 
+  // 검색어가 없으면 전체 목록, 있으면 검색 결과를 한 페이지 조회
+  public List<DisputePost> listDisputePosts(
+      int size, long offset, String searchType, String keyword) {
+    if (keyword.isEmpty()) return disputePostDao.findPage(size, offset);
+    return disputePostDao.findSearchPage(size, offset, searchType, keyword);
+  }
+
+  // 검색 조건에 맞는 전체 게시글 수 조회
+  public long pagingDisputePostTotalRows(String searchType, String keyword) {
+    if (keyword.isEmpty()) return disputePostDao.countPosts();
+    return disputePostDao.countSearchPosts(searchType, keyword);
+  }
+
   // 피해사례공유게시판 게시글 상세 조회
   public DisputePost getDisputePost(long postId) {
     return disputePostDao.findById(postId);
@@ -98,14 +140,43 @@ public class CommunityService {
     return disputePostDao.findRelated(postId, disputeType, 5);
   }
 
-  // 게시글이 존재하는지 확인한 뒤 전체 댓글 목록을 조회
-  public List<CommunityComment> listComments(String boardType, long postId) {
-    return communityCommentDao.findPageByPost(boardType, postId);
+  // 최근 7일에 작성된 게시글의 인기 순위 조회
+  public List<PopularPostResult> listPopularPosts(String boardType, String sort) {
+    return communityPostLikeDao.findPopularPosts(boardType, sort);
+  }
+
+  // 게시글에 로그인 사용자의 좋아요를 등록. 이미 눌렀으면 추가하지 않음
+  public void addPostLike(String boardType, long postId, long userId) {
+    CommunityPostLike like = new CommunityPostLike();
+    like.setBoardType(boardType);
+    like.setPostId(postId);
+    like.setUserId(userId);
+    communityPostLikeDao.insertLike(like);
+  }
+
+  // 게시글에 로그인 사용자가 누른 좋아요를 취소
+  public void removePostLike(String boardType, long postId, long userId) {
+    communityPostLikeDao.deleteLike(boardType, postId, userId);
+  }
+
+  // 게시글에 등록된 전체 좋아요 수 조회
+  public long countPostLikes(String boardType, long postId) {
+    return communityPostLikeDao.countLikes(boardType, postId);
+  }
+
+  // 로그인 사용자가 해당 게시글에 좋아요를 눌렀는지 확인
+  public boolean isPostLikedByUser(String boardType, long postId, long userId) {
+    return communityPostLikeDao.existsLike(boardType, postId, userId);
   }
 
   // 인증된 로그인 ID로 댓글과 게시글 작성에 사용할 사용자 ID 조회
   public long getUserId(String loginId) {
     return activeUserService.requireActiveUserId(loginId);
+  }
+
+  // 게시글이 존재하는지 확인한 뒤 전체 댓글 목록을 조회
+  public List<CommunityComment> listComments(String boardType, long postId) {
+    return communityCommentDao.findPageByPost(boardType, postId);
   }
 
   // 댓글을 저장하고 등록된 댓글 정보를 조회
@@ -117,6 +188,7 @@ public class CommunityService {
   // 게시글 작성자를 확인하고 댓글과 게시글을 함께 삭제
   @Transactional
   public void deleteFreePost(long postId, long userId) {
+    communityPostLikeDao.deleteLikesByPost("free-posts", postId);
     communityCommentDao.deleteComentsByPostDelete("free", postId);
     requireChanged(freePostDao.deletePost(postId, userId));
   }
@@ -124,6 +196,7 @@ public class CommunityService {
   // 게시글 작성자를 확인하고 댓글과 게시글을 함께 삭제
   @Transactional
   public void deleteQuestionPost(long postId, long userId) {
+    communityPostLikeDao.deleteLikesByPost("question-posts", postId);
     // 채택 댓글을 먼저 해제해 댓글 삭제 시 외래 키 참조 정리
     communityCommentDao.clearAcceptedComments("questions", postId);
     communityCommentDao.deleteComentsByPostDelete("questions", postId);
@@ -133,6 +206,7 @@ public class CommunityService {
   // 게시글 작성자를 확인하고 댓글과 게시글을 함께 삭제
   @Transactional
   public void deleteDisputePost(long postId, long userId) {
+    communityPostLikeDao.deleteLikesByPost("dispute-posts", postId);
     communityCommentDao.deleteComentsByPostDelete("disputes", postId);
     requireChanged(disputePostDao.deletePost(postId, userId));
   }
@@ -205,11 +279,6 @@ public class CommunityService {
     return communityCommentDao.findById(commentId);
   }
 
-  // 등록·수정·삭제된 행이 정확히 1개인지 확인하고, 아니면 COMMUNITY_WRITE_CONFLICT 예외 발생
-  private void requireChanged(int rows) {
-    if (rows != 1) throw new BusinessException(ErrorCode.COMMUNITY_WRITE_CONFLICT);
-  }
-
   // 게시판의 게시글의 조회수를 1 증가
   public void increaseViewCount(String boardType, long postId) {
     int changedRows;
@@ -227,5 +296,10 @@ public class CommunityService {
         throw new IllegalArgumentException("Unsupported board type");
     }
     requireChanged(changedRows);
+  }
+
+  // 등록·수정·삭제된 행이 정확히 1개인지 확인하고, 아니면 COMMUNITY_WRITE_CONFLICT 예외 발생
+  private void requireChanged(int rows) {
+    if (rows != 1) throw new BusinessException(ErrorCode.COMMUNITY_WRITE_CONFLICT);
   }
 }

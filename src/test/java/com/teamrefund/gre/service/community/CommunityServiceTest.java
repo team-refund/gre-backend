@@ -20,9 +20,10 @@ class CommunityServiceTest {
   private final QuestionPostDao questions = mock(QuestionPostDao.class);
   private final DisputePostDao disputes = mock(DisputePostDao.class);
   private final CommunityCommentDao comments = mock(CommunityCommentDao.class);
+  private final CommunityPostLikeDao likes = mock(CommunityPostLikeDao.class);
   private final ActiveUserService users = mock(ActiveUserService.class);
   private final CommunityService service =
-      new CommunityService(free, questions, disputes, comments, users);
+      new CommunityService(free, questions, disputes, comments, likes, users);
   private final CommunityController controller =
       new CommunityController(service, mock(CommunityPostDraftService.class));
 
