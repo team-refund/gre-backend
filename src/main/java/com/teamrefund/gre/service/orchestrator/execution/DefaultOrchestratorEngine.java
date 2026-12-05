@@ -15,6 +15,7 @@ import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextServic
 import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
 import com.teamrefund.gre.tool.policy.PolicyReviewTools;
 import com.teamrefund.gre.tool.review.CaseReviewTools;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.function.Consumer;
@@ -55,7 +56,11 @@ public class DefaultOrchestratorEngine implements OrchestratorEngine {
     runs.throwIfCancelled(state.getRunId());
     state.setUnanalyzedPhotoIds(contexts.findPhotosNeedingAnalysis(state));
 
-    var decision = decideNextAction(state, systemPrompt, toolContext);
+    var decisionPrompt =
+        state.isAwaitingSellerReply()
+            ? systemPrompt + "\n\nReview time (UTC): " + Instant.now()
+            : systemPrompt;
+    var decision = decideNextAction(state, decisionPrompt, toolContext);
     applySellerReplyStatus(state, decision, caseId);
     validation.validateFinalAction(state, decision);
     if (decision.getNextAction() == NextAction.DRAFT_EMAIL) {
@@ -94,8 +99,18 @@ public class DefaultOrchestratorEngine implements OrchestratorEngine {
   /** 최신 발송 상태를 반영해 중복 초안 생성을 막고, 초안 작성에만 작성 목적을 남깁니다. */
   private void applySellerReplyStatus(
       OrchestratorState state, OrchestratorDecision decision, long caseId) {
-    if (decision.getNextAction() == NextAction.DRAFT_EMAIL
-        && contexts.isAwaitingSellerReply(caseId)) {
+    if (decision.getNextAction() != NextAction.DRAFT_EMAIL) {
+      decision.setDraftPurpose(null);
+      return;
+    }
+    boolean awaitingReply = contexts.isAwaitingSellerReply(caseId);
+    if (state.isAwaitingSellerReply()
+        && !awaitingReply
+        && "FOLLOW_UP".equals(decision.getDraftPurpose())) {
+      decision.setNextAction(NextAction.FINISH_RUN);
+      decision.setRequiredInformation(List.of());
+      decision.setReason("검토 중 판매자의 답신이 확인되었습니다. 최신 답신을 확인해 주세요.");
+    } else if (awaitingReply && !canFollowUp(state, decision, caseId)) {
       decision.setNextAction(NextAction.WAIT_FOR_SELLER_REPLY);
       decision.setRequiredInformation(List.of());
       decision.setReason("이미 판매자에게 이메일을 보냈습니다. 같은 스레드의 회신을 기다립니다.");
@@ -105,6 +120,22 @@ public class DefaultOrchestratorEngine implements OrchestratorEngine {
     if (decision.getNextAction() != NextAction.DRAFT_EMAIL) {
       decision.setDraftPurpose(null);
     }
+  }
+
+  private boolean canFollowUp(OrchestratorState state, OrchestratorDecision decision, long caseId) {
+    var review = state.getCaseReviewResult();
+    if (!state.isAwaitingSellerReply()
+        || !"FOLLOW_UP".equals(decision.getDraftPurpose())
+        || review == null
+        || state.getPolicyReviewResult() == null) {
+      return false;
+    }
+    var outbound = contexts.findLatestOutbound(caseId);
+    var reviewedMessages = review.getReviewedMessageIds();
+    return outbound != null
+        && outbound.getMessageId() != null
+        && reviewedMessages != null
+        && reviewedMessages.contains(outbound.getMessageId());
   }
 
   /** 검토 결과를 바탕으로 초안을 생성하고, 완료 서비스에 넘길 상태에 담습니다. */

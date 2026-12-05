@@ -9,6 +9,7 @@ import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dao.gmail.GmailMessageDao;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.dao.user.UserDao;
+import com.teamrefund.gre.dto.query.gmail.CaseEmailMessageResult;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -100,6 +101,11 @@ public class OrchestratorContextService {
   @Transactional(readOnly = true)
   public boolean isAwaitingSellerReply(long caseId) {
     return messages.isAwaitingSellerReply(caseId);
+  }
+
+  @Transactional(readOnly = true)
+  public CaseEmailMessageResult findLatestOutbound(long caseId) {
+    return messages.findLatestOutbound(caseId);
   }
 
   @Transactional(readOnly = true)

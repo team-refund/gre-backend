@@ -25,6 +25,7 @@ import com.teamrefund.gre.ai.orchestrator.RequiredInformation;
 import com.teamrefund.gre.ai.policy.PolicyReviewResult;
 import com.teamrefund.gre.ai.policy.PolicySearchStatus;
 import com.teamrefund.gre.ai.review.CaseReviewResult;
+import com.teamrefund.gre.dto.query.gmail.CaseEmailMessageResult;
 import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextService;
 import com.teamrefund.gre.service.orchestrator.policy.OrchestratorPolicyService;
@@ -373,6 +374,62 @@ class DefaultOrchestratorEngineTest {
     assertThat(result.getEmailDraft()).isNull();
     assertThat(state.getDecision().getDraftPurpose()).isNull();
     verifyNoInteractions(emailAgent);
+  }
+
+  @Test
+  void draftsFollowUpAfterReviewingTheLatestOutbound() {
+    var state = state();
+    var outbound = new CaseEmailMessageResult();
+    outbound.setMessageId(42L);
+    state.setCaseReviewResult(
+        new CaseReviewResult(
+            7L,
+            AgentResultStatus.COMPLETED,
+            "Reviewed",
+            List.of(),
+            List.of(42L),
+            List.of(),
+            List.of(),
+            List.of(),
+            null));
+    state.setPolicyReviewResult(
+        new PolicyReviewResult(
+            7L,
+            3L,
+            PolicySearchStatus.EVIDENCE_SUFFICIENT,
+            "Reviewed",
+            List.of(),
+            List.of(),
+            null,
+            List.of()));
+    when(contexts.isAwaitingSellerReply(7L)).thenReturn(true);
+    when(contexts.findLatestOutbound(7L)).thenReturn(outbound);
+    when(contexts.requireMerchantEmail(7L)).thenReturn("seller@example.com");
+    when(model.decide(eq(state), argThat(prompt -> prompt.contains("Review time (UTC):")), any()))
+        .thenReturn(
+            new OrchestratorDecision(
+                NextAction.DRAFT_EMAIL,
+                "Reply deadline elapsed",
+                List.of(),
+                List.of(),
+                "FOLLOW_UP"));
+    var draft =
+        new EmailDraftResult(
+            7L,
+            AgentResultStatus.COMPLETED,
+            "FOLLOW_UP",
+            "seller@example.com",
+            "Follow-up",
+            "Could you confirm the status?",
+            List.of(),
+            null,
+            List.of(),
+            null);
+    when(emailAgent.run(any())).thenReturn(draft);
+
+    var result = engine.execute(state, "prompt", step -> {});
+
+    assertThat(result.getEmailDraft()).isSameAs(draft);
   }
 
   @Test
