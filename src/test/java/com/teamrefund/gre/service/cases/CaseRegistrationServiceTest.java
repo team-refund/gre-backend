@@ -71,7 +71,7 @@ class CaseRegistrationServiceTest {
             argThat(
                 item ->
                     "REGISTERED".equals(item.getCasesStatus())
-                        && "Seller 환불 지연".equals(item.getTitle())));
+                        && "Seller 환불 지연·미처리".equals(item.getTitle())));
     order.verify(histories).insertRegistrationHistory(eq(14L), eq("REGISTERED"), anyString());
     order.verify(runs).enqueue(14, "CASE_CREATED", "14");
     order.verify(cases).updateStatus(14, 5, "ANALYZING");
@@ -127,7 +127,7 @@ class CaseRegistrationServiceTest {
             argThat(
                 item ->
                     item.getTitle().length() == 255
-                        && item.getTitle().endsWith(" 환불 지연")
+                        && item.getTitle().endsWith(" 환불 지연·미처리")
                         && item.getMerchantName().equals(request.getMerchantName())));
   }
 
