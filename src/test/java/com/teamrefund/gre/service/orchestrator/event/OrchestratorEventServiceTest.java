@@ -97,6 +97,20 @@ class OrchestratorEventServiceTest {
   }
 
   @Test
+  void streamsProgressWithoutQueryingRunOrIncludingInternalData() throws Exception {
+    var response =
+        mvc.perform(get("/api/orchestrator-runs/11/events").principal(() -> "test1")).andReturn();
+    clearInvocations(queries);
+
+    events.publishProgress(11, "ANALYZING_PHOTOS", "Analyzing photo 1 of 2");
+
+    assertThat(response.getResponse().getContentAsString())
+        .containsSubsequence("event:run-updated", "event:run-progress")
+        .contains("\"stage\":\"ANALYZING_PHOTOS\"", "\"message\":\"Analyzing photo 1 of 2\"");
+    verifyNoInteractions(queries);
+  }
+
+  @Test
   void disconnectedSubscriberIsRemovedWithoutCompletingItsAsyncContext() throws IOException {
     try (var emitters = mockConstruction(SseEmitter.class)) {
       var emitter = events.subscribe("test1", 11);
@@ -105,7 +119,8 @@ class OrchestratorEventServiceTest {
           .send(any(SseEmitter.SseEventBuilder.class));
       doThrow(new IllegalStateException("Async context already closed")).when(emitter).complete();
 
-      assertThatCode(() -> events.publish(11)).doesNotThrowAnyException();
+      assertThatCode(() -> events.publishProgress(11, "REVIEWING", "Reviewing evidence"))
+          .doesNotThrowAnyException();
 
       verify(emitter, never()).complete();
       clearInvocations(queries, emitter);

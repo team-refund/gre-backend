@@ -1,5 +1,6 @@
 package com.teamrefund.gre.service.orchestrator.event;
 
+import com.teamrefund.gre.dto.response.orchestrator.RunProgressEventResponse;
 import com.teamrefund.gre.dto.response.orchestrator.RunProgressResponse;
 import com.teamrefund.gre.dto.response.orchestrator.RunStepResponse;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
@@ -28,23 +29,32 @@ public class OrchestratorEventService {
     // 작업 시간으로 연결을 제한하지 않고, 완료·실패·연결 단절 시 정리합니다.
     var emitter = new SseEmitter(0L);
     var subscription = new Subscription(loginId, emitter);
-    subscribers.compute(
-        runId,
-        (id, group) -> {
-          var target = group == null ? ConcurrentHashMap.<Subscription>newKeySet() : group;
-          target.add(subscription);
-          return target;
-        });
     emitter.onCompletion(() -> remove(runId, subscription));
     emitter.onTimeout(() -> close(runId, subscription));
     emitter.onError(error -> remove(runId, subscription));
-    send(runId, subscription);
+    synchronized (subscription) {
+      subscribers.compute(
+          runId,
+          (id, group) -> {
+            var target = group == null ? ConcurrentHashMap.<Subscription>newKeySet() : group;
+            target.add(subscription);
+            return target;
+          });
+      send(runId, subscription);
+    }
     return emitter;
   }
 
   public void publish(long runId) {
     for (var subscription : subscribers.getOrDefault(runId, Set.of())) {
       send(runId, subscription);
+    }
+  }
+
+  public void publishProgress(long runId, String stage, String message) {
+    var response = new RunProgressEventResponse(stage, message);
+    for (var subscription : subscribers.getOrDefault(runId, Set.of())) {
+      sendEvent(runId, subscription, SseEmitter.event().name("run-progress").data(response));
     }
   }
 
@@ -56,9 +66,13 @@ public class OrchestratorEventService {
 
   /** 모델 응답 대기 중에도 연결을 유지하고, 끊어진 연결은 구독 목록에서 제거합니다. */
   private void sendHeartbeat(long runId, Subscription subscription) {
+    sendEvent(runId, subscription, SseEmitter.event().comment("keepalive"));
+  }
+
+  private void sendEvent(long runId, Subscription subscription, SseEmitter.SseEventBuilder event) {
     synchronized (subscription) {
       try {
-        subscription.emitter.send(SseEmitter.event().comment("keepalive"));
+        subscription.emitter.send(event);
       } catch (IOException | RuntimeException exception) {
         remove(runId, subscription);
       }

@@ -47,6 +47,7 @@ public class OrchestratorRunWorker {
     try {
       states.start(runId);
       events.publish(runId);
+      publishProgress(runId, OrchestratorProgressStage.STARTING);
       var run = runs.findById(runId);
       log.info(
           "Run 실행 시작. runId={}, caseId={}, triggerType={}",
@@ -65,6 +66,7 @@ public class OrchestratorRunWorker {
               runId, run.getTriggerType(), contexts.load(run.getCaseId()), List.of());
       var result = engine.execute(state, prompt, step -> recordProgress(runId, step));
       // 완료 서비스의 트랜잭션이 커밋된 뒤 finally에서 최종 상태를 알립니다.
+      publishProgress(runId, OrchestratorProgressStage.FINALIZING);
       completion.complete(runId, result, states.getSteps(runId));
       log.info(
           "Run 완료 처리 종료. runId={}, caseId={}, nextAction={}, elapsedMs={}",
@@ -85,6 +87,9 @@ public class OrchestratorRunWorker {
 
   /** 단계 스냅샷을 DB에 저장한 뒤 알립니다. 저장 실패는 실행 오류로 전달합니다. */
   private void recordProgress(long runId, AgentStepResult step) {
+    if ("PROCESSING".equals(step.getStatus())) {
+      publishStepProgress(runId, step);
+    }
     states.update(runId, step);
     var snapshot = Map.of("steps", states.getSteps(runId));
     // 진행 저장은 PROCESSING 상태에서만 성공합니다. 갱신이 밀렸다면 현재 상태를 다시 확인합니다.
@@ -102,6 +107,34 @@ public class OrchestratorRunWorker {
         step.getStatus(),
         step.getSafeErrorCode());
     events.publish(runId);
+  }
+
+  private void publishStepProgress(long runId, AgentStepResult step) {
+    var stage =
+        switch (step.getAgentOrTool()) {
+          case "ORCHESTRATOR_DECISION" -> OrchestratorProgressStage.REVIEWING;
+          case "EVIDENCE_ANALYSIS" -> OrchestratorProgressStage.ANALYZING_PHOTOS;
+          case "CASE_REVIEW" -> OrchestratorProgressStage.ANALYZING_CASE;
+          case "POLICY_REVIEW" -> OrchestratorProgressStage.REVIEWING_POLICY;
+          case "EMAIL_DRAFT" -> OrchestratorProgressStage.DRAFTING_EMAIL;
+          case null, default -> null;
+        };
+    if (stage == null) {
+      return;
+    }
+    // 판단 문구와 사진 순서는 서버가 생성한 PROCESSING 요약에서 가져옵니다.
+    if ((stage == OrchestratorProgressStage.REVIEWING
+            || stage == OrchestratorProgressStage.ANALYZING_PHOTOS)
+        && step.getSummary() != null
+        && !step.getSummary().isBlank()) {
+      events.publishProgress(runId, stage.name(), step.getSummary());
+      return;
+    }
+    publishProgress(runId, stage);
+  }
+
+  private void publishProgress(long runId, OrchestratorProgressStage stage) {
+    events.publishProgress(runId, stage.name(), stage.getMessage());
   }
 
   private void recordFailure(long runId, Exception exception) {
