@@ -1,5 +1,6 @@
 package com.teamrefund.gre.dao.cases;
 
+import com.teamrefund.gre.dto.query.cases.CaseTotalsResult;
 import com.teamrefund.gre.entity.cases.Case;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
@@ -7,6 +8,8 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface CaseDao {
+  CaseTotalsResult countCaseTotals();
+
   Case findById(@Param("caseId") long caseId);
 
   // 사건등록(DB저장하는거) 메소드

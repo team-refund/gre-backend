@@ -8,6 +8,7 @@ import com.teamrefund.gre.dao.email.EmailDraftDao;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.dto.query.cases.CaseDetailResult;
 import com.teamrefund.gre.dto.query.cases.CasePageResult;
+import com.teamrefund.gre.dto.query.cases.CaseTotalsResult;
 import com.teamrefund.gre.entity.cases.Case;
 import com.teamrefund.gre.entity.cases.CaseEvidence;
 import com.teamrefund.gre.exception.BusinessException;
@@ -31,6 +32,10 @@ public class CaseService {
   private final CaseStatusHistoryDao caseStatusHistoryDao;
   private final EmailDraftDao emailDraftDao;
   private final OrchestratorRunDao orchestratorRunDao;
+
+  public CaseTotalsResult getCaseTotals() {
+    return caseDao.countCaseTotals();
+  }
 
   /** 현재 사용자의 사건만 페이지 조회하고 동일한 조건의 전체 건수를 함께 반환합니다. */
   public CasePageResult listCases(String loginId, int page, int size, String status) {

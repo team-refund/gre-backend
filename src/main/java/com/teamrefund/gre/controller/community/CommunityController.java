@@ -63,9 +63,11 @@ public class CommunityController {
       summary.setPostId(post.getId());
       summary.setBoardType("FREE");
       summary.setTitle(post.getTitle());
+      summary.setContentPreview(createContentPreview(post.getContent()));
       summary.setAuthorId(post.getUserId());
       summary.setViewCount(post.getViewCount());
       summary.setCreatedAt(post.getCreatedAt());
+      summary.setLikeCount(communityService.countPostLikes(getLikeBoardType("free"), post.getId()));
       free.add(summary);
     }
     preview.put("free", free);
@@ -76,10 +78,13 @@ public class CommunityController {
       summary.setPostId(post.getId());
       summary.setBoardType("QUESTIONS");
       summary.setTitle(post.getTitle());
+      summary.setContentPreview(createContentPreview(post.getContent()));
       summary.setAuthorId(post.getUserId());
       summary.setViewCount(post.getViewCount());
       summary.setCreatedAt(post.getCreatedAt());
       summary.setQuestionStatus(post.getQuestionPostsQuestionStatus());
+      summary.setLikeCount(
+          communityService.countPostLikes(getLikeBoardType("questions"), post.getId()));
       questions.add(summary);
     }
     preview.put("questions", questions);
@@ -90,9 +95,12 @@ public class CommunityController {
       summary.setPostId(post.getId());
       summary.setBoardType("DISPUTES");
       summary.setTitle(post.getTitle());
+      summary.setContentPreview(createContentPreview(post.getContent()));
       summary.setAuthorId(post.getUserId());
       summary.setViewCount(post.getViewCount());
       summary.setCreatedAt(post.getCreatedAt());
+      summary.setLikeCount(
+          communityService.countPostLikes(getLikeBoardType("disputes"), post.getId()));
       disputes.add(summary);
     }
     preview.put("disputes", disputes);
@@ -553,7 +561,7 @@ public class CommunityController {
     int length = preview.codePointCount(0, preview.length());
     if (length > 50) {
       // 이모지의 문자 쌍이 중간에서 끊기지 않도록 처음 50개 코드 포인트만 반환
-      return preview.substring(0, preview.offsetByCodePoints(0, 50));
+      return preview.substring(0, preview.offsetByCodePoints(0, 50)) + "…";
     }
     // 50자 이하면 정리한 본문을 그대로 반환. DB의 원문은 변경하지 않음
     return preview;

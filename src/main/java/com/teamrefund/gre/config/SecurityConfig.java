@@ -41,6 +41,8 @@ class SecurityConfig {
               requests
                   .dispatcherTypeMatchers(DispatcherType.ERROR)
                   .permitAll()
+                  .requestMatchers(HttpMethod.GET, "/api/cases/statistics")
+                  .permitAll()
                   .requestMatchers("/api/**")
                   .authenticated()
                   .anyRequest()
