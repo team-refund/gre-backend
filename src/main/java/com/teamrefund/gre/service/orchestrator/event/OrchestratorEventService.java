@@ -5,23 +5,49 @@ import com.teamrefund.gre.dto.response.orchestrator.RunProgressResponse;
 import com.teamrefund.gre.dto.response.orchestrator.RunStepResponse;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
 import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunQueryService;
+import jakarta.annotation.PreDestroy;
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
-import lombok.AllArgsConstructor;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /** Run별 SSE 구독을 관리하고 권한을 확인한 현재 상태만 전달합니다. */
 @Service
-@RequiredArgsConstructor
 public class OrchestratorEventService {
+  private static final int MAX_PENDING_EVENTS = 32;
   private final OrchestratorRunQueryService queries;
   private final Map<Long, Set<Subscription>> subscribers = new ConcurrentHashMap<>();
+  private final Executor delivery;
+
+  @Autowired
+  public OrchestratorEventService(OrchestratorRunQueryService queries) {
+    this(queries, new ThreadPoolExecutor(4, 4, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(64)));
+  }
+
+  OrchestratorEventService(OrchestratorRunQueryService queries, Executor delivery) {
+    this.queries = queries;
+    this.delivery = delivery;
+  }
+
+  @PreDestroy
+  void stopDelivery() {
+    if (delivery instanceof ExecutorService executor) {
+      executor.shutdownNow();
+    }
+  }
 
   public SseEmitter subscribe(String loginId, long runId) {
     // 구독 등록 전에 권한을 확인합니다. 재접속도 현재 상태부터 받습니다.
@@ -47,14 +73,19 @@ public class OrchestratorEventService {
 
   public void publish(long runId) {
     for (var subscription : subscribers.getOrDefault(runId, Set.of())) {
-      send(runId, subscription);
+      enqueue(runId, subscription, () -> send(runId, subscription));
     }
   }
 
   public void publishProgress(long runId, String stage, String message) {
     var response = new RunProgressEventResponse(stage, message);
     for (var subscription : subscribers.getOrDefault(runId, Set.of())) {
-      sendEvent(runId, subscription, SseEmitter.event().name("run-progress").data(response));
+      enqueue(
+          runId,
+          subscription,
+          () ->
+              sendEvent(
+                  runId, subscription, SseEmitter.event().name("run-progress").data(response)));
     }
   }
 
@@ -66,7 +97,48 @@ public class OrchestratorEventService {
 
   /** 모델 응답 대기 중에도 연결을 유지하고, 끊어진 연결은 구독 목록에서 제거합니다. */
   private void sendHeartbeat(long runId, Subscription subscription) {
-    sendEvent(runId, subscription, SseEmitter.event().comment("keepalive"));
+    enqueue(
+        runId,
+        subscription,
+        () -> sendEvent(runId, subscription, SseEmitter.event().comment("keepalive")));
+  }
+
+  private void enqueue(long runId, Subscription subscription, Runnable event) {
+    synchronized (subscription.pending) {
+      if (subscription.closed || subscription.overflowed) {
+        return;
+      }
+      if (subscription.pending.size() >= MAX_PENDING_EVENTS) {
+        subscription.overflowed = true;
+        subscription.pending.clear();
+        subscription.pending.add(() -> close(runId, subscription));
+      } else {
+        subscription.pending.add(event);
+      }
+      if (subscription.draining) {
+        return;
+      }
+      subscription.draining = true;
+    }
+    try {
+      delivery.execute(() -> drain(subscription));
+    } catch (RejectedExecutionException exception) {
+      close(runId, subscription);
+    }
+  }
+
+  private void drain(Subscription subscription) {
+    while (true) {
+      Runnable event;
+      synchronized (subscription.pending) {
+        event = subscription.pending.poll();
+        if (event == null) {
+          subscription.draining = false;
+          return;
+        }
+      }
+      event.run();
+    }
   }
 
   private void sendEvent(long runId, Subscription subscription, SseEmitter.SseEventBuilder event) {
@@ -144,6 +216,10 @@ public class OrchestratorEventService {
   }
 
   private void remove(long runId, Subscription subscription) {
+    synchronized (subscription.pending) {
+      subscription.closed = true;
+      subscription.pending.clear();
+    }
     subscribers.computeIfPresent(
         runId,
         (id, group) -> {
@@ -152,9 +228,13 @@ public class OrchestratorEventService {
         });
   }
 
-  @AllArgsConstructor
+  @RequiredArgsConstructor
   private static class Subscription {
     private final String loginId;
     private final SseEmitter emitter;
+    private final ArrayDeque<Runnable> pending = new ArrayDeque<>();
+    private boolean draining;
+    private boolean overflowed;
+    private boolean closed;
   }
 }
