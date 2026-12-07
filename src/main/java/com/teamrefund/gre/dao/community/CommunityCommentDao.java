@@ -19,7 +19,7 @@ public interface CommunityCommentDao {
   // 본인이 작성한 댓글을 삭제
   int deleteComment(@Param("commentId") long commentId, @Param("userId") long userId);
 
-  // 게시판 유형과 게시글 ID로 댓글 목록을 조회
+  // 게시판 유형과 게시글 ID로 전체 댓글 목록을 조회
   List<CommunityComment> findPageByPost(
       @Param("boardType") String boardType, @Param("postId") long postId);
 

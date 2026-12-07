@@ -19,7 +19,7 @@ class CommunityErrorFlowTest {
   void businessErrorsReturnTheirStatusAndCommonResponse() throws Exception {
     var service = mock(CommunityService.class);
     var mvc =
-        standaloneSetup(new CommunityController(service))
+        standaloneSetup(new CommunityController(service, mock(CommunityPostDraftService.class)))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     for (ErrorCode code :
@@ -32,7 +32,7 @@ class CommunityErrorFlowTest {
       doThrow(new BusinessException(code)).when(service).getFreePost(1);
       mvc.perform(get("/api/community/free/posts/1"))
           .andExpect(status().is(code.getStatus().value()))
-          .andExpect(jsonPath("$.code").value(code.name()))
+          .andExpect(jsonPath("$.code").value(code.getCode()))
           .andExpect(jsonPath("$.message").value(code.getMessage()))
           .andExpect(jsonPath("$.path").value("/api/community/free/posts/1"));
     }
@@ -44,7 +44,7 @@ class CommunityErrorFlowTest {
     var failure = new DataAccessResourceFailureException("simulated database unavailable");
     when(service.getFreePost(1)).thenThrow(failure);
     var mvc =
-        standaloneSetup(new CommunityController(service))
+        standaloneSetup(new CommunityController(service, mock(CommunityPostDraftService.class)))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     // No generic exception handler: the servlet container must handle this failure.

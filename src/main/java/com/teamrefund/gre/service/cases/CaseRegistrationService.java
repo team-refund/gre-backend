@@ -10,7 +10,6 @@ import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.auth.ActiveUserService;
 import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
-import java.net.URI;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -42,7 +41,6 @@ public class CaseRegistrationService {
     var userId = activeUserService.requireActiveUserId(loginId);
     var purchaseSite = request.getPurchaseSite().strip();
     var merchantName = request.getMerchantName().strip();
-    validatePurchaseSite(purchaseSite);
 
     var refundCase = new Case();
     refundCase.setUserId(userId);
@@ -84,10 +82,13 @@ public class CaseRegistrationService {
   private String createTitle(String merchantName, CaseType caseType) {
     var typeLabel =
         switch (caseType) {
-          case REFUND_DELAY -> "환불 지연";
-          case REFUND_NOT_PROCESSED -> "환불 미처리";
-          case DUPLICATE_CHARGE -> "중복 결제";
-          case PAYMENT_CORRECTION -> "결제 정정";
+          case REFUND_DELAY -> "환불 지연·미처리";
+          case PAYMENT_ERROR -> "결제 오류";
+          case DELIVERY_ISSUE -> "미배송·배송 지연";
+          case PRODUCT_DAMAGED -> "상품 불량·파손";
+          case WRONG_PRODUCT -> "상품 설명과 다름·오배송";
+          case REFUND_REFUSED -> "반품·환불 거절";
+          case OTHER -> "기타";
         };
     // 긴 판매자명도 제목 컬럼 범위 안에서 유형을 유지하며, 원래 판매자명은 별도 필드에 보존합니다.
     int merchantLength =
@@ -97,19 +98,5 @@ public class CaseRegistrationService {
     return merchantName.substring(0, merchantName.offsetByCodePoints(0, merchantLength))
         + " "
         + typeLabel;
-  }
-
-  private void validatePurchaseSite(String purchaseSite) {
-    URI uri;
-    try {
-      uri = URI.create(purchaseSite);
-    } catch (IllegalArgumentException exception) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
-    if (uri.getHost() == null
-        || (!"http".equalsIgnoreCase(uri.getScheme())
-            && !"https".equalsIgnoreCase(uri.getScheme()))) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
   }
 }

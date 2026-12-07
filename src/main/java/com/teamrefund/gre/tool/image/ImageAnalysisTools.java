@@ -3,11 +3,12 @@ package com.teamrefund.gre.tool.image;
 import com.teamrefund.gre.ai.analysis.EvidenceAnalysisRequest;
 import com.teamrefund.gre.ai.analysis.EvidenceAnalysisResult;
 import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
-import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
+import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
+import com.teamrefund.gre.exception.OrchestratorFailure;
 import com.teamrefund.gre.service.image.ImageAnalysisService;
-import com.teamrefund.gre.tool.review.CaseReviewTools;
+import com.teamrefund.gre.service.orchestrator.execution.OrchestratorValidationService;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -21,13 +22,12 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class ImageAnalysisTools {
-  public static final String LOGIN_ID = "loginId";
-  public static final String STATE = "orchestratorState";
+  public static final String TOOL_NAME = "analyze_evidence_image";
 
   private final ImageAnalysisService imageAnalysisService;
 
   @Tool(
-      name = "analyze_evidence_image",
+      name = TOOL_NAME,
       description =
           "현재 사건의 증빙 사진을 분석합니다. 최초 분석은 사진 설명과 분석 상태를 DB에 저장하고, 재분석은 기존 설명을 유지한 채 새 결과를 반환합니다.")
   public List<EvidenceAnalysisResult> analyzeEvidenceImage(
@@ -35,28 +35,33 @@ public class ImageAnalysisTools {
           EvidenceAnalysisRequest request,
       ToolContext context) {
     // 로그인 사용자와 사건은 모델 인수가 아닌 서버가 제공한 컨텍스트에서 확인
-    if (context == null
-        || !(context.getContext().get(LOGIN_ID) instanceof String loginId)
+    var scope = OrchestratorValidationService.requireToolContext(context);
+    var loginId = scope.getLoginId();
+    var state = scope.getState();
+    if (loginId == null
         || loginId.isBlank()
-        || !(context.getContext().get(STATE) instanceof OrchestratorState state)
+        || state == null
         || state.getCaseContext() == null
         || state.getCaseContext().getCaseId() == null) {
       throw new BusinessException(ErrorCode.FORBIDDEN);
     }
 
-    if (request == null || request.getEvidenceIds() == null || request.getEvidenceIds().isEmpty()) {
-      throw new BusinessException(ErrorCode.INVALID_REQUEST);
-    }
-    var ids = new LinkedHashSet<Long>();
-    var allowedIds = state.getCaseContext().getEvidenceIds();
-    for (Long evidenceId : request.getEvidenceIds()) {
-      if (evidenceId == null || evidenceId <= 0)
-        throw new BusinessException(ErrorCode.INVALID_REQUEST);
-      if (allowedIds == null || !allowedIds.contains(evidenceId))
-        throw new BusinessException(ErrorCode.FORBIDDEN);
-      ids.add(evidenceId);
-    }
+    var ids = new LinkedHashSet<>(ImageAnalysisService.requireEvidenceIds(request));
 
+    var attempts = scope.getAttempts();
+    var pendingIds =
+        ids.stream()
+            .filter(id -> !attempts.hasCompletedPhoto(id) && attempts.isAvailable("photo:" + id))
+            .toList();
+    var results = new LinkedHashMap<Long, EvidenceAnalysisResult>();
+    if (state.getEvidenceAnalysisResults() != null) {
+      state
+          .getEvidenceAnalysisResults()
+          .forEach(result -> results.put(result.getEvidenceId(), result));
+    }
+    if (pendingIds.isEmpty()) {
+      return ids.stream().map(results::get).toList();
+    }
     var scopedRequest =
         new EvidenceAnalysisRequest(
             new AgentExecutionContext(
@@ -65,29 +70,35 @@ public class ImageAnalysisTools {
                 "image-analysis",
                 "orchestrator"),
             state.getCaseContext(),
-            List.copyOf(ids));
+            pendingIds);
+    var progress = scope.getProgress();
     var analyzed =
-        context.getContext().get(CaseReviewTools.PROGRESS)
-                instanceof CaseReviewTools.Progress progress
-            ? imageAnalysisService.analyze(
-                loginId, scopedRequest, () -> CaseReviewTools.checkCancellation(context), progress)
-            : imageAnalysisService.analyze(loginId, scopedRequest);
+        progress == null
+            ? imageAnalysisService.analyze(loginId, scopedRequest)
+            : imageAnalysisService.analyze(
+                loginId, scopedRequest, scope::checkCancellation, progress);
+    attempts.recordExecution();
 
-    var results = new LinkedHashMap<Long, EvidenceAnalysisResult>();
-    if (state.getEvidenceAnalysisResults() != null) {
-      state
-          .getEvidenceAnalysisResults()
-          .forEach(result -> results.put(result.getEvidenceId(), result));
-    }
+    boolean evidenceChanged = false;
     for (var result : analyzed) {
       results.remove(result.getEvidenceId());
       results.put(result.getEvidenceId(), result);
+      if (result.getStatus() == AgentResultStatus.COMPLETED) {
+        attempts.recordCompletedPhoto(result.getEvidenceId());
+        evidenceChanged = true;
+      } else {
+        var code = result.getSafeErrorCode();
+        attempts.recordFailure(
+            "photo:" + result.getEvidenceId(),
+            code == null ? "EVIDENCE_ANALYSIS_FAILED" : code,
+            OrchestratorFailure.AI_REQUEST_FAILED.equals(code));
+      }
     }
     state.setEvidenceAnalysisResults(List.copyOf(results.values()));
-    if (!analyzed.isEmpty()) {
+    if (evidenceChanged) {
       state.setCaseReviewResult(null);
       state.setPolicyReviewResult(null);
     }
-    return analyzed;
+    return ids.stream().map(results::get).toList();
   }
 }

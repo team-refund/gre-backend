@@ -12,6 +12,7 @@ import com.teamrefund.gre.dao.cases.CaseInteractionDao;
 import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dao.gmail.GmailMessageDao;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
+import com.teamrefund.gre.dto.query.gmail.CaseEmailMessageResult;
 import com.teamrefund.gre.entity.cases.Case;
 import com.teamrefund.gre.entity.cases.CaseEvidence;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
@@ -60,6 +61,20 @@ class CaseReviewSourceServiceTest {
     assertThat(result.getCaseContext().getMerchantName()).isEqualTo("DB merchant");
     assertThat(result.getCaseContext().getPaymentAmountKrw()).isEqualTo(129000L);
     assertThat(result.getCaseContext().getRequestedResolution()).isEqualTo("Original request");
+  }
+
+  @Test
+  void loadsTheSameReplyForAManuallyRepeatedRun() {
+    var run = runs.findOwnedById(11, "test1");
+    run.setTriggerType("EMAIL_RECEIVED");
+    run.setTriggerKey("23:manual");
+    var reply = new CaseEmailMessageResult();
+    reply.setMessageId(23L);
+    reply.setDirection("INBOUND");
+    reply.setBody("The seller has replied.");
+    when(messages.findByCaseIdAndMessageId(7, 23)).thenReturn(reply);
+
+    assertThat(service.load("test1", request).getMessages()).containsExactly(reply);
   }
 
   @Test

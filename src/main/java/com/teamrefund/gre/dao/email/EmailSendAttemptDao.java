@@ -14,7 +14,10 @@ public interface EmailSendAttemptDao {
   int reserveSend(EmailSendAttempt attempt);
 
   // 미발송이 확인된 FAILED 기록을 재사용하고 시도 횟수를 늘린다.
-  int reserveRetry(@Param("attemptId") long attemptId, @Param("attemptCount") int attemptCount);
+  int reserveRetry(
+      @Param("attemptId") long attemptId,
+      @Param("attemptCount") int attemptCount,
+      @Param("connectionId") long connectionId);
 
   // 발송 여부가 불확실한 시도를 UNKNOWN으로 기록한다.
   int markUnknown(EmailSendAttempt attempt);
@@ -24,4 +27,8 @@ public interface EmailSendAttemptDao {
 
   // 발송 성공이 확인된 시도에 Gmail 식별자와 발송 시각을 기록한다.
   int markSent(EmailSendAttempt attempt);
+
+  boolean hasUnsettledSendAttempt(@Param("caseId") long caseId);
+
+  int deleteByCaseId(@Param("caseId") long caseId);
 }

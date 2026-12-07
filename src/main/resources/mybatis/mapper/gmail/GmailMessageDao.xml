@@ -97,11 +97,17 @@
         SELECT id AS message_id, gmail_thread_id, occurred_at AS sent_or_received_at FROM last_outbound
     </select>
 
-    <select id="findLatestReplyMessageId" resultType="long">
+    <select id="findLatestUnqueuedReplyMessageId" resultType="long">
         <include refid="lastOutbound"/>
         SELECT inbound.id
         <include refid="replyAfterOutbound"/>
           AND outbound.id = #{outboundId}
+          AND NOT EXISTS (
+              SELECT 1 FROM orchestrator_runs run
+              WHERE run.case_id = outbound.case_id
+                AND run.trigger_type = 'EMAIL_RECEIVED'
+                AND run.trigger_key = inbound.id::text
+          )
         ORDER BY COALESCE(inbound.received_at, inbound.created_at) DESC, inbound.id DESC
         LIMIT 1
     </select>
@@ -140,4 +146,9 @@
         <include refid="caseMessageSelect"/>
           AND message.id = #{messageId}
     </select>
+
+    <delete id="deleteByCaseId">
+        DELETE FROM email_messages
+        WHERE case_email_thread_id IN (SELECT id FROM case_email_threads WHERE case_id = #{caseId})
+    </delete>
 </mapper>

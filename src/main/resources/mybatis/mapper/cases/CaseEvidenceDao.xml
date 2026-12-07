@@ -84,4 +84,9 @@
           AND id = #{evidenceId}
           AND case_evidences_analysis_status = 'PROCESSING'
     </update>
+
+    <delete id="deleteByCaseId">
+        DELETE FROM case_evidences
+        WHERE case_id = #{caseId}
+    </delete>
 </mapper>

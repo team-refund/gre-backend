@@ -61,7 +61,7 @@ class OrchestratorCancellationIntegrationTest {
     assertThat(runs.findById(replacement.getId()).getOrchestratorRunsStatus()).isEqualTo("PENDING");
     assertThat(runs.claimPending(original.getRunId())).isZero();
     assertThat(runs.updateProgress(original.getRunId(), "{}")).isZero();
-    assertThat(runs.markFailed(original.getRunId(), "LATE_FAILURE")).isZero();
+    assertThat(runs.markFailed(original.getRunId(), "LATE_FAILURE", "{}")).isZero();
     assertThatThrownBy(() -> runService.throwIfCancelled(original.getRunId()))
         .isInstanceOf(OrchestratorRunCancelledException.class);
     assertThatThrownBy(

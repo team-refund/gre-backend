@@ -1,12 +1,15 @@
 package com.teamrefund.gre.controller.email;
 
+import com.teamrefund.gre.dto.query.email.EmailDraftDetailResult;
 import com.teamrefund.gre.dto.request.email.EmailDraftContentRequest;
 import com.teamrefund.gre.dto.request.email.EmailDraftRevisionRequest;
+import com.teamrefund.gre.dto.request.email.EmailDraftTranslationRequest;
 import com.teamrefund.gre.dto.request.email.EmailSendRequest;
 import com.teamrefund.gre.dto.response.email.DraftApprovalResponse;
 import com.teamrefund.gre.dto.response.email.EmailDraftMessageResponse;
 import com.teamrefund.gre.dto.response.email.EmailDraftResponse;
 import com.teamrefund.gre.dto.response.email.EmailDraftRevisionResponse;
+import com.teamrefund.gre.dto.response.email.EmailDraftTranslationResponse;
 import com.teamrefund.gre.dto.response.email.EmailReplyThreadResponse;
 import com.teamrefund.gre.dto.response.email.EmailSendAttemptResponse;
 import com.teamrefund.gre.entity.email.EmailDraftStatus;
@@ -18,6 +21,7 @@ import com.teamrefund.gre.service.email.EmailDraftQueryService;
 import com.teamrefund.gre.service.email.EmailDraftRevisionService;
 import com.teamrefund.gre.service.email.EmailDraftSendService;
 import com.teamrefund.gre.service.email.EmailDraftTransactionService;
+import com.teamrefund.gre.service.email.EmailDraftTranslateService;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import java.util.List;
@@ -46,6 +50,7 @@ public class EmailDraftController {
   private final EmailDraftTransactionService draftTransactionService;
   private final EmailDraftSendService sendService;
   private final EmailDraftRevisionService revisionService;
+  private final EmailDraftTranslateService draftTranslationService;
   private final EmailDraftMessageService messageService;
   private final JsonMapper jsonMapper;
 
@@ -53,8 +58,7 @@ public class EmailDraftController {
   @GetMapping("/{draftId}")
   public EmailDraftResponse getDraft(Principal principal, @PathVariable("draftId") Long draftId) {
     var details = draftQueryService.getDraft(principal.getName(), draftId);
-    return new EmailDraftResponse(
-        details.getDraft(), details.getAttachmentEvidenceIds(), details.getAvailableEvidences());
+    return toDraftResponse(details);
   }
 
   // 현재 이메일 초안의 내용을 직접 수정합니다.
@@ -64,8 +68,7 @@ public class EmailDraftController {
       @PathVariable("draftId") long draftId,
       @Valid @RequestBody EmailDraftContentRequest request) {
     var details = draftTransactionService.updateDraft(principal.getName(), draftId, request);
-    return new EmailDraftResponse(
-        details.getDraft(), details.getAttachmentEvidenceIds(), details.getAvailableEvidences());
+    return toDraftResponse(details);
   }
 
   // 현재 편집 내용에 AI 수정 지시를 반영한 초안을 NDJSON 스트림으로 반환합니다.
@@ -130,8 +133,16 @@ public class EmailDraftController {
   public EmailDraftResponse reopenDraft(
       Principal principal, @PathVariable("draftId") long draftId) {
     var details = draftTransactionService.reopenDraft(principal.getName(), draftId);
-    return new EmailDraftResponse(
-        details.getDraft(), details.getAttachmentEvidenceIds(), details.getAvailableEvidences());
+    return toDraftResponse(details);
+  }
+
+  @PostMapping("/{draftId}/translation")
+  public EmailDraftTranslationResponse translateDraft(
+      Principal principal,
+      @PathVariable("draftId") long draftId,
+      @Valid @RequestBody EmailDraftTranslationRequest request) {
+    draftQueryService.getDraft(principal.getName(), draftId);
+    return draftTranslationService.translateDraft(request);
   }
 
   // 승인된 초안의 Gmail 발송을 요청합니다.
@@ -146,7 +157,8 @@ public class EmailDraftController {
             principal.getName(),
             draftId,
             key == null || key.isBlank() ? null : key,
-            request == null ? null : request.getReplyThreadId());
+            request == null ? null : request.getReplyThreadId(),
+            request == null ? null : request.getRetryAttemptCount());
     var status =
         attempt.getStatus() == EmailSendStatus.SENDING ? HttpStatus.ACCEPTED : HttpStatus.OK;
     return ResponseEntity.status(status).body(new EmailSendAttemptResponse(attempt));
@@ -174,5 +186,10 @@ public class EmailDraftController {
       Principal principal, @PathVariable("draftId") Long draftId) {
     var attempt = draftQueryService.getSendAttempt(principal.getName(), draftId);
     return attempt == null ? List.of() : List.of(new EmailSendAttemptResponse(attempt));
+  }
+
+  private EmailDraftResponse toDraftResponse(EmailDraftDetailResult details) {
+    return new EmailDraftResponse(
+        details.getDraft(), details.getAttachmentEvidenceIds(), details.getAvailableEvidences());
   }
 }

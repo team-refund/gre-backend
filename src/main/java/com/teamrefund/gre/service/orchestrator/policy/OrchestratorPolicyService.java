@@ -6,7 +6,7 @@ import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
 import com.teamrefund.gre.ai.policy.PolicyReviewResult;
 import com.teamrefund.gre.ai.policy.PolicySearchStatus;
-import com.teamrefund.gre.exception.OrchestratorExecutionException;
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.exception.OrchestratorFailure;
 import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
 import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextService;
@@ -68,10 +68,12 @@ public class OrchestratorPolicyService {
           PolicySearchStatus.NOT_ASSESSED,
           "현재 정책 검색은 eBay만 지원하므로 해당 구매 사이트의 정책은 검토하지 않았습니다.");
     }
+    boolean saving = false;
     try {
       var execution =
           new AgentExecutionContext(state.getRunId(), caseId, "policy-review", "orchestrator");
       var response = agent.reviewPolicy(json.writeValueAsString(review));
+      saving = true;
       var result = persistence.save(response, execution);
       if (result == null
           || !Objects.equals(result.getCaseId(), caseId)
@@ -90,15 +92,15 @@ public class OrchestratorPolicyService {
     } catch (OrchestratorRunCancelledException exception) {
       throw exception;
     } catch (RuntimeException exception) {
-      // 정책 저장까지 포함한 도구 전체는 재시도하지 않습니다. 모델 요청의 일시 오류만 SDK가 재시도합니다.
+      // 저장이 시작된 뒤의 오류는 도구를 다시 실행할 수 없는 실패로 처리합니다.
       log.warn(
           "Policy review failed. runId={}, caseId={}, errorType={}",
           state.getRunId(),
           caseId,
           exception.getClass().getSimpleName());
       var code = OrchestratorFailure.classify(exception, "POLICY_REVIEW_FAILED");
-      if (OrchestratorFailure.isRetryable(code)) {
-        throw new OrchestratorExecutionException(code, exception);
+      if (!saving && OrchestratorFailure.AI_REQUEST_FAILED.equals(code)) {
+        throw new AgentException(code, exception);
       }
       return result(caseId, PolicySearchStatus.FAILED, "정책 검토를 완료하지 못했습니다.");
     }

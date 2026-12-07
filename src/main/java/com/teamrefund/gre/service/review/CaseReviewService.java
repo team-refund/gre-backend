@@ -6,8 +6,9 @@ import com.teamrefund.gre.ai.orchestrator.AgentStepResult;
 import com.teamrefund.gre.ai.review.CaseReviewModel;
 import com.teamrefund.gre.ai.review.CaseReviewRequest;
 import com.teamrefund.gre.ai.review.CaseReviewResult;
-import com.teamrefund.gre.exception.AiResponseException;
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.exception.OrchestratorFailure;
+import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -53,7 +54,16 @@ public class CaseReviewService {
         source.getMessages().size(),
         source.getEvidences().size(),
         source.getAnswers().size());
-    publish(request, progress, "PROCESSING", "사건과 연결된 자료를 정리하고 있습니다.", null);
+    publish(
+        request,
+        progress,
+        "PROCESSING",
+        "이메일 %d건, 증빙 %d개, 이전 답변 %d개를 대조하고 있습니다."
+            .formatted(
+                source.getMessages().size(),
+                source.getEvidences().size(),
+                source.getAnswers().size()),
+        null);
     CaseReviewResult result;
     String phase = "INPUT_BUDGET";
     try {
@@ -72,6 +82,8 @@ public class CaseReviewService {
       result.setUncertainties(uncertainties.stream().distinct().toList());
       // 모델이 출처를 인용한 것만으로 객관적인 검증 완료를 인정하지 않습니다.
       result.getVerifiedFacts().forEach(fact -> fact.setVerified(false));
+    } catch (OrchestratorRunCancelledException exception) {
+      throw exception;
     } catch (Exception exception) {
       // Run의 최종 실패 여부는 지휘자가 결정합니다. 여기서는 안전한 하위 작업 결과만 반환합니다.
       var code = OrchestratorFailure.classify(exception, FAILURE_CODE);
@@ -82,7 +94,9 @@ public class CaseReviewService {
           phase,
           exception.getClass().getSimpleName(),
           code,
-          "RESPONSE_VALIDATION".equals(phase) && exception instanceof AiResponseException
+          "RESPONSE_VALIDATION".equals(phase)
+                  && exception instanceof AgentException failure
+                  && OrchestratorFailure.AI_RESPONSE_INVALID.equals(failure.getSafeErrorCode())
               ? exception.getMessage()
               : null);
       result =
@@ -103,7 +117,7 @@ public class CaseReviewService {
         progress,
         result.getStatus().name(),
         result.getStatus() == AgentResultStatus.COMPLETED
-            ? "사건 자료 정리를 완료했습니다."
+            ? "주문 및 요청 내용, 확인된 사실과 추가 확인 사항을 정리했습니다."
             : "사건 자료 정리에 실패했습니다.",
         result.getSafeErrorCode());
     log.info(

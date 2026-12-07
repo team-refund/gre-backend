@@ -14,6 +14,7 @@ import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.entity.cases.Case;
 import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.service.email.EmailDraftTransactionService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -46,6 +47,53 @@ class OrchestratorCompletionServiceTest {
   }
 
   @Test
+  void completesApprovalDecisionAndClosesPreviousQuestions() {
+    prepare("PROCESSING");
+    runs.lockById(1).setTriggerKey("retry:10");
+    when(drafts.hasLatestDraftAwaitingApproval(7)).thenReturn(true);
+    when(cases.updateStatus(7, 2, "WAITING_APPROVAL")).thenReturn(1);
+    when(histories.insertHistory(eq(7L), eq("WAITING_APPROVAL"), anyString())).thenReturn(1);
+    when(runs.markCompleted(eq(1L), eq("WAIT_FOR_APPROVAL"), anyString())).thenReturn(1);
+
+    service.complete(1, new OrchestratorEngine.Result("WAIT_FOR_APPROVAL", "{}"), List.of());
+
+    var order = inOrder(interactions, cases, runs);
+    order.verify(interactions).cancelPendingByCaseId(7);
+    order.verify(cases).updateStatus(7, 2, "WAITING_APPROVAL");
+    order.verify(runs).markCompleted(eq(1L), eq("WAIT_FOR_APPROVAL"), anyString());
+  }
+
+  @Test
+  void rejectsApprovalWithoutAnApprovableDraftBeforeChangingCaseOrQuestions() {
+    prepare("PROCESSING");
+    runs.lockById(1).setTriggerKey("retry:10");
+
+    assertThatThrownBy(
+            () ->
+                service.complete(
+                    1, new OrchestratorEngine.Result("WAIT_FOR_APPROVAL", "{}"), List.of()))
+        .isInstanceOf(AgentException.class)
+        .hasFieldOrPropertyWithValue("safeErrorCode", "AI_RESPONSE_INVALID");
+
+    verify(drafts).hasLatestDraftAwaitingApproval(7);
+    verifyNoInteractions(interactions, histories);
+    verify(cases, never()).updateStatus(anyLong(), anyLong(), anyString());
+    verify(runs, never()).markCompleted(anyLong(), anyString(), anyString());
+  }
+
+  @Test
+  void leavesAnalysisWhenReliefDocumentsAreRecommended() {
+    prepare("PROCESSING");
+    when(cases.updateStatus(7, 2, "IN_PROGRESS")).thenReturn(1);
+    when(histories.insertHistory(eq(7L), eq("IN_PROGRESS"), anyString())).thenReturn(1);
+    when(runs.markCompleted(eq(1L), eq("PREPARE_RELIEF_DOCUMENTS"), anyString())).thenReturn(1);
+
+    service.complete(1, new OrchestratorEngine.Result("PREPARE_RELIEF_DOCUMENTS", "{}"), List.of());
+
+    verify(cases).updateStatus(7, 2, "IN_PROGRESS");
+  }
+
+  @Test
   void movesCaseToWaitingRefundWhenUserMustConfirmRefund() {
     prepare("PROCESSING");
     when(cases.updateStatus(7, 2, "WAITING_REFUND")).thenReturn(1);
@@ -53,11 +101,14 @@ class OrchestratorCompletionServiceTest {
     when(runs.markCompleted(eq(1L), eq("REQUEST_REFUND_CONFIRMATION"), anyString())).thenReturn(1);
 
     service.complete(
-        1, new OrchestratorEngine.Result("REQUEST_REFUND_CONFIRMATION", "{}"), List.of());
+        1,
+        new OrchestratorEngine.Result(
+            "REQUEST_REFUND_CONFIRMATION", "{\"decision\":{\"reason\":\"???? ?? ??? ??????.\"}}"),
+        List.of());
 
     var order = inOrder(cases, histories, runs);
     order.verify(cases).updateStatus(7, 2, "WAITING_REFUND");
-    order.verify(histories).insertHistory(eq(7L), eq("WAITING_REFUND"), anyString());
+    order.verify(histories).insertHistory(7L, "WAITING_REFUND", "???? ?? ??? ??????.");
     order.verify(runs).markCompleted(eq(1L), eq("REQUEST_REFUND_CONFIRMATION"), anyString());
   }
 
@@ -76,7 +127,14 @@ class OrchestratorCompletionServiceTest {
             "summary",
             List.of(),
             null);
-    var result = new OrchestratorEngine.Result("DRAFT_EMAIL", "{}");
+    var json = JsonMapper.builder().build();
+    String summary = "Order and payment details.\n\nSeller response and refund status.";
+    var result =
+        new OrchestratorEngine.Result(
+            "DRAFT_EMAIL",
+            json.createObjectNode()
+                .set("caseReviewResult", json.createObjectNode().put("summary", summary))
+                .toString());
     result.setEmailDraft(draft);
     when(drafts.saveGeneratedDraft(draft)).thenReturn(24L);
     when(cases.updateStatus(7, 2, "WAITING_APPROVAL")).thenReturn(1);
@@ -96,7 +154,11 @@ class OrchestratorCompletionServiceTest {
             argThat(
                 snapshot ->
                     snapshot.contains("\"emailDraftId\":24")
-                        && !snapshot.contains("seller@example.com")));
+                        && !snapshot.contains("seller@example.com")
+                        && summary.equals(
+                            json.readTree(snapshot)
+                                .at("/result/caseReviewResult/summary")
+                                .asText())));
   }
 
   @Test
@@ -104,6 +166,7 @@ class OrchestratorCompletionServiceTest {
     prepare("PROCESSING");
     when(interactions.insertInteraction(any())).thenReturn(1);
     when(cases.updateStatus(7, 2, "NEED_USER_INFO")).thenReturn(1);
+    when(histories.insertHistory(7L, "NEED_USER_INFO", "?? ??? ?? ??? ??????.")).thenReturn(1);
     when(runs.markCompleted(eq(1L), eq("REQUEST_USER_INFO"), anyString())).thenReturn(1);
     var question = new RequiredInformation("receipt", "Receipt?", "FILE_UPLOAD", List.of(), true);
     service.complete(
@@ -138,7 +201,7 @@ class OrchestratorCompletionServiceTest {
             () ->
                 service.complete(
                     1, new OrchestratorEngine.Result("REQUEST_USER_INFO", "{}"), List.of()))
-        .isInstanceOf(IllegalArgumentException.class);
+        .isInstanceOf(AgentException.class);
     verifyNoInteractions(interactions, histories);
   }
 
@@ -154,7 +217,7 @@ class OrchestratorCompletionServiceTest {
                     new OrchestratorEngine.Result(
                         "REQUEST_USER_INFO", "{}", List.of(receipt, delivery)),
                     List.of()))
-        .isInstanceOf(IllegalArgumentException.class);
+        .isInstanceOf(AgentException.class);
     verifyNoInteractions(interactions, histories);
     verify(cases, never()).updateStatus(anyLong(), anyLong(), anyString());
     verify(runs, never()).markCompleted(anyLong(), anyString(), anyString());

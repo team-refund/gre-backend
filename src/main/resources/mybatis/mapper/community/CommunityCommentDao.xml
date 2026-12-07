@@ -60,6 +60,7 @@
             <otherwise>FALSE</otherwise>
         </choose>
         ORDER BY created_at ASC, id ASC
+
     </select>
 
     <select id="findById" resultMap="result">

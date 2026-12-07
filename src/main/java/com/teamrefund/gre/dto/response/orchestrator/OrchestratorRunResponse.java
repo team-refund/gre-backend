@@ -19,6 +19,7 @@ public class OrchestratorRunResponse {
   Instant completedAt;
   List<RunStepResponse> steps;
   String caseSummary;
+  String decisionReason;
   boolean retryable;
 
   public OrchestratorRunResponse(OrchestratorRun run) {
@@ -31,6 +32,12 @@ public class OrchestratorRunResponse {
 
   public OrchestratorRunResponse(
       OrchestratorRun run, List<AgentStepResult> steps, String caseSummary) {
+    this(run, steps, caseSummary, null);
+  }
+
+  public OrchestratorRunResponse(
+      OrchestratorRun run, List<AgentStepResult> steps, String caseSummary, String decisionReason) {
+    this.decisionReason = decisionReason;
     retryable =
         "FAILED".equals(run.getOrchestratorRunsStatus())
             && OrchestratorFailure.isRetryable(run.getErrorMessage());

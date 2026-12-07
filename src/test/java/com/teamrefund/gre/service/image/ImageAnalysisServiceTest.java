@@ -10,9 +10,13 @@ import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.CaseContext;
 import com.teamrefund.gre.dao.cases.CaseEvidenceDao;
+import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.entity.cases.CaseEvidence;
+import com.teamrefund.gre.entity.orchestrator.OrchestratorRun;
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
+import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
 import com.teamrefund.gre.service.cases.CaseService;
 import java.sql.Connection;
 import java.util.List;
@@ -30,6 +34,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class ImageAnalysisServiceTest {
   private final CaseService cases = mock(CaseService.class);
   private final CaseEvidenceDao evidences = mock(CaseEvidenceDao.class);
+  private final OrchestratorRunDao runs = mock(OrchestratorRunDao.class);
   private final ImageAnalysisAgent agent = mock(ImageAnalysisAgent.class);
   private final CaseEvidence evidence = new CaseEvidence();
   private AnnotationConfigApplicationContext context;
@@ -52,9 +57,15 @@ class ImageAnalysisServiceTest {
     context.registerBean(PlatformTransactionManager.class, () -> transactions);
     context.registerBean(
         ImageAnalysisService.class,
-        () -> new ImageAnalysisService(cases, evidences, agent, transactions));
+        () -> new ImageAnalysisService(cases, evidences, runs, agent, transactions));
     context.refresh();
     service = context.getBean(ImageAnalysisService.class);
+    when(runs.lockById(10))
+        .thenAnswer(
+            invocation -> {
+              assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
+              return runWithStatus("PROCESSING");
+            });
     evidence.setFileData(new byte[] {1, 2, 3});
     evidence.setContentType("image/png");
     when(cases.getEvidence("user", 1, 2)).thenReturn(evidence);
@@ -80,11 +91,48 @@ class ImageAnalysisServiceTest {
   }
 
   @Test
+  void doesNotClaimPhotoWhenRunWasCancelledBeforeClaiming() {
+    doReturn(runWithStatus("CANCELLED")).when(runs).lockById(10);
+
+    assertThrows(OrchestratorRunCancelledException.class, () -> analyze("user", 1, 2));
+
+    verifyNoInteractions(evidences, agent);
+  }
+
+  @Test
+  void releasesPhotoForRetryWhenRunWasCancelledBeforeSaving() {
+    doReturn(runWithStatus("PROCESSING"), runWithStatus("CANCELLED")).when(runs).lockById(10);
+
+    assertThrows(OrchestratorRunCancelledException.class, () -> analyze("user", 1, 2));
+
+    verify(evidences).failAnalysis(1, 2, "PENDING");
+    verify(evidences, never()).completeAnalysis(anyLong(), anyLong(), anyString(), anyString());
+  }
+
+  @Test
+  void analyzesStandalonePhotoWithoutLockingARun() {
+    var request = request(1, List.of(2L));
+    request.getExecutionContext().setRunId(null);
+
+    assertEquals(
+        AgentResultStatus.COMPLETED, service.analyze("user", request).getFirst().getStatus());
+
+    verifyNoInteractions(runs);
+  }
+
+  private OrchestratorRun runWithStatus(String status) {
+    var run = new OrchestratorRun();
+    run.setOrchestratorRunsStatus(status);
+    return run;
+  }
+
+  @Test
   void savesFirstDescriptionWithAiCallOutsideTransaction() {
     var result = analyze("user", 1, 2);
     assertEquals(AgentResultStatus.COMPLETED, result.getStatus());
     assertEquals("사진 분석 결과", result.getSummary());
-    var order = inOrder(evidences, agent);
+    var order = inOrder(runs, evidences, agent);
+    order.verify(runs).lockById(10);
     order.verify(evidences).startAnalysis(1, 2, "PROCESSING");
     order.verify(agent).analyze(evidence.getFileData(), "image/png");
     order.verify(evidences).completeAnalysis(1, 2, "사진 분석 결과", "COMPLETED");
@@ -199,8 +247,33 @@ class ImageAnalysisServiceTest {
   void rejectsMismatchedCaseContextsBeforeReadingEvidence() {
     var request = request(1, List.of(2L));
     request.getCaseContext().setCaseId(9L);
-    assertThrows(BusinessException.class, () -> service.analyze("user", request));
+    var failure = assertThrows(AgentException.class, () -> service.analyze("user", request));
+    assertEquals("INVALID_REQUEST", failure.getSafeErrorCode());
+    assertEquals("caseContext.caseId", failure.getField());
+    assertEquals("CASE_MISMATCH", failure.getReason());
     verifyNoInteractions(cases, evidences, agent);
+  }
+
+  @Test
+  void rejectsEvidenceOutsideRunScopeBeforeAnalyzingAnyPhoto() {
+    var request = request(1, List.of(2L));
+    request.setEvidenceIds(List.of(2L, 3L));
+
+    var failure = assertThrows(BusinessException.class, () -> service.analyze("user", request));
+
+    assertEquals(ErrorCode.FORBIDDEN, failure.getErrorCode());
+    verifyNoInteractions(cases, evidences, agent);
+  }
+
+  @Test
+  void unsupportedContentTypeStopsBeforeImageAnalysisOrStatusWrite() {
+    evidence.setContentType("application/pdf");
+
+    var result = analyze("user", 1, 2);
+
+    assertEquals(AgentResultStatus.FAILED, result.getStatus());
+    assertEquals("INVALID_IMAGE_FORMAT", result.getSafeErrorCode());
+    verifyNoInteractions(evidences, agent);
   }
 
   @Configuration

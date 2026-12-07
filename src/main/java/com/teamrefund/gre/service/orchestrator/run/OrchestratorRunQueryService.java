@@ -24,17 +24,37 @@ public class OrchestratorRunQueryService {
   private final JsonMapper jsonMapper;
 
   public String getCaseSummary(OrchestratorRun run) {
-    if (!"COMPLETED".equals(run.getOrchestratorRunsStatus()) || run.getResultData() == null) {
+    if (!(getCaseReview(run).get("summary") instanceof String summary)) {
       return null;
     }
+    return summary
+        .replaceAll("\\[([^\\]\\r\\n]+)\\]\\([^\\r\\n)]*\\)", "$1")
+        .replaceAll("(?i)https?://[^\\s<>]+", "")
+        .replaceAll(
+            "(?i)(?:내부[ \\t]*|DB[ \\t]*|출처[ \\t]*|사건[ \\t]*|이메일[ \\t]*|메일[ \\t]*|증빙[ \\t]*|메시지[ \\t]*|case[ \\t_]*|email[ \\t_]*|evidence[ \\t_]*|message[ \\t_]*|source[ \\t_]*)+IDs?[ \\t]*[:=#]?[ \\t]*(?:\\[[ \\t]*\\d+(?:[ \\t]*,[ \\t]*\\d+)*[ \\t]*\\]|\\d+(?:[ \\t]*,[ \\t]*\\d+)*)",
+            "")
+        .strip();
+  }
 
-    // 완료된 Run의 저장 결과에서 화면에 표시할 사건 요약을 꺼냅니다.
-    var snapshot = readSnapshot(run);
-    if (!(snapshot.get("result") instanceof Map<?, ?> result)
-        || !(result.get("caseReviewResult") instanceof Map<?, ?> review)) {
-      return null;
+  public String getDecisionReason(OrchestratorRun run) {
+    if ("COMPLETED".equals(run.getOrchestratorRunsStatus())
+        && run.getResultData() != null
+        && readSnapshot(run).get("result") instanceof Map<?, ?> result
+        && result.get("decision") instanceof Map<?, ?> decision
+        && decision.get("reason") instanceof String reason) {
+      return reason;
     }
-    return review.get("summary") instanceof String summary ? summary : null;
+    return null;
+  }
+
+  private Map<?, ?> getCaseReview(OrchestratorRun run) {
+    if ("COMPLETED".equals(run.getOrchestratorRunsStatus())
+        && run.getResultData() != null
+        && readSnapshot(run).get("result") instanceof Map<?, ?> result
+        && result.get("caseReviewResult") instanceof Map<?, ?> review) {
+      return review;
+    }
+    return Map.of();
   }
 
   public List<AgentStepResult> getSteps(OrchestratorRun run) {

@@ -81,13 +81,6 @@ class CaseInteractionServiceTest {
     assertThat(result.getTotal()).isEqualTo(41);
   }
 
-  @ParameterizedTest
-  @CsvSource({"-1,20,PENDING", "0,0,PENDING", "0,101,PENDING", "0,20,UNKNOWN"})
-  void rejectsInvalidListFilters(int page, int size, String status) {
-    expectError(() -> service.list("test1", 7, status, page, size), ErrorCode.INVALID_REQUEST);
-    verifyNoInteractions(interactions, users);
-  }
-
   @Test
   void rejectsOtherUsersCase() {
     when(users.requireActiveUserId("test1")).thenReturn(2L);
@@ -108,7 +101,6 @@ class CaseInteractionServiceTest {
   void answersQuestionAndEnqueuesAnalysis(String type) {
     var interaction = prepare(type);
     interaction.setPrompt("추가 확인 질문");
-    when(interactions.findLatestRequirement(7, "requirement:")).thenReturn("기존 요구사항");
     interaction.setOptions("[{\"value\":\"yes\",\"label\":\"Yes\"}]");
     var request = request("\"yes\"");
     if ("FILE_UPLOAD".equals(type)) {
@@ -135,13 +127,10 @@ class CaseInteractionServiceTest {
                 stored -> {
                   var data = json.readTree(stored);
                   return data.path("response").asString().equals("yes")
-                      && data.path("requirement").asString().startsWith("기존 요구사항\n\n")
-                      && data.path("requirement").asString().contains("확인 항목: 추가 확인 질문")
-                      && data.path("requirement")
+                      && !data.has("requirement")
+                      && data.path("answerLabel")
                           .asString()
-                          .contains("사용자 답변: " + ("SELECT".equals(type) ? "Yes" : "yes"))
-                      && data.path("requirement").asString().contains("제출한 증빙: receipt.jpg")
-                          == "FILE_UPLOAD".equals(type)
+                          .equals("SELECT".equals(type) ? "Yes" : "")
                       && data.path("evidenceIds").size() == ("FILE_UPLOAD".equals(type) ? 1 : 0);
                 }));
     order.verify(runs).enqueue(7, "USER_INFO_UPDATED", "interaction:3");

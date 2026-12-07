@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.teamrefund.gre.entity.community.DisputePost;
 import com.teamrefund.gre.entity.community.FreePost;
 import com.teamrefund.gre.entity.community.QuestionPost;
+import com.teamrefund.gre.service.community.CommunityPostDraftService;
 import com.teamrefund.gre.service.community.CommunityService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,21 +25,27 @@ class CommunityViewCountTest {
 
   @BeforeEach
   void setUp() {
-    mvc = MockMvcBuilders.standaloneSetup(new CommunityController(service)).build();
+    mvc =
+        MockMvcBuilders.standaloneSetup(
+                new CommunityController(service, mock(CommunityPostDraftService.class)))
+            .build();
     when(user.getName()).thenReturn("user");
     when(service.getUserId("user")).thenReturn(2L);
     var free = new FreePost();
     free.setId(1L);
+    free.setUserId(2L);
     free.setViewCount(7);
     when(service.getFreePost(1)).thenReturn(free);
     when(service.createFreePost(any())).thenReturn(1L);
     var question = new QuestionPost();
     question.setId(1L);
+    question.setUserId(2L);
     question.setViewCount(7);
     when(service.getQuestionPost(1)).thenReturn(question);
     when(service.createQuestionPost(any())).thenReturn(1L);
     var dispute = new DisputePost();
     dispute.setId(1L);
+    dispute.setUserId(2L);
     dispute.setViewCount(7);
     when(service.getDisputePost(1)).thenReturn(dispute);
     when(service.createDisputePost(any())).thenReturn(1L);

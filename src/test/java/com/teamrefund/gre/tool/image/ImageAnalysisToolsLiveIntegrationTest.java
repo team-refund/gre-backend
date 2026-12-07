@@ -6,7 +6,10 @@ import com.teamrefund.gre.ai.analysis.EvidenceAnalysisResult;
 import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.ai.orchestrator.CaseContext;
 import com.teamrefund.gre.ai.orchestrator.OrchestratorState;
+import com.teamrefund.gre.ai.orchestrator.OrchestratorToolContext;
 import com.teamrefund.gre.service.cases.CaseEvidenceService;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -15,9 +18,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -56,8 +59,7 @@ class ImageAnalysisToolsLiveIntegrationTest {
             caseId, null, null, null, null, null, null, null, null, List.of(), ids, List.of());
     var state = new OrchestratorState(0L, "TEST", caseContext, List.of());
     var context =
-        new ToolContext(
-            Map.of(ImageAnalysisTools.LOGIN_ID, loginId, ImageAnalysisTools.STATE, state));
+        new OrchestratorToolContext(loginId, state, null, null, null, null).toToolContext();
     var callback = ToolCallbacks.from(tools)[0];
     String input = jsonMapper.writeValueAsString(Map.of("request", Map.of("evidenceIds", ids)));
     var processing = new HashSet<Long>();
@@ -115,20 +117,28 @@ class ImageAnalysisToolsLiveIntegrationTest {
   }
 
   @Test
-  void simulatedOrchestratorCallsRealToolAndReceivesResultsAndReanalysis() throws Exception {
+  void simulatedOrchestratorCallsRealToolAndReusesResultWithinRun() throws Exception {
     long caseId = Long.parseLong(System.getenv().getOrDefault("GRE_IMAGE_TEST_CASE_ID", "27"));
     String loginId =
         jdbc.queryForObject(
             "SELECT u.login_id FROM cases c JOIN users u ON u.id=c.user_id WHERE c.id=?",
             String.class,
             caseId);
-    var source =
-        jdbc.queryForMap(
-            "SELECT file_data, content_type FROM case_evidences WHERE case_id=? ORDER BY id LIMIT 1",
-            caseId);
-    byte[] image = (byte[]) source.get("file_data");
+    var pixels = new BufferedImage(128, 128, BufferedImage.TYPE_INT_RGB);
+    var graphics = pixels.createGraphics();
+    try {
+      graphics.setColor(java.awt.Color.WHITE);
+      graphics.fillRect(0, 0, 128, 128);
+      graphics.setColor(java.awt.Color.BLUE);
+      graphics.fillRect(32, 32, 64, 64);
+    } finally {
+      graphics.dispose();
+    }
+    var imageBytes = new ByteArrayOutputStream();
+    assertTrue(ImageIO.write(pixels, "png", imageBytes));
+    byte[] image = imageBytes.toByteArray();
     String filename = "TOOL-LIVE-" + UUID.randomUUID() + ".png";
-    var photo = new MockMultipartFile("file", filename, (String) source.get("content_type"), image);
+    var photo = new MockMultipartFile("file", filename, "image/png", image);
     long evidenceId = storage.save(loginId, caseId, List.of(photo)).getFirst().getId();
 
     try {
@@ -149,8 +159,7 @@ class ImageAnalysisToolsLiveIntegrationTest {
       // 관리자 AI가 제공할 실행 상태를 테스트에서 대신 구성
       var state = new OrchestratorState(0L, "TEST", caseContext, List.of());
       var toolContext =
-          new ToolContext(
-              Map.of(ImageAnalysisTools.LOGIN_ID, loginId, ImageAnalysisTools.STATE, state));
+          new OrchestratorToolContext(loginId, state, null, null, null, null).toToolContext();
       var callback = ToolCallbacks.from(tools)[0];
 
       String output =
@@ -201,11 +210,11 @@ class ImageAnalysisToolsLiveIntegrationTest {
       assertEquals(saved.get("description"), after.get("description"));
       assertEquals(
           saved.get("case_evidences_analysis_status"), after.get("case_evidences_analysis_status"));
-      assertNotEquals(saved.get("updated_at"), after.get("updated_at"));
+      assertEquals(output, repeatedOutput);
+      assertEquals(saved.get("updated_at"), after.get("updated_at"));
       assertArrayEquals(image, (byte[]) after.get("file_data"));
       System.out.println(
-          "LIVE PASS: reanalysis updates status/time and returns new result; initial description and image preserved");
-      System.out.println("LIVE reanalysis result: " + repeated.path("summary").asString());
+          "LIVE PASS: repeated tool request reused the result without updating evidence");
     } finally {
       assertEquals(
           1,

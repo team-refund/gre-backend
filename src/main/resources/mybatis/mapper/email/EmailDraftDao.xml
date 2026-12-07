@@ -36,6 +36,7 @@
 
     <resultMap id="attempt" type="com.teamrefund.gre.dto.query.email.EmailSendAttempt">
         <id property="attemptId" column="id"/>
+        <result property="attemptCount" column="attempt_count"/>
         <result property="messageId" column="message_id"/>
         <result property="draftId" column="email_draft_id"/>
         <result property="status" column="email_send_attempts_status"/>
@@ -60,6 +61,10 @@
     <sql id="ownedDraft">
         SELECT d.id, d.case_id, d.purpose, d.recipient_email, d.subject, d.body,
                d.email_drafts_status, d.updated_at
+        <include refid="ownedDraftSource"/>
+    </sql>
+
+    <sql id="ownedDraftSource">
         FROM email_drafts d
         JOIN cases c ON c.id = d.case_id
         JOIN users u ON u.id = c.user_id
@@ -68,6 +73,21 @@
           AND u.users_status = 'ACTIVE'
           AND u.deleted_at IS NULL
     </sql>
+
+    <select id="lockOwnedCaseStatusForDraft" resultType="string" useCache="false" flushCache="true">
+        SELECT c.cases_status
+        <include refid="ownedDraftSource"/>
+        FOR UPDATE OF c
+    </select>
+
+    <select id="hasActiveRun" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM orchestrator_runs
+            WHERE case_id = #{caseId}
+              AND orchestrator_runs_status IN ('PENDING', 'PROCESSING')
+        )
+    </select>
 
     <select id="findOwnedDraft" resultMap="draft">
         <include refid="ownedDraft"/>
@@ -127,7 +147,7 @@
     <!-- 발송 성공 메시지의 내부 ID는 같은 사건의 스레드에서 찾는다. -->
     <select id="findAttempt" resultMap="attempt">
         SELECT attempt.id, attempt.email_draft_id, attempt.email_send_attempts_status,
-               attempt.gmail_message_id, attempt.gmail_thread_id, attempt.sent_at,
+               attempt.attempt_count, attempt.gmail_message_id, attempt.gmail_thread_id, attempt.sent_at,
                attempt.error_message, attempt.message_id_header, message.id AS message_id
         FROM email_send_attempts AS attempt
         JOIN email_drafts AS draft ON draft.id = attempt.email_draft_id
@@ -251,4 +271,9 @@
                 AND attempt.email_send_attempts_status = 'SENT'
           )
     </update>
+
+    <delete id="deleteByCaseId">
+        DELETE FROM email_drafts
+        WHERE case_id = #{caseId}
+    </delete>
 </mapper>
