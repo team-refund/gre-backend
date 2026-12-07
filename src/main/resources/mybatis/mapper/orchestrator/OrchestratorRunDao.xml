@@ -123,6 +123,14 @@
           AND orchestrator_runs_status = 'PROCESSING'
     </update>
     <update id="recoverInterrupted">
+        WITH recovered_evidence AS (
+            UPDATE case_evidences
+            SET case_evidences_analysis_status = CASE
+                WHEN NULLIF(btrim(description), '') IS NULL THEN 'PENDING'
+                ELSE 'COMPLETED'
+            END, updated_at = now()
+            WHERE case_evidences_analysis_status = 'PROCESSING'
+        )
         UPDATE orchestrator_runs
         SET orchestrator_runs_status = 'PENDING', result_data = NULL,
             error_message = NULL, next_action = NULL, completed_at = NULL, updated_at = now()

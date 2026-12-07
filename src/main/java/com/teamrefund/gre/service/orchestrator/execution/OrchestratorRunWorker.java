@@ -87,9 +87,6 @@ public class OrchestratorRunWorker {
 
   /** 단계 스냅샷을 DB에 저장한 뒤 알립니다. 저장 실패는 실행 오류로 전달합니다. */
   private void recordProgress(long runId, AgentStepResult step) {
-    if ("PROCESSING".equals(step.getStatus())) {
-      publishStepProgress(runId, step);
-    }
     states.update(runId, step);
     var snapshot = Map.of("steps", states.getSteps(runId));
     // 진행 저장은 PROCESSING 상태에서만 성공합니다. 갱신이 밀렸다면 현재 상태를 다시 확인합니다.
@@ -99,6 +96,9 @@ public class OrchestratorRunWorker {
         throw new OrchestratorRunCancelledException(runId, run.getOrchestratorRunsStatus());
       }
       throw new IllegalStateException("Run progress was not saved");
+    }
+    if ("PROCESSING".equals(step.getStatus())) {
+      publishStepProgress(runId, step);
     }
     log.info(
         "Run 단계 저장. runId={}, stepId={}, status={}, safeErrorCode={}",

@@ -36,10 +36,11 @@ public class OrchestratorRunService {
 
   @Transactional
   public OrchestratorRun enqueue(long caseId, String triggerType, String triggerKey) {
-    return registerPendingRun(caseId, triggerType, triggerKey);
+    return registerPendingRun(caseId, triggerType, triggerKey, true);
   }
 
-  private OrchestratorRun registerPendingRun(long caseId, String triggerType, String triggerKey) {
+  private OrchestratorRun registerPendingRun(
+      long caseId, String triggerType, String triggerKey, boolean cancelPendingQuestions) {
     var run = new OrchestratorRun();
     run.setCaseId(caseId);
     run.setTriggerType(triggerType);
@@ -53,7 +54,9 @@ public class OrchestratorRunService {
     // 사건 변경과 Run 등록이 함께 커밋된 뒤에만 실행을 요청합니다.
     // 호출 서비스가 보유한 사건 잠금 안에서 이전 실행 취소와 새 실행 등록을 함께 커밋합니다.
     var cancelledRunIds = orchestratorRunDao.cancelOtherActiveRuns(caseId, run.getId());
-    interactions.cancelPendingByCaseId(caseId);
+    if (cancelPendingQuestions) {
+      interactions.cancelPendingByCaseId(caseId);
+    }
     events.publishEvent(new OrchestratorRunQueuedEvent(run.getId(), cancelledRunIds));
     return run;
   }
@@ -98,15 +101,12 @@ public class OrchestratorRunService {
     if (sendAttempts.hasUnsettledSendAttempt(caseId)) {
       throw new BusinessException(ErrorCode.ORCHESTRATOR_RETRY_CONFLICT);
     }
-    var next = registerPendingRun(caseId, original.getTriggerType(), triggerKey);
+    var next = registerPendingRun(caseId, original.getTriggerType(), triggerKey, false);
     if (next == null) {
       throw new BusinessException(ErrorCode.ORCHESTRATOR_RETRY_CONFLICT);
     }
     if (!"ANALYZING".equals(refundCase.getCasesStatus())) {
-      if (cases.updateStatus(caseId, userId, "ANALYZING") != 1) {
-        throw new BusinessException(ErrorCode.ORCHESTRATOR_RETRY_CONFLICT);
-      }
-      histories.insertHistory(caseId, "ANALYZING", "분석 재실행을 요청했습니다.");
+      histories.insertHistory(caseId, refundCase.getCasesStatus(), "분석 재실행을 요청했습니다.");
     }
     return next;
   }

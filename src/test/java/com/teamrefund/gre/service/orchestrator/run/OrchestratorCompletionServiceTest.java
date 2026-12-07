@@ -47,6 +47,53 @@ class OrchestratorCompletionServiceTest {
   }
 
   @Test
+  void completesApprovalDecisionAndClosesPreviousQuestions() {
+    prepare("PROCESSING");
+    runs.lockById(1).setTriggerKey("retry:10");
+    when(drafts.hasLatestDraftAwaitingApproval(7)).thenReturn(true);
+    when(cases.updateStatus(7, 2, "WAITING_APPROVAL")).thenReturn(1);
+    when(histories.insertHistory(eq(7L), eq("WAITING_APPROVAL"), anyString())).thenReturn(1);
+    when(runs.markCompleted(eq(1L), eq("WAIT_FOR_APPROVAL"), anyString())).thenReturn(1);
+
+    service.complete(1, new OrchestratorEngine.Result("WAIT_FOR_APPROVAL", "{}"), List.of());
+
+    var order = inOrder(interactions, cases, runs);
+    order.verify(interactions).cancelPendingByCaseId(7);
+    order.verify(cases).updateStatus(7, 2, "WAITING_APPROVAL");
+    order.verify(runs).markCompleted(eq(1L), eq("WAIT_FOR_APPROVAL"), anyString());
+  }
+
+  @Test
+  void rejectsApprovalWithoutAnApprovableDraftBeforeChangingCaseOrQuestions() {
+    prepare("PROCESSING");
+    runs.lockById(1).setTriggerKey("retry:10");
+
+    assertThatThrownBy(
+            () ->
+                service.complete(
+                    1, new OrchestratorEngine.Result("WAIT_FOR_APPROVAL", "{}"), List.of()))
+        .isInstanceOf(AgentException.class)
+        .hasFieldOrPropertyWithValue("safeErrorCode", "AI_RESPONSE_INVALID");
+
+    verify(drafts).hasLatestDraftAwaitingApproval(7);
+    verifyNoInteractions(interactions, histories);
+    verify(cases, never()).updateStatus(anyLong(), anyLong(), anyString());
+    verify(runs, never()).markCompleted(anyLong(), anyString(), anyString());
+  }
+
+  @Test
+  void leavesAnalysisWhenReliefDocumentsAreRecommended() {
+    prepare("PROCESSING");
+    when(cases.updateStatus(7, 2, "IN_PROGRESS")).thenReturn(1);
+    when(histories.insertHistory(eq(7L), eq("IN_PROGRESS"), anyString())).thenReturn(1);
+    when(runs.markCompleted(eq(1L), eq("PREPARE_RELIEF_DOCUMENTS"), anyString())).thenReturn(1);
+
+    service.complete(1, new OrchestratorEngine.Result("PREPARE_RELIEF_DOCUMENTS", "{}"), List.of());
+
+    verify(cases).updateStatus(7, 2, "IN_PROGRESS");
+  }
+
+  @Test
   void movesCaseToWaitingRefundWhenUserMustConfirmRefund() {
     prepare("PROCESSING");
     when(cases.updateStatus(7, 2, "WAITING_REFUND")).thenReturn(1);

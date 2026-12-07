@@ -9,6 +9,7 @@ import com.teamrefund.gre.dao.email.EmailSendAttemptDao;
 import com.teamrefund.gre.dao.gmail.CaseEmailDao;
 import com.teamrefund.gre.dto.query.email.EmailDraftDetailResult;
 import com.teamrefund.gre.dto.query.email.EmailDraftRow;
+import com.teamrefund.gre.dto.query.email.EmailDraftSummary;
 import com.teamrefund.gre.dto.query.email.EmailSendAttempt;
 import com.teamrefund.gre.dto.query.gmail.GmailReplyTarget;
 import com.teamrefund.gre.dto.query.gmail.GmailThreadMessage;
@@ -23,6 +24,7 @@ import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.gmail.GmailConnectionService;
 import com.teamrefund.gre.service.gmail.GmailSendService.SentMessage;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -73,6 +75,14 @@ public class EmailDraftTransactionService {
       addAttachments(draft.getId(), draft.getCaseId(), result.getAttachmentEvidenceIds());
     }
     return draft.getId();
+  }
+
+  @Transactional(readOnly = true)
+  public boolean hasLatestDraftAwaitingApproval(long caseId) {
+    return drafts.findSummariesByCaseId(caseId).stream()
+        .max(Comparator.comparingLong(EmailDraftSummary::getId))
+        .filter(draft -> EmailDraftStatus.DRAFT.name().equals(draft.getStatus()))
+        .isPresent();
   }
 
   /** 초안 행을 잠그고 사용자가 확인한 내용과 승인 상태를 함께 저장합니다. */
@@ -184,7 +194,8 @@ public class EmailDraftTransactionService {
     if (draft.getStatus() != EmailDraftStatus.FINALIZED) {
       throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
     }
-    if (Set.of("ANALYZING", "RESOLVED", "CLOSED").contains(caseStatus)) {
+    if (Set.of("ANALYZING", "RESOLVED", "CLOSED").contains(caseStatus)
+        || drafts.hasActiveRun(draft.getCaseId())) {
       throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
     }
     validateContent(draft);

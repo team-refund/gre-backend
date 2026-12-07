@@ -13,6 +13,7 @@ import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunQueryService;
 import com.teamrefund.gre.service.orchestrator.run.OrchestratorRunService;
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,7 +23,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 class OrchestratorEventServiceTest {
   private final OrchestratorRunQueryService queries = mock(OrchestratorRunQueryService.class);
-  private final OrchestratorEventService events = new OrchestratorEventService(queries);
+  private final OrchestratorEventService events =
+      new OrchestratorEventService(queries, Runnable::run);
   private final OrchestratorRunService retries = mock(OrchestratorRunService.class);
   private final OrchestratorRun run = new OrchestratorRun();
   private MockMvc mvc;
@@ -47,6 +49,27 @@ class OrchestratorEventServiceTest {
     mvc =
         MockMvcBuilders.standaloneSetup(new OrchestratorRunController(queries, events, retries))
             .build();
+  }
+
+  @Test
+  void queuesProgressAndTerminalSnapshotWithoutSendingOnPublisherThread() {
+    var delivery = new ArrayDeque<Runnable>();
+    var queuedEvents = new OrchestratorEventService(queries, delivery::add);
+    try (var emitters = mockConstruction(SseEmitter.class)) {
+      var emitter = queuedEvents.subscribe("test1", 11);
+      clearInvocations(emitter);
+      queuedEvents.publishProgress(11, "REVIEWING", "Reviewing evidence");
+      run.setOrchestratorRunsStatus("COMPLETED");
+      queuedEvents.publish(11);
+      verifyNoInteractions(emitter);
+      assertThat(delivery).hasSize(1);
+      delivery.remove().run();
+      var order = inOrder(emitter);
+      order.verify(emitter, times(2)).send(any(SseEmitter.SseEventBuilder.class));
+      order.verify(emitter).complete();
+    } catch (IOException exception) {
+      throw new AssertionError(exception);
+    }
   }
 
   @Test

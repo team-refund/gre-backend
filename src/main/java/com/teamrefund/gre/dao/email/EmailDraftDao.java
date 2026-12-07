@@ -43,6 +43,8 @@ public interface EmailDraftDao {
 
   EmailDraftRow lockOwnedDraft(@Param("draftId") long draftId, @Param("loginId") String loginId);
 
+  boolean hasActiveRun(@Param("caseId") long caseId);
+
   Instant updateDraft(
       @Param("draftId") long draftId,
       @Param("to") String to,
