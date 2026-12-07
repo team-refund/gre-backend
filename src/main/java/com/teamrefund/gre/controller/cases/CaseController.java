@@ -23,6 +23,7 @@ import com.teamrefund.gre.dto.response.cases.CaseReplyThreadsResponse;
 import com.teamrefund.gre.dto.response.cases.CaseRunAcceptedResponse;
 import com.teamrefund.gre.dto.response.cases.CaseRunPageResponse;
 import com.teamrefund.gre.dto.response.cases.CaseStatusResponse;
+import com.teamrefund.gre.dto.response.cases.CaseTotalsResponse;
 import com.teamrefund.gre.dto.response.orchestrator.OrchestratorRunResponse;
 import com.teamrefund.gre.entity.cases.Case;
 import com.teamrefund.gre.entity.cases.CaseEvidence;
@@ -129,6 +130,12 @@ public class CaseController {
     return ResponseEntity.accepted()
         .location(URI.create("/api/cases/" + result.getCaseId()))
         .body(new CaseRegistrationResponse(result.getCaseId(), result.getRunId()));
+  }
+
+  @GetMapping("/statistics")
+  public CaseTotalsResponse getCaseTotals() {
+    var totals = caseService.getCaseTotals();
+    return new CaseTotalsResponse(totals.getTotalCount(), totals.getFinishedCount());
   }
 
   // 로그인한 사용자의 사건 목록을 조회합니다.

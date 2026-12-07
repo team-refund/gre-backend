@@ -52,6 +52,19 @@
         LIMIT #{limit} OFFSET #{offset}
     </select>
 
+    <resultMap id="caseTotalsResultMap" type="com.teamrefund.gre.dto.query.cases.CaseTotalsResult">
+        <constructor>
+            <arg column="total_count" javaType="_long"/>
+            <arg column="finished_count" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <select id="countCaseTotals" resultMap="caseTotalsResultMap">
+        SELECT COUNT(*) AS total_count,
+               COUNT(*) FILTER (WHERE cases_status IN ('RESOLVED', 'CLOSED')) AS finished_count
+        FROM cases
+    </select>
+
     <select id="countByUserId" resultType="long">
         SELECT COUNT(*)
         FROM cases
