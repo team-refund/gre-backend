@@ -62,8 +62,11 @@ public class CaseRegistrationRequest {
 
   public enum CaseType {
     REFUND_DELAY,
-    REFUND_NOT_PROCESSED,
-    DUPLICATE_CHARGE,
-    PAYMENT_CORRECTION
+    PAYMENT_ERROR,
+    DELIVERY_ISSUE,
+    PRODUCT_DAMAGED,
+    WRONG_PRODUCT,
+    REFUND_REFUSED,
+    OTHER
   }
 }

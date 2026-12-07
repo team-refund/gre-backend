@@ -5,9 +5,11 @@ import com.teamrefund.gre.ai.orchestrator.AgentResultStatus;
 import com.teamrefund.gre.dao.cases.CaseDao;
 import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dao.email.EmailDraftDao;
+import com.teamrefund.gre.dao.email.EmailSendAttemptDao;
 import com.teamrefund.gre.dao.gmail.CaseEmailDao;
 import com.teamrefund.gre.dto.query.email.EmailDraftDetailResult;
 import com.teamrefund.gre.dto.query.email.EmailDraftRow;
+import com.teamrefund.gre.dto.query.email.EmailDraftSummary;
 import com.teamrefund.gre.dto.query.email.EmailSendAttempt;
 import com.teamrefund.gre.dto.query.gmail.GmailReplyTarget;
 import com.teamrefund.gre.dto.query.gmail.GmailThreadMessage;
@@ -22,7 +24,9 @@ import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.gmail.GmailConnectionService;
 import com.teamrefund.gre.service.gmail.GmailSendService.SentMessage;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -33,6 +37,7 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 public class EmailDraftTransactionService {
   private final EmailDraftDao drafts;
+  private final EmailSendAttemptDao sendAttempts;
   private final CaseEmailDao caseEmails;
   private final GmailConnectionService connections;
   private final CaseDao cases;
@@ -72,6 +77,14 @@ public class EmailDraftTransactionService {
     return draft.getId();
   }
 
+  @Transactional(readOnly = true)
+  public boolean hasLatestDraftAwaitingApproval(long caseId) {
+    return drafts.findSummariesByCaseId(caseId).stream()
+        .max(Comparator.comparingLong(EmailDraftSummary::getId))
+        .filter(draft -> EmailDraftStatus.DRAFT.name().equals(draft.getStatus()))
+        .isPresent();
+  }
+
   /** 초안 행을 잠그고 사용자가 확인한 내용과 승인 상태를 함께 저장합니다. */
   @Transactional
   public Instant approveDraft(String loginId, long draftId, EmailDraftContentRequest request) {
@@ -99,11 +112,7 @@ public class EmailDraftTransactionService {
     }
     drafts.updateDraftStatus(draftId, EmailDraftStatus.DRAFT);
     transitionCase(draft, WAITING_SEND, WAITING_APPROVAL, "이메일 승인이 취소되어 다시 승인을 기다리고 있습니다.");
-    var reopened = drafts.findOwnedDraft(draftId, loginId);
-    return new EmailDraftDetailResult(
-        reopened,
-        drafts.findAttachmentEvidenceIds(draftId),
-        drafts.findCaseEvidences(reopened.getCaseId()));
+    return loadDraftDetail(loginId, draftId);
   }
 
   @Transactional
@@ -126,11 +135,15 @@ public class EmailDraftTransactionService {
     if (draft.getStatus() == EmailDraftStatus.FINALIZED) {
       transitionCase(draft, WAITING_SEND, WAITING_APPROVAL, "이메일 초안이 수정되어 다시 승인을 기다리고 있습니다.");
     }
-    var updated = drafts.findOwnedDraft(draftId, loginId);
+    return loadDraftDetail(loginId, draftId);
+  }
+
+  private EmailDraftDetailResult loadDraftDetail(String loginId, long draftId) {
+    var draft = drafts.findOwnedDraft(draftId, loginId);
     return new EmailDraftDetailResult(
-        updated,
+        draft,
         drafts.findAttachmentEvidenceIds(draftId),
-        drafts.findCaseEvidences(updated.getCaseId()));
+        drafts.findCaseEvidences(draft.getCaseId()));
   }
 
   private void applyContent(EmailDraftRow draft, EmailDraftContentRequest request) {
@@ -158,28 +171,31 @@ public class EmailDraftTransactionService {
     }
   }
 
-  /** 승인된 초안의 발송을 선점하고 반복 요청에는 기존 시도를 반환합니다. */
-  @Transactional
-  public SendClaim claimSend(String loginId, long draftId, String requestKey) {
-    return claimSend(loginId, draftId, requestKey, null);
-  }
-
+  /** 승인된 초안의 첫 발송 또는 지정한 실패 시도의 재발송을 선점합니다. */
   @Transactional
   public SendClaim claimSend(
-      String loginId, long draftId, String requestKey, String replyThreadId) {
-    var draft = requireOwnedDraft(loginId, draftId);
+      String loginId,
+      long draftId,
+      String requestKey,
+      String replyThreadId,
+      Integer retryAttemptCount) {
+    var caseStatus = lockOwnedCaseStatus(loginId, draftId);
+    var draft = requireLockedDraft(loginId, draftId);
     var existing = drafts.findAttempt(draftId);
-    if (existing != null) {
+    if (existing != null
+        && (existing.getStatus() != EmailSendStatus.FAILED
+            || retryAttemptCount == null
+            || existing.getAttemptCount() != retryAttemptCount)) {
       return new SendClaim(existing, null, null, List.of());
+    }
+    if (existing == null && retryAttemptCount != null) {
+      throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
     }
     if (draft.getStatus() != EmailDraftStatus.FINALIZED) {
       throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
     }
-    var item = cases.findById(draft.getCaseId());
-    var currentCase = item == null ? null : cases.lockByIdAndUserId(item.getId(), item.getUserId());
-    if (currentCase == null
-        || "RESOLVED".equals(currentCase.getCasesStatus())
-        || "CLOSED".equals(currentCase.getCasesStatus())) {
+    if (Set.of("ANALYZING", "RESOLVED", "CLOSED").contains(caseStatus)
+        || drafts.hasActiveRun(draft.getCaseId())) {
       throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
     }
     validateContent(draft);
@@ -193,14 +209,16 @@ public class EmailDraftTransactionService {
         || connection.getGoogleEmail() == null) {
       throw new BusinessException(ErrorCode.GMAIL_NOT_CONNECTED);
     }
+    var targetThreadId =
+        replyThreadId != null || existing == null ? replyThreadId : existing.getGmailThreadId();
     GmailReplyTarget replyTarget = null;
-    if (replyThreadId != null) {
+    if (targetThreadId != null) {
       var matches =
           caseEmails.findReplyTargets(
               draft.getCaseId(),
               connection.getId(),
               draft.getRecipientEmail(),
-              replyThreadId,
+              targetThreadId,
               1,
               0);
       if (matches.isEmpty()) {
@@ -208,9 +226,16 @@ public class EmailDraftTransactionService {
       }
       replyTarget = matches.getFirst();
     }
-    var key = requestKey == null ? UUID.randomUUID().toString() : requestKey;
-    var messageId = "<" + UUID.randomUUID() + "@mail.gre.invalid>";
-    if (drafts.insertSendAttempt(draftId, connection.getId(), key, messageId) != 1) {
+    int reserved;
+    if (existing == null) {
+      var key = requestKey == null ? UUID.randomUUID().toString() : requestKey;
+      var messageId = "<" + UUID.randomUUID() + "@mail.gre.invalid>";
+      reserved = drafts.insertSendAttempt(draftId, connection.getId(), key, messageId);
+    } else {
+      reserved =
+          sendAttempts.reserveRetry(existing.getAttemptId(), retryAttemptCount, connection.getId());
+    }
+    if (reserved != 1) {
       throw new BusinessException(ErrorCode.INVALID_CASE_STATE);
     }
     return new SendClaim(
@@ -225,6 +250,10 @@ public class EmailDraftTransactionService {
   @Transactional
   public EmailSendAttempt recordSent(SendClaim claim, SentMessage sent) {
     var draft = claim.draft();
+    var item = cases.findById(draft.getCaseId());
+    if (item == null || cases.lockByIdAndUserId(item.getId(), item.getUserId()) == null) {
+      throw new BusinessException(ErrorCode.CASE_NOT_FOUND);
+    }
     updateSendAttempt(
         claim.attempt().getAttemptId(),
         EmailSendStatus.SENT,
@@ -261,7 +290,9 @@ public class EmailDraftTransactionService {
         failure == ErrorCode.EMAIL_SEND_UNCONFIRMED
             ? EmailSendStatus.UNKNOWN
             : EmailSendStatus.FAILED;
-    updateSendAttempt(claim.attempt().getAttemptId(), status, null, null, failure.name());
+    var replyThreadId = claim.replyTarget() == null ? null : claim.replyTarget().threadId();
+    updateSendAttempt(
+        claim.attempt().getAttemptId(), status, null, replyThreadId, failure.getCode());
     return drafts.findAttempt(claim.draft().getId());
   }
 
@@ -297,6 +328,19 @@ public class EmailDraftTransactionService {
 
   /** 현재 사용자가 소유한 초안 행을 조회해 잠급니다. */
   private EmailDraftRow requireOwnedDraft(String loginId, long draftId) {
+    lockOwnedCaseStatus(loginId, draftId);
+    return requireLockedDraft(loginId, draftId);
+  }
+
+  private String lockOwnedCaseStatus(String loginId, long draftId) {
+    var status = drafts.lockOwnedCaseStatusForDraft(draftId, loginId);
+    if (status == null) {
+      throw new BusinessException(ErrorCode.EMAIL_DRAFT_NOT_FOUND);
+    }
+    return status;
+  }
+
+  private EmailDraftRow requireLockedDraft(String loginId, long draftId) {
     var draft = drafts.lockOwnedDraft(draftId, loginId);
     if (draft == null) {
       throw new BusinessException(ErrorCode.EMAIL_DRAFT_NOT_FOUND);

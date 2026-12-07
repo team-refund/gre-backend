@@ -10,7 +10,7 @@ import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.entity.cases.Case;
 import com.teamrefund.gre.entity.cases.CaseInteraction;
-import com.teamrefund.gre.exception.AiResponseException;
+import com.teamrefund.gre.exception.AgentException;
 import com.teamrefund.gre.service.email.EmailDraftTransactionService;
 import java.util.HashSet;
 import java.util.List;
@@ -71,16 +71,25 @@ public class OrchestratorCompletionService {
     if (Set.of("CLOSED", "RESOLVED").contains(refundCase.getCasesStatus())) {
       throw new IllegalStateException("Case is no longer active");
     }
+    boolean waitsForApproval = NextAction.WAIT_FOR_APPROVAL.name().equals(result.getNextAction());
+    if (waitsForApproval && !emailDrafts.hasLatestDraftAwaitingApproval(refundCase.getId())) {
+      throw AgentException.invalidResponse("Approval requires an email draft awaiting approval");
+    }
+    var decisionReason = getDecisionReason(parsedResult);
     var requiredInformation =
         result.getRequiredInformation() == null
             ? List.<RequiredInformation>of()
             : result.getRequiredInformation();
+    boolean retry = run.getTriggerKey() != null && run.getTriggerKey().startsWith("retry:");
+    if (retry) {
+      interactions.cancelPendingByCaseId(run.getCaseId());
+    }
     if (REQUEST_USER_INFO.equals(result.getNextAction())) {
       validateQuestions(requiredInformation);
       saveQuestions(run.getCaseId(), runId, requiredInformation);
-      requestUserInformation(refundCase);
+      requestUserInformation(refundCase, decisionReason);
     } else if (!requiredInformation.isEmpty()) {
-      throw new AiResponseException("Questions require REQUEST_USER_INFO");
+      throw AgentException.invalidResponse("Questions require REQUEST_USER_INFO");
     }
 
     if (NextAction.DRAFT_EMAIL.name().equals(result.getNextAction())) {
@@ -88,34 +97,17 @@ public class OrchestratorCompletionService {
       if (draft == null
           || !Objects.equals(draft.getCaseId(), refundCase.getId())
           || !Objects.equals(draft.getRecipientEmail(), refundCase.getMerchantEmail())) {
-        throw new AiResponseException("Email draft does not match the active case");
+        throw AgentException.invalidResponse("Email draft does not match the active case");
       }
       var draftId = emailDrafts.saveGeneratedDraft(draft);
       parsedResult.put("emailDraftId", draftId);
       if (!"WAITING_APPROVAL".equals(refundCase.getCasesStatus())) {
-        if (cases.updateStatus(run.getCaseId(), refundCase.getUserId(), "WAITING_APPROVAL") != 1
-            || histories.insertHistory(
-                    run.getCaseId(), "WAITING_APPROVAL", "이메일 초안이 작성되어 승인을 기다리고 있습니다.")
-                != 1) {
-          throw new IllegalStateException("Email draft case state was not saved");
-        }
+        updateCaseStatus(
+            refundCase, "WAITING_APPROVAL", decisionReason, "??? ??? ???? ??? ???? ????.");
       }
     }
-    if ("ANALYZING".equals(refundCase.getCasesStatus())
-        && NextAction.REQUEST_REFUND_CONFIRMATION.name().equals(result.getNextAction())) {
-      if (cases.updateStatus(run.getCaseId(), refundCase.getUserId(), "WAITING_REFUND") != 1
-          || histories.insertHistory(
-                  run.getCaseId(), "WAITING_REFUND", "판매자의 환불 처리 안내를 확인해 실제 환불 여부를 기다립니다.")
-              != 1) {
-        throw new IllegalStateException("Refund confirmation status was not saved");
-      }
-    } else if ("ANALYZING".equals(refundCase.getCasesStatus())
-        && Set.of("FINISH_RUN", "WAIT_FOR_SELLER_REPLY").contains(result.getNextAction())) {
-      if (cases.updateStatus(run.getCaseId(), refundCase.getUserId(), "IN_PROGRESS") != 1
-          || histories.insertHistory(run.getCaseId(), "IN_PROGRESS", "사건 검토를 마치고 후속 조치를 기다립니다.")
-              != 1) {
-        throw new IllegalStateException("Reviewed case status was not saved");
-      }
+    if (waitsForApproval || retry || "ANALYZING".equals(refundCase.getCasesStatus())) {
+      updateStatusForDecision(refundCase, result.getNextAction(), decisionReason);
     }
     var snapshot =
         Map.of(
@@ -127,6 +119,25 @@ public class OrchestratorCompletionService {
     }
     if (parsedResult.get("emailDraftId") instanceof Long draftId) {
       log.info("Run 이메일 초안 저장. runId={}, caseId={}, draftId={}", runId, run.getCaseId(), draftId);
+    }
+  }
+
+  private void updateStatusForDecision(Case refundCase, String action, String reason) {
+    var status =
+        switch (action) {
+          case "WAIT_FOR_APPROVAL" -> "WAITING_APPROVAL";
+          case "REQUEST_REFUND_CONFIRMATION" -> "WAITING_REFUND";
+          case "FINISH_RUN", "WAIT_FOR_SELLER_REPLY", "PREPARE_RELIEF_DOCUMENTS" -> "IN_PROGRESS";
+          default -> null;
+        };
+    if (status != null && !status.equals(refundCase.getCasesStatus())) {
+      var description =
+          switch (status) {
+            case "WAITING_APPROVAL" -> "기존 이메일 초안의 승인을 기다립니다.";
+            case "WAITING_REFUND" -> "환불이 실제로 반영됐는지 확인해 주세요.";
+            default -> "검토 결과에 따라 사건을 계속 진행합니다.";
+          };
+      updateCaseStatus(refundCase, status, reason, description);
     }
   }
 
@@ -145,19 +156,33 @@ public class OrchestratorCompletionService {
     }
   }
 
-  private void requestUserInformation(Case refundCase) {
-    if (NEED_USER_INFO.equals(refundCase.getCasesStatus())) {
-      return;
+  private String getDecisionReason(Map<String, Object> result) {
+    if (result.get("decision") instanceof Map<?, ?> decision
+        && decision.get("reason") instanceof String reason
+        && !reason.isBlank()) {
+      return reason.strip();
     }
-    if (cases.updateStatus(refundCase.getId(), refundCase.getUserId(), NEED_USER_INFO) != 1) {
-      throw new IllegalStateException("Case state was not updated");
+    return null;
+  }
+
+  private void requestUserInformation(Case refundCase, String decisionReason) {
+    if (!NEED_USER_INFO.equals(refundCase.getCasesStatus())) {
+      updateCaseStatus(refundCase, NEED_USER_INFO, decisionReason, "?? ??? ?? ??? ??????.");
     }
-    histories.insertHistory(refundCase.getId(), NEED_USER_INFO, "추가 정보와 증빙 제출을 요청했습니다.");
+  }
+
+  private void updateCaseStatus(
+      Case refundCase, String status, String decisionReason, String fallbackDescription) {
+    var description = decisionReason == null ? fallbackDescription : decisionReason;
+    if (cases.updateStatus(refundCase.getId(), refundCase.getUserId(), status) != 1
+        || histories.insertHistory(refundCase.getId(), status, description) != 1) {
+      throw new IllegalStateException("Case status or history was not saved");
+    }
   }
 
   private void validateQuestions(List<RequiredInformation> questions) {
     if (questions.size() != 1) {
-      throw new AiResponseException("Expected exactly one question");
+      throw AgentException.invalidResponse("Expected exactly one question");
     }
     var keys = new HashSet<String>();
     for (var question : questions) {
@@ -170,13 +195,13 @@ public class OrchestratorCompletionService {
           || question.getQuestion().length() > 10000
           || question.getInputType() == null
           || !Set.of("TEXT", "SELECT", "FILE_UPLOAD").contains(question.getInputType())) {
-        throw new AiResponseException("Invalid question");
+        throw AgentException.invalidResponse("Invalid question");
       }
       if ("SELECT".equals(question.getInputType())) {
         if (question.getOptions() == null
             || question.getOptions().isEmpty()
             || question.getOptions().size() > 100) {
-          throw new AiResponseException("Expected selection options");
+          throw AgentException.invalidResponse("Expected selection options");
         }
         var values = new HashSet<String>();
         for (var option : question.getOptions()) {
@@ -186,7 +211,7 @@ public class OrchestratorCompletionService {
               || !values.add(option.getValue())
               || option.getLabel() == null
               || option.getLabel().isBlank()) {
-            throw new AiResponseException("Invalid selection option");
+            throw AgentException.invalidResponse("Invalid selection option");
           }
         }
       }

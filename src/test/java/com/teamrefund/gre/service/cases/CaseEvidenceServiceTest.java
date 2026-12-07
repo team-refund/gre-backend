@@ -48,7 +48,7 @@ class CaseEvidenceServiceTest {
     context.register(Config.class);
 
     context.registerBean(
-        CaseEvidenceService.class, () -> new CaseEvidenceService(users, cases, evidences, 1024));
+        CaseEvidenceService.class, () -> new CaseEvidenceService(users, cases, evidences));
     context.refresh();
     storage = context.getBean(CaseEvidenceService.class);
     transaction = new TransactionTemplate(context.getBean(TestTransactionManager.class));
@@ -84,15 +84,6 @@ class CaseEvidenceServiceTest {
   @Test
   void noAttachmentsDoesNotInsert() {
     assertTrue(storage.save("user", 1, List.of()).isEmpty());
-    verifyNoInteractions(evidences);
-  }
-
-  @Test
-  void unsupportedAndOversizedAttachmentsAreRejected() {
-    var text = new MockMultipartFile("file", "a.txt", "text/plain", new byte[] {1});
-    var large = new MockMultipartFile("file", "a.png", "image/png", new byte[1025]);
-    assertThrows(BusinessException.class, () -> storage.save("user", 1, List.of(text)));
-    assertThrows(BusinessException.class, () -> storage.save("user", 1, List.of(large)));
     verifyNoInteractions(evidences);
   }
 

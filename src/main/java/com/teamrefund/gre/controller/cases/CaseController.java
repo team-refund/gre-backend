@@ -23,9 +23,13 @@ import com.teamrefund.gre.dto.response.cases.CaseReplyThreadsResponse;
 import com.teamrefund.gre.dto.response.cases.CaseRunAcceptedResponse;
 import com.teamrefund.gre.dto.response.cases.CaseRunPageResponse;
 import com.teamrefund.gre.dto.response.cases.CaseStatusResponse;
+import com.teamrefund.gre.dto.response.cases.CaseTotalsResponse;
 import com.teamrefund.gre.dto.response.orchestrator.OrchestratorRunResponse;
 import com.teamrefund.gre.entity.cases.Case;
 import com.teamrefund.gre.entity.cases.CaseEvidence;
+import com.teamrefund.gre.exception.BusinessException;
+import com.teamrefund.gre.exception.ErrorCode;
+import com.teamrefund.gre.service.cases.CaseDeletionService;
 import com.teamrefund.gre.service.cases.CaseEvidenceService;
 import com.teamrefund.gre.service.cases.CaseInteractionService;
 import com.teamrefund.gre.service.cases.CaseLifecycleService;
@@ -35,13 +39,19 @@ import com.teamrefund.gre.service.cases.CaseRequirementService;
 import com.teamrefund.gre.service.cases.CaseResultQueryService;
 import com.teamrefund.gre.service.cases.CaseService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import lombok.RequiredArgsConstructor;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -49,6 +59,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -62,8 +73,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 @RestController
 @RequestMapping("/api/cases")
-@RequiredArgsConstructor
 public class CaseController {
+  private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/png");
   private final CaseService caseService;
   private final CaseInteractionService interactionService;
   private final JsonMapper jsonMapper;
@@ -71,8 +82,35 @@ public class CaseController {
   private final CaseRequirementService caseRequirementService;
   private final CaseResultQueryService resultQueryService;
   private final CaseEvidenceService caseEvidenceService;
+  private final long maxFileSize;
   private final CaseLifecycleService lifecycle;
+  private final CaseDeletionService caseDeletionService;
   private final CaseReplySyncService replySync;
+
+  public CaseController(
+      CaseService caseService,
+      CaseInteractionService interactionService,
+      JsonMapper jsonMapper,
+      CaseRegistrationService caseRegistrationService,
+      CaseRequirementService caseRequirementService,
+      CaseResultQueryService resultQueryService,
+      CaseEvidenceService caseEvidenceService,
+      @Value("${gre.evidence.max-file-size:10485760}") long maxFileSize,
+      CaseLifecycleService lifecycle,
+      CaseDeletionService caseDeletionService,
+      CaseReplySyncService replySync) {
+    this.caseService = caseService;
+    this.interactionService = interactionService;
+    this.jsonMapper = jsonMapper;
+    this.caseRegistrationService = caseRegistrationService;
+    this.caseRequirementService = caseRequirementService;
+    this.resultQueryService = resultQueryService;
+    this.caseEvidenceService = caseEvidenceService;
+    this.maxFileSize = maxFileSize;
+    this.lifecycle = lifecycle;
+    this.caseDeletionService = caseDeletionService;
+    this.replySync = replySync;
+  }
 
   // 새 환불 사건을 등록합니다.
   @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -86,19 +124,30 @@ public class CaseController {
       Principal principal,
       @Valid @RequestPart("case") CaseRegistrationRequest request,
       @RequestPart("files") List<MultipartFile> photos) {
+    validatePurchaseSite(request.getPurchaseSite().strip());
+    photos.forEach(this::validatePhoto);
     var result = caseRegistrationService.registerCase(principal.getName(), request, photos);
     return ResponseEntity.accepted()
         .location(URI.create("/api/cases/" + result.getCaseId()))
         .body(new CaseRegistrationResponse(result.getCaseId(), result.getRunId()));
   }
 
+  @GetMapping("/statistics")
+  public CaseTotalsResponse getCaseTotals() {
+    var totals = caseService.getCaseTotals();
+    return new CaseTotalsResponse(totals.getTotalCount(), totals.getFinishedCount());
+  }
+
   // 로그인한 사용자의 사건 목록을 조회합니다.
   @GetMapping
   public CaseListResponse listCases(
       Principal principal,
-      @RequestParam(name = "page", defaultValue = "0") int page,
-      @RequestParam(name = "size", defaultValue = "20") int size,
+      @PositiveOrZero @RequestParam(name = "page", defaultValue = "0") int page,
+      @Min(1) @Max(100) @RequestParam(name = "size", defaultValue = "20") int size,
       @RequestParam(name = "status", required = false) String status) {
+    if (status != null && status.strip().length() > 30) {
+      throw new BusinessException(ErrorCode.INVALID_REQUEST);
+    }
     var result =
         caseService.listCases(principal == null ? null : principal.getName(), page, size, status);
     var cases = result.getCases().stream().map(this::toCaseSummary).toList();
@@ -107,7 +156,8 @@ public class CaseController {
 
   /** 서비스의 조회 결과를 상세 화면용 DTO로 변환합니다. DB 엔티티는 직접 노출하지 않습니다. */
   @GetMapping("/{caseId}")
-  public CaseDetailResponse getCase(Principal principal, @PathVariable("caseId") long caseId) {
+  public CaseDetailResponse getCase(
+      Principal principal, @Positive @PathVariable("caseId") long caseId) {
     var detail = caseService.getCaseDetail(principal == null ? null : principal.getName(), caseId);
     var item = detail.getRefundCase();
     var latestRun = detail.getLatestRun();
@@ -154,9 +204,9 @@ public class CaseController {
   @GetMapping("/{caseId}/histories")
   public CaseHistoryPageResponse listHistories(
       Principal principal,
-      @PathVariable("caseId") long caseId,
-      @RequestParam(name = "page", defaultValue = "0") int page,
-      @RequestParam(name = "size", defaultValue = "20") int size) {
+      @Positive @PathVariable("caseId") long caseId,
+      @PositiveOrZero @RequestParam(name = "page", defaultValue = "0") int page,
+      @Min(1) @Max(100) @RequestParam(name = "size", defaultValue = "20") int size) {
     var result = resultQueryService.listHistories(principal.getName(), caseId, page, size);
     var items =
         result.getItems().stream()
@@ -176,9 +226,10 @@ public class CaseController {
   @PostMapping(path = "/{caseId}/evidences", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   public ResponseEntity<CaseEvidenceResponse> uploadEvidence(
       Principal principal,
-      @PathVariable("caseId") Long caseId,
+      @Positive @PathVariable("caseId") Long caseId,
       @RequestPart("file") MultipartFile file,
       @RequestPart(name = "metadata", required = false) String metadata) {
+    validatePhoto(file);
     CaseEvidence saved =
         caseEvidenceService.save(principal.getName(), caseId, List.of(file)).getFirst();
     CaseEvidenceResponse response =
@@ -189,7 +240,7 @@ public class CaseController {
   // 사건에 연결된 증빙 목록을 조회합니다.
   @GetMapping("/{caseId}/evidences")
   public List<CaseEvidenceResponse> listEvidences(
-      Principal principal, @PathVariable("caseId") long caseId) {
+      Principal principal, @Positive @PathVariable("caseId") long caseId) {
     List<CaseEvidence> evidences = caseService.listEvidences(principal.getName(), caseId);
     List<CaseEvidenceResponse> responses = new ArrayList<>();
     for (CaseEvidence evidence : evidences) {
@@ -203,8 +254,8 @@ public class CaseController {
   @GetMapping("/{caseId}/evidences/{evidenceId}")
   public CaseEvidenceResponse getEvidence(
       Principal principal,
-      @PathVariable("caseId") long caseId,
-      @PathVariable("evidenceId") long evidenceId) {
+      @Positive @PathVariable("caseId") long caseId,
+      @Positive @PathVariable("evidenceId") long evidenceId) {
     return toEvidenceResponse(caseService.getEvidence(principal.getName(), caseId, evidenceId));
   }
 
@@ -212,8 +263,8 @@ public class CaseController {
   @GetMapping("/{caseId}/evidences/{evidenceId}/file")
   public ResponseEntity<Resource> getEvidenceFile(
       Principal principal,
-      @PathVariable("caseId") long caseId,
-      @PathVariable("evidenceId") long evidenceId) {
+      @Positive @PathVariable("caseId") long caseId,
+      @Positive @PathVariable("evidenceId") long evidenceId) {
     var result = caseEvidenceService.getFile(principal.getName(), caseId, evidenceId);
     return ResponseEntity.ok()
         .contentType(MediaType.parseMediaType(result.getContentType()))
@@ -232,10 +283,12 @@ public class CaseController {
   @GetMapping("/{caseId}/interactions")
   public CaseInteractionPageResponse listInteractions(
       Principal principal,
-      @PathVariable("caseId") long caseId,
-      @RequestParam(name = "status", required = false) String status,
-      @RequestParam(name = "page", defaultValue = "0") int page,
-      @RequestParam(name = "size", defaultValue = "20") int size) {
+      @Positive @PathVariable("caseId") long caseId,
+      @Pattern(regexp = "PENDING|ANSWERED|CANCELLED")
+          @RequestParam(name = "status", required = false)
+          String status,
+      @PositiveOrZero @RequestParam(name = "page", defaultValue = "0") int page,
+      @Min(1) @Max(100) @RequestParam(name = "size", defaultValue = "20") int size) {
     var result = interactionService.list(principal.getName(), caseId, status, page, size);
     var items =
         result.getItems().stream()
@@ -259,9 +312,12 @@ public class CaseController {
   @PostMapping("/{caseId}/interactions/{interactionId}/answer")
   public ResponseEntity<CaseRunAcceptedResponse> answerInteraction(
       Principal principal,
-      @PathVariable("caseId") long caseId,
-      @PathVariable("interactionId") long interactionId,
+      @Positive @PathVariable("caseId") long caseId,
+      @Positive @PathVariable("interactionId") long interactionId,
       @Valid @RequestBody CaseInteractionAnswerRequest request) {
+    if (request.getResponse().isNull() || request.getResponse().toString().length() > 20_000) {
+      throw new BusinessException(ErrorCode.INVALID_REQUEST);
+    }
     var run = interactionService.answer(principal.getName(), caseId, interactionId, request);
     return ResponseEntity.accepted()
         .body(new CaseRunAcceptedResponse(run.getId(), run.getOrchestratorRunsStatus()));
@@ -270,7 +326,7 @@ public class CaseController {
   @PostMapping("/{caseId}/runs")
   public ResponseEntity<CaseRunAcceptedResponse> submitRequirementUpdate(
       Principal principal,
-      @PathVariable("caseId") long caseId,
+      @Positive @PathVariable("caseId") long caseId,
       @Valid @RequestBody CaseRequirementUpdateRequest request) {
     var run =
         caseRequirementService.submitRequirementUpdate(
@@ -283,9 +339,9 @@ public class CaseController {
   @GetMapping("/{caseId}/runs")
   public CaseRunPageResponse listRuns(
       Principal principal,
-      @PathVariable("caseId") long caseId,
-      @RequestParam(name = "page", defaultValue = "0") int page,
-      @RequestParam(name = "size", defaultValue = "20") int size) {
+      @Positive @PathVariable("caseId") long caseId,
+      @PositiveOrZero @RequestParam(name = "page", defaultValue = "0") int page,
+      @Min(1) @Max(100) @RequestParam(name = "size", defaultValue = "20") int size) {
     var result = lifecycle.listRuns(principal.getName(), caseId, page, size);
     return new CaseRunPageResponse(
         result.items().stream().map(OrchestratorRunResponse::new).toList(),
@@ -298,8 +354,8 @@ public class CaseController {
   @GetMapping("/{caseId}/policy-evidences")
   public CasePolicyReviewResponse listPolicyEvidences(
       Principal principal,
-      @PathVariable("caseId") long caseId,
-      @RequestParam(name = "runId", required = false) Long runId) {
+      @Positive @PathVariable("caseId") long caseId,
+      @Positive @RequestParam(name = "runId", required = false) Long runId) {
     var result = resultQueryService.getPolicyReview(principal.getName(), caseId, runId);
     var run = result.getRun();
     var review = result.getReview();
@@ -348,16 +404,16 @@ public class CaseController {
   @PostMapping("/{caseId}/replies/analyze")
   public ResponseEntity<CaseRunAcceptedResponse> analyzeReply(
       Principal principal,
-      @PathVariable("caseId") long caseId,
+      @Positive @PathVariable("caseId") long caseId,
       @Valid @RequestBody CaseReplyAnalysisRequest request) {
-    var run = lifecycle.analyzeReply(principal.getName(), caseId, request.getMessageId());
+    var run = lifecycle.analyzeSelectedReply(principal.getName(), caseId, request.getMessageId());
     return ResponseEntity.accepted()
         .body(new CaseRunAcceptedResponse(run.getId(), run.getOrchestratorRunsStatus()));
   }
 
   @PostMapping("/{caseId}/replies/check")
   public ResponseEntity<CaseRunAcceptedResponse> checkReply(
-      Principal principal, @PathVariable("caseId") long caseId) {
+      Principal principal, @Positive @PathVariable("caseId") long caseId) {
     var run = replySync.check(principal.getName(), caseId);
     if (run == null) {
       return ResponseEntity.noContent().build();
@@ -369,7 +425,7 @@ public class CaseController {
   @GetMapping("/{caseId}/replies/threads")
   public CaseReplyThreadsResponse listReplyThreads(
       Principal principal,
-      @PathVariable("caseId") long caseId,
+      @Positive @PathVariable("caseId") long caseId,
       @RequestParam(name = "pageToken", required = false) String pageToken) {
     var result = replySync.listCandidates(principal.getName(), caseId, pageToken);
     return new CaseReplyThreadsResponse(
@@ -389,7 +445,7 @@ public class CaseController {
   @PostMapping("/{caseId}/replies/threads")
   public ResponseEntity<CaseRunAcceptedResponse> analyzeReplyThread(
       Principal principal,
-      @PathVariable("caseId") long caseId,
+      @Positive @PathVariable("caseId") long caseId,
       @Valid @RequestBody CaseReplyThreadRequest request) {
     var run =
         replySync.analyzeSelectedThread(
@@ -402,15 +458,23 @@ public class CaseController {
   @PostMapping("/{caseId}/refund-confirmation")
   public CaseStatusResponse confirmRefund(
       Principal principal,
-      @PathVariable("caseId") long caseId,
+      @Positive @PathVariable("caseId") long caseId,
       @Valid @RequestBody CaseRefundConfirmationRequest request) {
     var item = lifecycle.confirmRefund(principal.getName(), caseId, request.getRefunded());
     return new CaseStatusResponse(item.getId(), item.getCasesStatus());
   }
 
+  @DeleteMapping("/{caseId}")
+  public ResponseEntity<Void> deleteCase(
+      Principal principal, @Positive @PathVariable("caseId") long caseId) {
+    caseDeletionService.deleteCase(principal.getName(), caseId);
+    return ResponseEntity.noContent().build();
+  }
+
   // 환불 확인 이후 사건을 종료합니다.
   @PostMapping("/{caseId}/close")
-  public CaseStatusResponse closeCase(Principal principal, @PathVariable("caseId") long caseId) {
+  public CaseStatusResponse closeCase(
+      Principal principal, @Positive @PathVariable("caseId") long caseId) {
     var item = lifecycle.closeCase(principal.getName(), caseId);
     return new CaseStatusResponse(item.getId(), item.getCasesStatus());
   }
@@ -428,5 +492,29 @@ public class CaseController {
     response.setCreatedAt(evidence.getCreatedAt());
     response.setUpdatedAt(evidence.getUpdatedAt());
     return response;
+  }
+
+  private void validatePurchaseSite(String purchaseSite) {
+    URI uri;
+    try {
+      uri = URI.create(purchaseSite);
+    } catch (IllegalArgumentException exception) {
+      throw new BusinessException(ErrorCode.INVALID_REQUEST);
+    }
+    if (uri.getHost() == null
+        || (!"http".equalsIgnoreCase(uri.getScheme())
+            && !"https".equalsIgnoreCase(uri.getScheme()))) {
+      throw new BusinessException(ErrorCode.INVALID_REQUEST);
+    }
+  }
+
+  private void validatePhoto(MultipartFile photo) {
+    if (photo == null
+        || photo.isEmpty()
+        || photo.getSize() > maxFileSize
+        || photo.getContentType() == null
+        || !IMAGE_TYPES.contains(photo.getContentType())) {
+      throw new BusinessException(ErrorCode.INVALID_REQUEST);
+    }
   }
 }

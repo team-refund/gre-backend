@@ -9,6 +9,7 @@ import com.teamrefund.gre.dao.cases.CaseStatusHistoryDao;
 import com.teamrefund.gre.dao.gmail.GmailMessageDao;
 import com.teamrefund.gre.dao.orchestrator.OrchestratorRunDao;
 import com.teamrefund.gre.dao.user.UserDao;
+import com.teamrefund.gre.dto.query.gmail.CaseEmailMessageResult;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -51,18 +52,6 @@ public class OrchestratorContextService {
         messages.findPageByCaseId(caseId, 0, 100).stream()
             .map(item -> item.getMessageId())
             .toList();
-    var answeredFacts =
-        interactions.findPage(caseId, "ANSWERED", 100, 0).stream()
-            .filter(item -> item.getResponse() != null)
-            .map(
-                item ->
-                    new CaseContext.VerifiedFact(
-                        "userResponse",
-                        item.getResponse(),
-                        "CASE_INTERACTION",
-                        Long.toString(item.getId()),
-                        false))
-            .toList();
     return new CaseContext(
         refundCase.getId(),
         refundCase.getCasesStatus(),
@@ -73,9 +62,24 @@ public class OrchestratorContextService {
         refundCase.getPurchaseDate(),
         refundCase.getPaymentAmount(),
         requirement,
-        answeredFacts,
+        loadAnsweredFacts(caseId),
         evidenceIds,
         messageIds);
+  }
+
+  @Transactional(readOnly = true)
+  public List<CaseContext.VerifiedFact> loadAnsweredFacts(long caseId) {
+    return interactions.findAnsweredByCaseId(caseId, 100).stream()
+        .filter(item -> item.getResponse() != null && item.getPrompt() != null)
+        .map(
+            item ->
+                new CaseContext.VerifiedFact(
+                    "userResponse",
+                    item.getPrompt() + "\n" + item.getResponse(),
+                    "CASE_INTERACTION",
+                    Long.toString(item.getId()),
+                    false))
+        .toList();
   }
 
   @Transactional(readOnly = true)
@@ -97,6 +101,11 @@ public class OrchestratorContextService {
   @Transactional(readOnly = true)
   public boolean isAwaitingSellerReply(long caseId) {
     return messages.isAwaitingSellerReply(caseId);
+  }
+
+  @Transactional(readOnly = true)
+  public CaseEmailMessageResult findLatestOutbound(long caseId) {
+    return messages.findLatestOutbound(caseId);
   }
 
   @Transactional(readOnly = true)

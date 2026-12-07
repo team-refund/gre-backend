@@ -14,6 +14,8 @@ import com.teamrefund.gre.entity.email.EmailDraftStatus;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
 import com.teamrefund.gre.service.auth.ActiveUserService;
+import com.teamrefund.gre.service.cases.CaseResultQueryService;
+import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
@@ -37,6 +39,8 @@ public class EmailDraftRevisionService {
   private final CaseStatusHistoryDao caseStatusHistoryDao;
   private final EmailDraftAgent emailAgent;
   private final EmailDraftMessageService messageService;
+  private final CaseResultQueryService caseResultQueryService;
+  private final OrchestratorContextService orchestratorContextService;
 
   /** 초안 수정 요약은 실시간 스트리밍하고 완료 시 대화 이력을 저장해 최종 수정안을 반환합니다. */
   @Transactional(propagation = Propagation.NEVER)
@@ -99,14 +103,14 @@ public class EmailDraftRevisionService {
             refundCase.getPurchaseDate(),
             (long) refundCase.getPaymentAmount(),
             requirement,
-            List.of(),
+            orchestratorContextService.loadAnsweredFacts(refundCase.getId()),
             details.getAttachmentEvidenceIds(),
             List.of());
     return new EmailDraftRequest(
         new AgentExecutionContext(null, refundCase.getId(), "email-draft-revision", null),
         caseContext,
         null,
-        null,
+        caseResultQueryService.getPolicyReview(loginId, refundCase.getId(), null).getReview(),
         draft.getPurpose(),
         draft.getRecipientEmail(),
         language,

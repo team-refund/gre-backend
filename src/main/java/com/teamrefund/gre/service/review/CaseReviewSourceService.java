@@ -163,7 +163,7 @@ public class CaseReviewSourceService {
       }
       run = previous;
     }
-    return Long.parseLong(run.getTriggerKey());
+    return Long.parseLong(run.getTriggerKey().split(":", 2)[0]);
   }
 
   /** 증빙 설명과 기존 분석 상태만 사용하며 파일 경로·바이너리는 모델 입력에서 제외합니다. */

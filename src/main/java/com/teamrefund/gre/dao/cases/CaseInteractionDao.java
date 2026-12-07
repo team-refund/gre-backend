@@ -51,4 +51,6 @@ public interface CaseInteractionDao {
       @Param("interactionId") long interactionId,
       @Param("userId") long userId,
       @Param("response") String response);
+
+  int deleteByCaseId(@Param("caseId") long caseId);
 }

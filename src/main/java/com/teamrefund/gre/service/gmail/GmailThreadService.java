@@ -75,6 +75,29 @@ public class GmailThreadService {
   /** 사건 소유권과 판매자 주소를 확인하고 선택한 스레드와 메시지를 사건에 연결합니다. */
   public CaseEmailSaveResult save(
       String loginId, long caseId, String merchantEmail, String gmailThreadId) {
+    return saveThread(loginId, caseId, merchantEmail, gmailThreadId, null, null);
+  }
+
+  public void saveSelectedReply(
+      String loginId,
+      long caseId,
+      String merchantEmail,
+      String gmailThreadId,
+      String gmailMessageId,
+      Instant outboundAt) {
+    if (gmailMessageId == null || !THREAD_ID.matcher(gmailMessageId).matches()) {
+      throw new BusinessException(ErrorCode.INVALID_REQUEST);
+    }
+    saveThread(loginId, caseId, merchantEmail, gmailThreadId, gmailMessageId, outboundAt);
+  }
+
+  private CaseEmailSaveResult saveThread(
+      String loginId,
+      long caseId,
+      String merchantEmail,
+      String gmailThreadId,
+      String selectedMessageId,
+      Instant outboundAt) {
     var email = validateMerchantEmail(merchantEmail);
     if (caseId <= 0 || gmailThreadId == null || !THREAD_ID.matcher(gmailThreadId).matches()) {
       throw new BusinessException(ErrorCode.INVALID_REQUEST);
@@ -88,7 +111,22 @@ public class GmailThreadService {
     if (!gmailThreadId.equals(requiredString(thread, "id"))) {
       throw new BusinessException(ErrorCode.GMAIL_SEARCH_FAILED);
     }
-    var messages = readMessages(thread, email, connection.getGoogleEmail());
+    var messages = readMessages(thread, email, connection.getGoogleEmail(), selectedMessageId);
+    if (selectedMessageId != null) {
+      messages =
+          messages.stream()
+              .filter(message -> "INBOUND".equals(message.getDirection()))
+              .filter(message -> email.equalsIgnoreCase(message.getSenderEmail()))
+              .filter(
+                  message ->
+                      outboundAt == null
+                          || (message.getReceivedAt() != null
+                              && message.getReceivedAt().isAfter(outboundAt)))
+              .toList();
+      if (messages.isEmpty()) {
+        throw new BusinessException(ErrorCode.CASE_EMAIL_MESSAGE_NOT_FOUND);
+      }
+    }
     return storageService.save(caseId, connection, gmailThreadId, messages);
   }
 
@@ -128,7 +166,7 @@ public class GmailThreadService {
       if (!threadId.equals(requiredString(thread, "id"))) {
         throw new BusinessException(ErrorCode.GMAIL_SEARCH_FAILED);
       }
-      for (var message : readMessages(thread, email, connection.getGoogleEmail())) {
+      for (var message : readMessages(thread, email, connection.getGoogleEmail(), null)) {
         if ("INBOUND".equals(message.getDirection())
             && email.equalsIgnoreCase(message.getSenderEmail())
             && message.getReceivedAt() != null
@@ -191,11 +229,13 @@ public class GmailThreadService {
 
   /** 임시 초안을 제외하고 메일 방향을 분류하며 판매자가 참여했는지 확인합니다. */
   private List<GmailThreadMessage> readMessages(
-      JsonNode thread, String merchantEmail, String ownEmail) {
+      JsonNode thread, String merchantEmail, String ownEmail, String selectedMessageId) {
     var messages = new ArrayList<GmailThreadMessage>();
     boolean hasMerchant = false;
     for (var message : thread.path("messages")) {
-      if (hasLabel(message, "DRAFT")) {
+      if (hasLabel(message, "DRAFT")
+          || (selectedMessageId != null
+              && !selectedMessageId.equals(message.path("id").asString()))) {
         continue;
       }
       var payload = message.path("payload");
@@ -221,7 +261,7 @@ public class GmailThreadService {
               direction,
               date >= 0 ? Instant.ofEpochMilli(date) : null));
     }
-    if (!hasMerchant) {
+    if (selectedMessageId == null && !hasMerchant) {
       throw new BusinessException(ErrorCode.GMAIL_THREAD_MERCHANT_MISMATCH);
     }
     return List.copyOf(messages);

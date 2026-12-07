@@ -115,6 +115,7 @@
     <update id="markFailed">
         UPDATE orchestrator_runs
         SET orchestrator_runs_status = 'FAILED',
+            result_data = COALESCE(CAST(#{resultData,jdbcType=VARCHAR} AS jsonb), result_data),
             error_message = #{errorMessage},
             updated_at = now(),
             completed_at = now()
@@ -122,6 +123,14 @@
           AND orchestrator_runs_status = 'PROCESSING'
     </update>
     <update id="recoverInterrupted">
+        WITH recovered_evidence AS (
+            UPDATE case_evidences
+            SET case_evidences_analysis_status = CASE
+                WHEN NULLIF(btrim(description), '') IS NULL THEN 'PENDING'
+                ELSE 'COMPLETED'
+            END, updated_at = now()
+            WHERE case_evidences_analysis_status = 'PROCESSING'
+        )
         UPDATE orchestrator_runs
         SET orchestrator_runs_status = 'PENDING', result_data = NULL,
             error_message = NULL, next_action = NULL, completed_at = NULL, updated_at = now()
@@ -149,4 +158,22 @@
           AND orchestrator_runs_status IN ('PENDING', 'PROCESSING')
         RETURNING id
     </select>
+
+    <select id="lockAndCheckActiveRuns" resultType="boolean">
+        WITH locked_runs AS MATERIALIZED (
+            SELECT orchestrator_runs_status
+            FROM orchestrator_runs
+            WHERE case_id = #{caseId}
+            ORDER BY id
+            FOR UPDATE
+        )
+        SELECT EXISTS (
+            SELECT 1 FROM locked_runs WHERE orchestrator_runs_status IN ('PENDING', 'PROCESSING')
+        )
+    </select>
+
+    <delete id="deleteByCaseId">
+        DELETE FROM orchestrator_runs
+        WHERE case_id = #{caseId}
+    </delete>
 </mapper>

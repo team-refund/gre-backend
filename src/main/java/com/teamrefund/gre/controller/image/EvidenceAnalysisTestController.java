@@ -5,6 +5,7 @@ import com.teamrefund.gre.ai.analysis.EvidenceAnalysisResult;
 import com.teamrefund.gre.ai.orchestrator.AgentExecutionContext;
 import com.teamrefund.gre.ai.orchestrator.CaseContext;
 import com.teamrefund.gre.service.image.ImageAnalysisService;
+import jakarta.validation.constraints.Positive;
 import java.security.Principal;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -26,7 +27,7 @@ public class EvidenceAnalysisTestController {
   public ResponseEntity<EvidenceAnalysisResult> analyze(
       Principal principal,
       @PathVariable("caseId") long caseId,
-      @PathVariable("evidenceId") long evidenceId) {
+      @Positive @PathVariable("evidenceId") long evidenceId) {
     // Service에서 권한 확인, 사진 분석, 최초 설명 저장을 처리하고 결과를 반환합니다.
     // 테스트용 API는 한 건의 증빙을 공통 요청 객체로 전달. 별도 Run을 만들지는 않음
     CaseContext caseContext =
