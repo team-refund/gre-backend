@@ -19,6 +19,7 @@ import com.teamrefund.gre.dao.email.EmailDraftDao;
 import com.teamrefund.gre.dao.email.EmailSendAttemptDao;
 import com.teamrefund.gre.dao.gmail.CaseEmailDao;
 import com.teamrefund.gre.dto.query.email.EmailDraftRow;
+import com.teamrefund.gre.dto.query.email.EmailDraftSummary;
 import com.teamrefund.gre.dto.query.email.EmailSendAttempt;
 import com.teamrefund.gre.dto.query.gmail.GmailReplyTarget;
 import com.teamrefund.gre.dto.request.email.EmailDraftContentRequest;
@@ -54,6 +55,23 @@ class EmailDraftWorkflowTest {
   @BeforeEach
   void lockCaseInWaitingSendState() {
     when(dao.lockOwnedCaseStatusForDraft(DRAFT_ID, LOGIN_ID)).thenReturn("WAITING_SEND");
+  }
+
+  @Test
+  void onlyDraftsAwaitingApprovalAreEligible() {
+    var sent = new EmailDraftSummary(1L, "Sent", "SENT", Instant.EPOCH);
+    var finalized = new EmailDraftSummary(4L, "Approved", "FINALIZED", Instant.EPOCH);
+    var pending = new EmailDraftSummary(3L, "Pending", "DRAFT", Instant.EPOCH);
+    when(dao.findSummariesByCaseId(10))
+        .thenReturn(List.of())
+        .thenReturn(List.of(sent))
+        .thenReturn(List.of(pending, finalized))
+        .thenReturn(List.of(sent, pending));
+
+    assertThat(transactions.hasLatestDraftAwaitingApproval(10)).isFalse();
+    assertThat(transactions.hasLatestDraftAwaitingApproval(10)).isFalse();
+    assertThat(transactions.hasLatestDraftAwaitingApproval(10)).isFalse();
+    assertThat(transactions.hasLatestDraftAwaitingApproval(10)).isTrue();
   }
 
   @Test

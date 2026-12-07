@@ -80,6 +80,15 @@
         FOR UPDATE OF c
     </select>
 
+    <select id="hasActiveRun" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM orchestrator_runs
+            WHERE case_id = #{caseId}
+              AND orchestrator_runs_status IN ('PENDING', 'PROCESSING')
+        )
+    </select>
+
     <select id="findOwnedDraft" resultMap="draft">
         <include refid="ownedDraft"/>
     </select>

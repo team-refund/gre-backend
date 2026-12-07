@@ -78,7 +78,6 @@ class OrchestratorRunRetryTest {
     failed.setOrchestratorRunsStatus("COMPLETED");
     failed.setResultData("{\"result\":{}}");
     refundCase.setCasesStatus("IN_PROGRESS");
-    when(cases.updateStatus(7L, 5L, "ANALYZING")).thenReturn(1);
     when(runs.insertPending(any()))
         .thenAnswer(
             call -> {
@@ -93,7 +92,8 @@ class OrchestratorRunRetryTest {
     assertThat(next.getTriggerKey()).isEqualTo("retry:11");
     assertThat(failed.getOrchestratorRunsStatus()).isEqualTo("COMPLETED");
     assertThat(failed.getResultData()).isEqualTo("{\"result\":{}}");
-    verify(histories).insertHistory(7L, "ANALYZING", "분석 재실행을 요청했습니다.");
+    verify(cases, never()).updateStatus(anyLong(), anyLong(), anyString());
+    verify(histories).insertHistory(7L, "IN_PROGRESS", "분석 재실행을 요청했습니다.");
   }
 
   @Test

@@ -71,11 +71,19 @@ public class OrchestratorCompletionService {
     if (Set.of("CLOSED", "RESOLVED").contains(refundCase.getCasesStatus())) {
       throw new IllegalStateException("Case is no longer active");
     }
+    boolean waitsForApproval = NextAction.WAIT_FOR_APPROVAL.name().equals(result.getNextAction());
+    if (waitsForApproval && !emailDrafts.hasLatestDraftAwaitingApproval(refundCase.getId())) {
+      throw AgentException.invalidResponse("Approval requires an email draft awaiting approval");
+    }
     var decisionReason = getDecisionReason(parsedResult);
     var requiredInformation =
         result.getRequiredInformation() == null
             ? List.<RequiredInformation>of()
             : result.getRequiredInformation();
+    boolean retry = run.getTriggerKey() != null && run.getTriggerKey().startsWith("retry:");
+    if (retry) {
+      interactions.cancelPendingByCaseId(run.getCaseId());
+    }
     if (REQUEST_USER_INFO.equals(result.getNextAction())) {
       validateQuestions(requiredInformation);
       saveQuestions(run.getCaseId(), runId, requiredInformation);
@@ -98,13 +106,8 @@ public class OrchestratorCompletionService {
             refundCase, "WAITING_APPROVAL", decisionReason, "??? ??? ???? ??? ???? ????.");
       }
     }
-    if ("ANALYZING".equals(refundCase.getCasesStatus())
-        && NextAction.REQUEST_REFUND_CONFIRMATION.name().equals(result.getNextAction())) {
-      updateCaseStatus(
-          refundCase, "WAITING_REFUND", decisionReason, "???? ?? ?? ??? ??? ?? ?? ??? ?????.");
-    } else if ("ANALYZING".equals(refundCase.getCasesStatus())
-        && Set.of("FINISH_RUN", "WAIT_FOR_SELLER_REPLY").contains(result.getNextAction())) {
-      updateCaseStatus(refundCase, "IN_PROGRESS", decisionReason, "?? ??? ??? ?? ??? ?????.");
+    if (waitsForApproval || retry || "ANALYZING".equals(refundCase.getCasesStatus())) {
+      updateStatusForDecision(refundCase, result.getNextAction(), decisionReason);
     }
     var snapshot =
         Map.of(
@@ -116,6 +119,25 @@ public class OrchestratorCompletionService {
     }
     if (parsedResult.get("emailDraftId") instanceof Long draftId) {
       log.info("Run 이메일 초안 저장. runId={}, caseId={}, draftId={}", runId, run.getCaseId(), draftId);
+    }
+  }
+
+  private void updateStatusForDecision(Case refundCase, String action, String reason) {
+    var status =
+        switch (action) {
+          case "WAIT_FOR_APPROVAL" -> "WAITING_APPROVAL";
+          case "REQUEST_REFUND_CONFIRMATION" -> "WAITING_REFUND";
+          case "FINISH_RUN", "WAIT_FOR_SELLER_REPLY", "PREPARE_RELIEF_DOCUMENTS" -> "IN_PROGRESS";
+          default -> null;
+        };
+    if (status != null && !status.equals(refundCase.getCasesStatus())) {
+      var description =
+          switch (status) {
+            case "WAITING_APPROVAL" -> "기존 이메일 초안의 승인을 기다립니다.";
+            case "WAITING_REFUND" -> "환불이 실제로 반영됐는지 확인해 주세요.";
+            default -> "검토 결과에 따라 사건을 계속 진행합니다.";
+          };
+      updateCaseStatus(refundCase, status, reason, description);
     }
   }
 
