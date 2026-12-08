@@ -1,0 +1,393 @@
+{
+  "uid": "gre-database",
+  "title": "GRE PostgreSQL",
+  "editable": false,
+  "schemaVersion": 41,
+  "refresh": "5s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "link",
+      "title": "Frontend",
+      "url": "/d/gre-frontend"
+    },
+    {
+      "type": "link",
+      "title": "Backend",
+      "url": "/d/gre-backend"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "수집",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "데이터 없음",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "연결 끊김",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "정상",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pg_up{job=\"gre-database\"}",
+          "legendFormat": "{{instance}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "description": "PostgreSQL exporter가 테스트 DB에 연결하면 정상으로 표시합니다. DB 연결 상태를 보여주며 쿼리 성능은 아래 패널에서 확인합니다."
+    },
+    {
+      "id": 2,
+      "title": "DB 연결 수",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 10,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pg_stat_database_numbackends{job=\"gre-database\",datname=\"gre_load_test\"}",
+          "legendFormat": "연결"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "single",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "description": "테스트 DB에 연결된 PostgreSQL 세션 수입니다. 유휴 세션도 포함하므로 현재 쿼리를 실행하는 세션 수와는 다를 수 있습니다."
+    },
+    {
+      "id": 3,
+      "title": "커밋·롤백",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 0,
+        "w": 10,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(pg_stat_database_xact_commit{job=\"gre-database\",datname=\"gre_load_test\"}[1m])",
+          "legendFormat": "commit"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(pg_stat_database_xact_rollback{job=\"gre-database\",datname=\"gre_load_test\"}[1m])",
+          "legendFormat": "rollback"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "description": "최근 1분의 초당 커밋과 롤백 건수입니다. 롤백이 늘면 같은 시점의 백엔드 오류와 트랜잭션 로그를 확인합니다."
+    },
+    {
+      "id": 4,
+      "title": "디스크 블록 읽기·캐시 히트",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(pg_stat_database_blks_read{job=\"gre-database\",datname=\"gre_load_test\"}[1m])",
+          "legendFormat": "read"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(pg_stat_database_blks_hit{job=\"gre-database\",datname=\"gre_load_test\"}[1m])",
+          "legendFormat": "hit"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "description": "PostgreSQL 공유 버퍼에서 찾은 블록과 버퍼에 없어 읽어 온 블록을 각각 초당 건수로 표시합니다. 읽어 온 블록은 운영체제 캐시에서 제공될 수도 있습니다."
+    },
+    {
+      "id": 5,
+      "title": "DB 크기",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pg_database_size_bytes{job=\"gre-database\",datname=\"gre_load_test\"}",
+          "legendFormat": "데이터베이스"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "single",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "description": "테스트 데이터베이스가 디스크에서 차지하는 크기입니다. 데이터, 인덱스 등의 증가 추이를 확인할 수 있습니다."
+    },
+    {
+      "id": 6,
+      "title": "락 수",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (mode) (pg_locks_count{job=\"gre-database\",datname=\"gre_load_test\"})",
+          "legendFormat": "{{mode}}"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "description": "테스트 DB의 락 수를 모드별로 표시합니다. 락 수에는 정상적으로 사용 중인 락도 포함되므로, 수치가 높을 때는 실제 대기 여부를 함께 확인합니다."
+    },
+    {
+      "id": 7,
+      "title": "컨테이너 메모리",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "container_memory_working_set_bytes{job=\"gre-containers\",container_label_com_docker_compose_service=\"db\"}",
+          "legendFormat": "Working set"
+        },
+        {
+          "refId": "B",
+          "expr": "container_memory_rss{job=\"gre-containers\",container_label_com_docker_compose_service=\"db\"}",
+          "legendFormat": "RSS"
+        },
+        {
+          "refId": "C",
+          "expr": "container_memory_cache{job=\"gre-containers\",container_label_com_docker_compose_service=\"db\"}",
+          "legendFormat": "캐시"
+        }
+      ],
+      "description": "Working set은 비활성 파일 캐시를 제외한 컨테이너의 메모리 사용량 추정치입니다. RSS는 주로 상주 익명 메모리, 캐시는 파일 캐시입니다. 세 값은 서로 겹치는 구간이 있어 합산하지 않습니다."
+    },
+    {
+      "id": 8,
+      "title": "컨테이너 CPU",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 25,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "single",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * sum(rate(container_cpu_usage_seconds_total{job=\"gre-containers\",container_label_com_docker_compose_service=\"db\"}[1m]))",
+          "legendFormat": "CPU 사용률 · 1코어 기준"
+        }
+      ],
+      "description": "최근 1분 동안 컨테이너가 사용한 CPU입니다. 100%는 CPU 한 코어를 계속 사용한 경우이며, 여러 코어를 쓰면 100%를 넘을 수 있습니다."
+    }
+  ],
+  "description": "PostgreSQL 내부 처리량과 연결 상태, DB 컨테이너 사용량을 확인합니다."
+}

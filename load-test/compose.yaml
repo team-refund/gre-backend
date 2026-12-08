@@ -1,0 +1,205 @@
+name: gre-backend-load-test
+
+services:
+  locust:
+    image: locustio/locust:2.47.0
+    mem_limit: ${GRE_LOAD_TEST_LOCUST_MEMORY:-1g}
+    profiles: ["load"]
+    entrypoint: ["locust", "-f", "/mnt/locust/locustfile.py"]
+    command: ["ReadOnlyUser"]
+    environment:
+      LOCUST_HOST: ${GRE_LOCUST_TARGET:-http://backend:8080}
+      GRE_LOCUST_LOGIN_IDS: ${GRE_LOCUST_LOGIN_IDS:-load-test-vu1,load-test-vu2,load-test-vu3}
+      GRE_LOCUST_CASES: ${GRE_LOCUST_CASES:-[]}
+      GRE_LOCUST_RUNS_ENABLED: ${GRE_LOCUST_RUNS_ENABLED:-false}
+    ports:
+      - "127.0.0.1:${GRE_LOCUST_PORT:-8089}:8089"
+    volumes:
+      - ./locust:/mnt/locust:ro
+
+  frontend:
+    image: ${GRE_LOAD_TEST_FRONTEND_IMAGE:-gre-frontend:load-test}
+    mem_limit: ${GRE_LOAD_TEST_FRONTEND_MEMORY:-2g}
+    build:
+      context: .
+      dockerfile: Frontend.Dockerfile
+      additional_contexts:
+        frontend: ${GRE_FRONTEND_CONTEXT:-../../gre-frontend}
+    environment:
+      API_BASE_URL: ${GRE_LOAD_TEST_API_BASE_URL:-http://backend:8080}
+      GRE_FRONTEND_ORIGIN: ${GRE_FRONTEND_ORIGIN:-http://localhost:${GRE_LOAD_TEST_PORT:-3000}}
+      GRE_DEV_TEST_LOGIN_ENABLED: ${GRE_DEV_TEST_LOGIN_ENABLED:-false}
+      NODE_OPTIONS: ${GRE_LOAD_TEST_NODE_OPTIONS:---max-old-space-size=1024}
+    ports:
+      - "${GRE_LOAD_TEST_BIND_ADDRESS:-127.0.0.1}:${GRE_LOAD_TEST_PORT:-3000}:3000"
+    depends_on:
+      - backend
+
+  backend:
+    image: ${GRE_LOAD_TEST_IMAGE:-gre-backend:load-test}
+    mem_limit: ${GRE_LOAD_TEST_BACKEND_MEMORY:-6g}
+    build:
+      context: ..
+      dockerfile: load-test/Dockerfile
+    env_file:
+      - ${GRE_LOAD_TEST_ENV_FILE:-.env.load-test}
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/gre_load_test
+      SPRING_DATASOURCE_USERNAME: gre_load_test
+      SPRING_DATASOURCE_PASSWORD: ${GRE_LOAD_TEST_DB_PASSWORD:?Set GRE_LOAD_TEST_DB_PASSWORD}
+      MANAGEMENT_SERVER_PORT: 9091
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: prometheus
+      MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILESHISTOGRAM_HTTP_SERVER_REQUESTS: "true"
+      JAVA_TOOL_OPTIONS: ${GRE_LOAD_TEST_JAVA_TOOL_OPTIONS:--Xmx3g}
+    ports:
+      - "127.0.0.1:${GRE_LOAD_TEST_BACKEND_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: gre-load-test-database:pg18-vector0.8.2
+    mem_limit: ${GRE_LOAD_TEST_DB_MEMORY:-6g}
+    build:
+      context: ${GRE_DATABASE_CONTEXT:-../../gre_database}
+      dockerfile: docker/Dockerfile
+    environment:
+      POSTGRES_DB: gre_load_test
+      POSTGRES_USER: gre_load_test
+      POSTGRES_PASSWORD: ${GRE_LOAD_TEST_DB_PASSWORD:?Set GRE_LOAD_TEST_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    mem_limit: ${GRE_LOAD_TEST_PROMETHEUS_MEMORY:-2g}
+    configs:
+      - source: prometheus
+        target: /etc/prometheus/prometheus.yml
+    volumes:
+      - prometheus_data:/prometheus
+
+  db-monitor-init:
+    image: gre-load-test-database:pg18-vector0.8.2
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: gre_load_test
+      PGDATABASE: gre_load_test
+      PGPASSWORD: ${GRE_LOAD_TEST_DB_PASSWORD:?Set GRE_LOAD_TEST_DB_PASSWORD}
+      GRE_DB_MONITOR_PASSWORD: ${GRE_DB_MONITOR_PASSWORD:?Set GRE_DB_MONITOR_PASSWORD}
+    entrypoint: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-f", "/monitor.sql"]
+    configs:
+      - source: db_monitor_sql
+        target: /monitor.sql
+
+  db-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.18.1
+    mem_limit: ${GRE_LOAD_TEST_DB_EXPORTER_MEMORY:-256m}
+    depends_on:
+      db-monitor-init:
+        condition: service_completed_successfully
+    environment:
+      DATA_SOURCE_URI: "db:5432/gre_load_test?sslmode=disable"
+      DATA_SOURCE_USER: gre_monitor
+      DATA_SOURCE_PASS: ${GRE_DB_MONITOR_PASSWORD:?Set GRE_DB_MONITOR_PASSWORD}
+
+  cadvisor:
+    image: ghcr.io/google/cadvisor:v0.60.5
+    mem_limit: ${GRE_LOAD_TEST_CADVISOR_MEMORY:-512m}
+    cgroup: host
+    volumes:
+      - /:/rootfs:ro
+      - /sys:/sys:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/docker:/var/lib/docker:ro
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=5s
+      - --containerd=/rootfs/run/containerd/containerd.sock
+
+  grafana:
+    image: grafana/grafana:12.3.0
+    mem_limit: ${GRE_LOAD_TEST_GRAFANA_MEMORY:-1g}
+    ports:
+      - "127.0.0.1:${GRE_GRAFANA_PORT:-3001}:3000"
+    depends_on:
+      - prometheus
+    configs:
+      - source: grafana_datasources
+        target: /etc/grafana/provisioning/datasources/prometheus.yaml
+      - source: grafana_dashboards
+        target: /etc/grafana/provisioning/dashboards/load-test.yaml
+      - source: grafana_frontend_dashboard
+        target: /etc/grafana/load-test-dashboards/frontend.json
+      - source: grafana_backend_dashboard
+        target: /etc/grafana/load-test-dashboards/backend.json
+      - source: grafana_database_dashboard
+        target: /etc/grafana/load-test-dashboards/database.json
+    volumes:
+      - grafana_data:/var/lib/grafana
+
+configs:
+  db_monitor_sql:
+    content: |
+      \getenv monitor_password GRE_DB_MONITOR_PASSWORD
+      SELECT 'CREATE ROLE gre_monitor LOGIN'
+      WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gre_monitor') \gexec
+      ALTER ROLE gre_monitor PASSWORD :'monitor_password';
+      GRANT pg_monitor TO gre_monitor;
+  grafana_dashboards:
+    content: |
+      apiVersion: 1
+      providers:
+        - name: gre-load-test
+          type: file
+          options:
+            path: /etc/grafana/load-test-dashboards
+  grafana_frontend_dashboard:
+    file: ./grafana/frontend.json
+  grafana_backend_dashboard:
+    file: ./grafana/backend.json
+  grafana_database_dashboard:
+    file: ./grafana/database.json
+  grafana_datasources:
+    content: |
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          uid: gre-prometheus
+          type: prometheus
+          access: proxy
+          url: http://prometheus:9090
+          isDefault: true
+  prometheus:
+    content: |
+      global:
+        scrape_interval: 5s
+      scrape_configs:
+        - job_name: gre-backend
+          metrics_path: /actuator/prometheus
+          static_configs:
+            - targets: ["backend:9091"]
+        - job_name: gre-frontend
+          static_configs:
+            - targets: ["frontend:9092"]
+        - job_name: gre-database
+          static_configs:
+            - targets: ["db-exporter:9187"]
+        - job_name: gre-containers
+          static_configs:
+            - targets: ["cadvisor:8080"]
+          metric_relabel_configs:
+            - source_labels: [container_label_com_docker_compose_project, container_label_com_docker_compose_service]
+              regex: "gre-backend-load-test;(frontend|backend|db)"
+              action: keep
+            - source_labels: [__name__]
+              regex: "container_(cpu_usage_seconds_total|memory_(working_set_bytes|rss|cache))"
+              action: keep
+
+volumes:
+  pgdata:
+  prometheus_data:
+  grafana_data:

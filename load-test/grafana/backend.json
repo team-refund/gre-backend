@@ -1,0 +1,403 @@
+{
+  "uid": "gre-backend",
+  "title": "GRE Backend",
+  "editable": false,
+  "schemaVersion": 41,
+  "refresh": "5s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "link",
+      "title": "Frontend",
+      "url": "/d/gre-frontend"
+    },
+    {
+      "type": "link",
+      "title": "PostgreSQL",
+      "url": "/d/gre-database"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "수집",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "데이터 없음",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "연결 끊김",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "정상",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"gre-backend\"}",
+          "legendFormat": "{{instance}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "description": "Prometheus가 Spring Actuator 지표를 수집하면 정상으로 표시합니다. API 접수와 Run 완료 여부는 별도 지표에서 확인합니다."
+    },
+    {
+      "id": 2,
+      "title": "Spring JVM 메모리",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (area) (jvm_memory_used_bytes{job=\"gre-backend\"})",
+          "legendFormat": "{{area}}"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "single",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "description": "JVM의 힙과 Non-heap 사용량을 각각 합산합니다. 컨테이너 메모리와 비교해, JVM 사용량과 컨테이너 전체 사용량이 같은 방향으로 움직이는지 확인합니다."
+    },
+    {
+      "id": 3,
+      "title": "HTTP 요청률",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 10,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(http_server_requests_seconds_count{job=\"gre-backend\",uri!=\"/actuator/prometheus\"}[1m]))",
+          "legendFormat": "전체"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(http_server_requests_seconds_count{job=\"gre-backend\",status=~\"5..\"}[1m]))",
+          "legendFormat": "5xx"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "description": "최근 1분 동안 Spring이 처리한 초당 HTTP 요청과 5xx 응답 건수입니다. 전체 요청률에서 Prometheus 스크레이프 요청을 제외합니다."
+    },
+    {
+      "id": 4,
+      "title": "HTTP 지연",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 0,
+        "w": 10,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"gre-backend\",uri!=\"/actuator/prometheus\"}[1m])))",
+          "legendFormat": "p95"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"gre-backend\",uri!=\"/actuator/prometheus\"}[1m])))",
+          "legendFormat": "p99"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "description": "최근 1분 HTTP 응답 시간의 p95와 p99를 히스토그램에서 추정합니다. 202로 접수하는 비동기 Run은 HTTP 응답 이후에도 실행을 계속하므로, 이 그래프에는 Run의 전체 완료 시간이 포함되지 않습니다."
+    },
+    {
+      "id": 5,
+      "title": "HikariCP 커넥션",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hikaricp_connections_active{job=\"gre-backend\"}",
+          "legendFormat": "활성"
+        },
+        {
+          "refId": "B",
+          "expr": "hikaricp_connections_pending{job=\"gre-backend\"}",
+          "legendFormat": "대기"
+        },
+        {
+          "refId": "C",
+          "expr": "hikaricp_connections_max{job=\"gre-backend\"}",
+          "legendFormat": "최대"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "description": "활성은 사용 중인 DB 커넥션, 대기는 커넥션을 기다리는 요청, 최대는 풀의 상한입니다. 활성 수가 최대에 가까워지고 대기가 늘면 PostgreSQL 락과 쿼리 부하를 함께 확인합니다."
+    },
+    {
+      "id": 6,
+      "title": "JVM GC 정지율",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * sum(rate(jvm_gc_pause_seconds_sum{job=\"gre-backend\"}[5m]))",
+          "legendFormat": "GC 정지 시간 비율"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "description": "최근 5분 동안 JVM이 GC 때문에 정지한 시간의 비율입니다. GC 정지율이 오르는 시점에 힙 사용량과 HTTP 응답 지연도 함께 확인합니다."
+    },
+    {
+      "id": 7,
+      "title": "컨테이너 메모리",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "container_memory_working_set_bytes{job=\"gre-containers\",container_label_com_docker_compose_service=\"backend\"}",
+          "legendFormat": "Working set"
+        },
+        {
+          "refId": "B",
+          "expr": "container_memory_rss{job=\"gre-containers\",container_label_com_docker_compose_service=\"backend\"}",
+          "legendFormat": "RSS"
+        },
+        {
+          "refId": "C",
+          "expr": "container_memory_cache{job=\"gre-containers\",container_label_com_docker_compose_service=\"backend\"}",
+          "legendFormat": "캐시"
+        }
+      ],
+      "description": "Working set은 비활성 파일 캐시를 제외한 컨테이너의 메모리 사용량 추정치입니다. RSS는 주로 상주 익명 메모리, 캐시는 파일 캐시입니다. 세 값은 서로 겹치는 구간이 있어 합산하지 않습니다."
+    },
+    {
+      "id": 8,
+      "title": "컨테이너 CPU",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 25,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "single",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * sum(rate(container_cpu_usage_seconds_total{job=\"gre-containers\",container_label_com_docker_compose_service=\"backend\"}[1m]))",
+          "legendFormat": "CPU 사용률 · 1코어 기준"
+        }
+      ],
+      "description": "최근 1분 동안 컨테이너가 사용한 CPU입니다. 100%는 CPU 한 코어를 계속 사용한 경우이며, 여러 코어를 쓰면 100%를 넘을 수 있습니다."
+    }
+  ],
+  "description": "Spring HTTP 응답, JVM, DB 커넥션 풀과 백엔드 컨테이너를 확인합니다."
+}
