@@ -9,6 +9,7 @@ import com.teamrefund.gre.dto.response.policy.PolicyRagResponse.SearchStatus;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.tool.PolicySearchState;
 import com.teamrefund.gre.tool.PolicySearchTool;
+import io.micrometer.observation.ObservationRegistry;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +25,8 @@ class PolicyReviewFlowTest {
   void emptySearchBypassesMalformedModelJsonAndCanBeSaved() throws Exception {
     VectorStore vectorStore = mock(VectorStore.class);
     when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of());
-    PolicySearchTool searchTool = new PolicySearchTool(vectorStore, 0.0, 5);
+    PolicySearchTool searchTool =
+        new PolicySearchTool(vectorStore, 0.0, 5, ObservationRegistry.NOOP);
     PolicyRagResultDao dao = mock(PolicyRagResultDao.class);
     when(dao.insert(any()))
         .thenAnswer(
@@ -49,7 +51,8 @@ class PolicyReviewFlowTest {
     VectorStore vectorStore = mock(VectorStore.class);
     when(vectorStore.similaritySearch(any(SearchRequest.class)))
         .thenThrow(new IllegalStateException("search failed"));
-    PolicySearchTool searchTool = new PolicySearchTool(vectorStore, 0.0, 5);
+    PolicySearchTool searchTool =
+        new PolicySearchTool(vectorStore, 0.0, 5, ObservationRegistry.NOOP);
     PolicyRagResultDao dao = mock(PolicyRagResultDao.class);
     PolicyReviewAgent agent = createAgent(searchTool, dao, true);
 
@@ -64,7 +67,8 @@ class PolicyReviewFlowTest {
     VectorStore vectorStore = mock(VectorStore.class);
     Document chunk = new Document("policy text");
     when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(chunk, chunk));
-    PolicySearchTool searchTool = new PolicySearchTool(vectorStore, 0.0, 5);
+    PolicySearchTool searchTool =
+        new PolicySearchTool(vectorStore, 0.0, 5, ObservationRegistry.NOOP);
     List<Document> chunks = new ArrayList<>();
     PolicySearchState completed = new PolicySearchState();
     ToolContext context =
@@ -91,7 +95,8 @@ class PolicyReviewFlowTest {
     chunk.getMetadata().put("policyTitle", "Return policy");
     chunk.getMetadata().put("sourceUrl", "https://www.ebay.com/help");
     when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(chunk));
-    PolicySearchTool searchTool = new PolicySearchTool(vectorStore, 0.0, 5);
+    PolicySearchTool searchTool =
+        new PolicySearchTool(vectorStore, 0.0, 5, ObservationRegistry.NOOP);
     PolicyRagResultDao dao = mock(PolicyRagResultDao.class);
     when(dao.insert(any()))
         .thenAnswer(
@@ -144,7 +149,7 @@ class PolicyReviewFlowTest {
     PolicyRagResultDao dao = mock(PolicyRagResultDao.class);
     var agent =
         createAgent(
-            new PolicySearchTool(vectorStore, 0.0, 5),
+            new PolicySearchTool(vectorStore, 0.0, 5, ObservationRegistry.NOOP),
             dao,
             false,
             """

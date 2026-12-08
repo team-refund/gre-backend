@@ -1,7 +1,10 @@
 package com.teamrefund.gre.ai.community;
 
+import com.teamrefund.gre.config.AiMetricsConfig;
 import com.teamrefund.gre.dto.query.community.PostDraftSourceResult;
 import com.teamrefund.gre.dto.query.community.PostPolishResult;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
@@ -18,11 +21,14 @@ public class CommunityPostDraftAgent {
   private static final ZoneId CASE_HISTORY_ZONE = ZoneId.of("Asia/Seoul");
 
   private final ChatClient chatClient;
+  private final ObservationRegistry observations;
   private final String draftPrompt;
   private final String polishPrompt;
 
-  public CommunityPostDraftAgent(ChatClient.Builder chatClientBuilder) throws IOException {
+  public CommunityPostDraftAgent(
+      ChatClient.Builder chatClientBuilder, ObservationRegistry observations) throws IOException {
     this.chatClient = chatClientBuilder.build();
+    this.observations = observations;
     // Agent가 생성될 때 게시판별 작성 규칙이 담긴 파일을 한 번 읽어 둠
     this.draftPrompt =
         new ClassPathResource("prompts/community-post-draft.txt")
@@ -35,7 +41,8 @@ public class CommunityPostDraftAgent {
 
   // 게시판별 작성 규칙과 사건 자료로 최초 초안을 생성
   public String generate(String boardType, PostDraftSourceResult source) {
-    return call(draftPrompt, formatCaseInformation(boardType, source));
+    return observe("draft")
+        .observe(() -> call(draftPrompt, formatCaseInformation(boardType, source)));
   }
 
   // 사건 자료와 기존 초안을 참고해 사용자의 수정 요청을 반영
@@ -54,7 +61,7 @@ public class CommunityPostDraftAgent {
             .formatted(formatCaseInformation(boardType, source), currentContent, instructions);
     // 다듬기와 수정에 공통으로 적용하는 작성 규칙을 전달
     // 사건 기반 수정 API는 기존처럼 수정된 본문만 사용
-    return callPolish(revisionRequest).getContent();
+    return observe("revise").observe(() -> callPolish(revisionRequest).getContent());
   }
 
   // 사용자가 입력한 글을 다듬고, 수정된 본문과 채팅용 처리 설명을 함께 반환
@@ -70,7 +77,13 @@ public class CommunityPostDraftAgent {
     if (instructions != null && !instructions.isBlank()) {
       polishRequest += "\n사용자 수정 요청:\n" + instructions;
     }
-    return callPolish(polishRequest);
+    var request = polishRequest;
+    return observe("polish").observe(() -> callPolish(request));
+  }
+
+  private Observation observe(String operation) {
+    return Observation.createNotStarted(AiMetricsConfig.COMMUNITY_AI, observations)
+        .lowCardinalityKeyValue("operation", operation);
   }
 
   // 본문과 처리 설명을 각각 받을 수 있도록 AI 응답을 객체로 변환

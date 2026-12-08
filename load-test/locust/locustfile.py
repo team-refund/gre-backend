@@ -84,8 +84,16 @@ class ReadOnlyUser(GreUser):
 
     @task
     def list_cases(self):
-        with self.client.get("/api/cases", timeout=10, catch_response=True) as response:
-            response_object(response, 200)
+        with self.client.get(
+            "/api/cases",
+            params={"page": 0, "size": 20},
+            name="/api/cases",
+            timeout=10,
+            catch_response=True,
+        ) as response:
+            data = response_object(response, 200)
+            if data is not None and not isinstance(data.get("cases"), list):
+                response.failure("Expected a cases array")
 
 
 class RunUser(GreUser):

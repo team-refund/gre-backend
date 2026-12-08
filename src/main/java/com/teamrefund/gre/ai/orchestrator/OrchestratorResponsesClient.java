@@ -4,6 +4,7 @@ import com.openai.client.OpenAIClient;
 import com.openai.core.JsonValue;
 import com.openai.core.ObjectMappers;
 import com.openai.models.responses.ResponseCreateParams;
+import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import java.time.Duration;
 import java.util.List;
@@ -21,11 +22,13 @@ public class OrchestratorResponsesClient {
   private static final int MAX_REQUEST_RETRIES = 2;
   private final OpenAIClient client;
   private final JsonMapper json;
+  private final ObservationRegistry observations;
 
   public OrchestratorResponsesClient(
       @Value("${spring.ai.openai.api-key}") String apiKey,
       @Value("${spring.ai.openai.base-url}") String baseUrl,
-      JsonMapper json) {
+      JsonMapper json,
+      ObservationRegistry observations) {
     var normalized = baseUrl.replaceAll("/+$", "");
     this.client =
         OpenAiSetup.setupSyncClient(
@@ -46,12 +49,16 @@ public class OrchestratorResponsesClient {
             null,
             List.of());
     this.json = json;
+    this.observations = observations;
   }
 
   public Map<String, Object> create(String model, Map<String, Object> body) {
     var builder = ResponseCreateParams.builder().model(model);
     body.forEach((key, value) -> builder.putAdditionalBodyProperty(key, JsonValue.from(value)));
-    var response = client.responses().create(builder.build());
+    var params = builder.build();
+    var response =
+        Observation.createNotStarted("gre.openai.responses", observations)
+            .observe(() -> client.responses().create(params));
     try {
       // SDK의 Jackson 2 모델은 SDK 매퍼로 직렬화한 뒤 애플리케이션의 Jackson 3으로 읽습니다.
       return json.readValue(

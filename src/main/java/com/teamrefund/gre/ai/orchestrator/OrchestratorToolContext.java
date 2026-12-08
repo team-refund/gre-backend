@@ -21,6 +21,7 @@ public final class OrchestratorToolContext {
   private final Consumer<AgentStepResult> progress;
   private final Consumer<CaseReviewResult> caseReviewResultConsumer;
   private final OrchestratorToolAttempts attempts = new OrchestratorToolAttempts();
+  private boolean reviewsInvalidatedByEvidence;
 
   public ToolContext toToolContext() {
     return new ToolContext(Map.of(KEY, this));
@@ -43,5 +44,12 @@ public final class OrchestratorToolContext {
     if (caseReviewResultConsumer != null) {
       caseReviewResultConsumer.accept(result);
     }
+  }
+
+  public void invalidateReviewsAfterEvidenceChange() {
+    reviewsInvalidatedByEvidence |=
+        state.getCaseReviewResult() != null || state.getPolicyReviewResult() != null;
+    state.setCaseReviewResult(null);
+    state.setPolicyReviewResult(null);
   }
 }

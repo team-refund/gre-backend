@@ -96,8 +96,7 @@ public class ImageAnalysisTools {
     }
     state.setEvidenceAnalysisResults(List.copyOf(results.values()));
     if (evidenceChanged) {
-      state.setCaseReviewResult(null);
-      state.setPolicyReviewResult(null);
+      scope.invalidateReviewsAfterEvidenceChange();
     }
     return ids.stream().map(results::get).toList();
   }

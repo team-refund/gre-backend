@@ -1,7 +1,10 @@
 package com.teamrefund.gre.tool;
 
+import com.teamrefund.gre.config.AiMetricsConfig;
 import com.teamrefund.gre.exception.BusinessException;
 import com.teamrefund.gre.exception.ErrorCode;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -28,14 +31,17 @@ public class PolicySearchTool {
   private final VectorStore vectorStore;
   private final double similarityThreshold;
   private final int topK;
+  private final ObservationRegistry observations;
 
   public PolicySearchTool(
       VectorStore vectorStore,
       @Value("${gre.policy.search.similarity-threshold}") double similarityThreshold,
-      @Value("${gre.policy.search.top-k}") int topK) {
+      @Value("${gre.policy.search.top-k}") int topK,
+      ObservationRegistry observations) {
     this.vectorStore = vectorStore;
     this.similarityThreshold = similarityThreshold;
     this.topK = topK;
+    this.observations = observations;
   }
 
   // ==================== 검색 진입점 · 입력 확인 → 검색 → 결과 전달 ====================
@@ -62,7 +68,9 @@ public class PolicySearchTool {
             .similarityThreshold(similarityThreshold)
             .topK(topK)
             .build();
-    List<Document> matchedChunks = vectorStore.similaritySearch(searchRequest);
+    List<Document> matchedChunks =
+        Observation.createNotStarted(AiMetricsConfig.POLICY_SEARCH, observations)
+            .observe(() -> vectorStore.similaritySearch(searchRequest));
 
     // 새 고유 청크를 에이전트가 검증할 목록과 모델에 전달할 응답에 함께 담는다.
     List<Document> retrievedChunks = (List<Document>) toolContext.getContext().get(CHUNKS);

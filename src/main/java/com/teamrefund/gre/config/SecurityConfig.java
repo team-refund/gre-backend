@@ -28,10 +28,13 @@ class SecurityConfig {
       HttpSecurity http,
       SecurityContextRepository securityContextRepository,
       @Value("${gre.dev.test-login-enabled}") boolean testLoginEnabled,
+      @Value("${management.server.port:-1}") int managementPort,
       @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver)
       throws Exception {
     var testLogin =
         PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/dev/test-login");
+    var prometheus =
+        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/actuator/prometheus");
     return http.csrf(AbstractHttpConfigurer::disable)
         .authorizeHttpRequests(
             requests -> {
@@ -39,6 +42,12 @@ class SecurityConfig {
                 requests.requestMatchers(testLogin).permitAll();
               }
               requests
+                  .requestMatchers(
+                      request ->
+                          managementPort > 0
+                              && request.getLocalPort() == managementPort
+                              && prometheus.matches(request))
+                  .permitAll()
                   .dispatcherTypeMatchers(DispatcherType.ERROR)
                   .permitAll()
                   .requestMatchers(HttpMethod.GET, "/api/cases/statistics")

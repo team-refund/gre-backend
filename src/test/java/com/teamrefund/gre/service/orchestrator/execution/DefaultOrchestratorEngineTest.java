@@ -100,8 +100,11 @@ class DefaultOrchestratorEngineTest {
         .isEqualTo("REQUEST_USER_INFO");
   }
 
-  @Test
-  void runsPendingPolicyReviewAndDecidesAgainBeforeCompleting() {
+  @ParameterizedTest
+  @EnumSource(
+      value = NextAction.class,
+      names = {"REVIEW_POLICY", "DRAFT_EMAIL"})
+  void performsRequiredReviewsAndDecidesAgainBeforeCompleting(NextAction initialAction) {
     var state = state();
     var review =
         new CaseReviewResult(
@@ -139,9 +142,23 @@ class DefaultOrchestratorEngineTest {
               return policy;
             });
     when(model.decide(eq(state), anyString(), any()))
-        .thenReturn(
-            new OrchestratorDecision(
-                NextAction.REVIEW_POLICY, "Review needed", List.of(), List.of(), null))
+        .thenAnswer(
+            call -> {
+              if (initialAction == NextAction.DRAFT_EMAIL) {
+                state.setCaseReviewResult(review);
+                state.setPolicyReviewResult(policy);
+                ToolContext context = call.getArgument(2);
+                OrchestratorToolContext.find(context)
+                    .orElseThrow()
+                    .invalidateReviewsAfterEvidenceChange();
+              }
+              return new OrchestratorDecision(
+                  initialAction,
+                  "Review needed",
+                  List.of(),
+                  List.of(),
+                  initialAction == NextAction.DRAFT_EMAIL ? "REFUND_REQUEST" : null);
+            })
         .thenAnswer(
             call -> {
               assertThat(state.getPolicyReviewResult()).isSameAs(policy);
@@ -153,6 +170,7 @@ class DefaultOrchestratorEngineTest {
 
     assertThat(result.getNextAction()).isEqualTo("FINISH_RUN");
     assertThat(result.getResultData()).contains("caseReviewResult", "policyReviewResult");
+    verifyNoInteractions(emailAgent);
   }
 
   @Test

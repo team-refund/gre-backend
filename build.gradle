@@ -35,6 +35,8 @@ dependencies {
 
     // JDBC, MyBatis 매퍼 및 PostgreSQL 드라이버
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
     implementation "org.mybatis.spring.boot:mybatis-spring-boot-starter:${mybatisVersion}"
     runtimeOnly 'org.postgresql:postgresql'
 

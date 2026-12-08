@@ -1,5 +1,6 @@
 package com.teamrefund.gre.config;
 
+import io.micrometer.observation.ObservationRegistry;
 import java.time.Duration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,13 +18,14 @@ class GmailOAuthConfig {
   }
 
   @Bean
-  RestClient gmailApiClient() {
+  RestClient gmailApiClient(ObservationRegistry observations) {
     var factory = new SimpleClientHttpRequestFactory();
     factory.setConnectTimeout(Duration.ofSeconds(5));
     factory.setReadTimeout(Duration.ofSeconds(10));
     return RestClient.builder()
         .baseUrl("https://gmail.googleapis.com")
         .requestFactory(factory)
+        .observationRegistry(observations)
         .build();
   }
 

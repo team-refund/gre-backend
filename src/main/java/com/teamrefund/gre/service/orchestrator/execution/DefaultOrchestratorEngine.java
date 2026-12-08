@@ -80,9 +80,20 @@ public class DefaultOrchestratorEngine implements OrchestratorEngine {
   private OrchestratorDecision decideNextAction(
       OrchestratorState state, String systemPrompt, ToolContext toolContext) {
     var decision = decideAndValidate(state, systemPrompt, toolContext);
-    if (decision.getNextAction() == NextAction.REVIEW_POLICY) {
-      caseReviewTools.reviewCase(toolContext);
-      policyReviewTools.reviewPolicy(toolContext);
+    var action = decision.getNextAction();
+    boolean explicitReview = action == NextAction.REVIEW_POLICY;
+    boolean refreshReviews =
+        (action == NextAction.DRAFT_EMAIL || action == NextAction.FINISH_RUN)
+            && (state.getCaseReviewResult() == null || state.getPolicyReviewResult() == null)
+            && OrchestratorValidationService.requireToolContext(toolContext)
+                .isReviewsInvalidatedByEvidence();
+    if (explicitReview || refreshReviews) {
+      if (explicitReview || state.getCaseReviewResult() == null) {
+        caseReviewTools.reviewCase(toolContext);
+      }
+      if (explicitReview || state.getPolicyReviewResult() == null) {
+        policyReviewTools.reviewPolicy(toolContext);
+      }
       decision = decideAndValidate(state, systemPrompt, toolContext);
     }
     return decision;

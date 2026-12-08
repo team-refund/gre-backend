@@ -22,6 +22,109 @@
   ],
   "panels": [
     {
+      "id": 20,
+      "title": "HTTP 요청과 응답",
+      "type": "row",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 3,
+      "title": "HTTP 요청률",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 10,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(http_server_requests_seconds_count{job=\"gre-backend\",uri!=\"/actuator/prometheus\"}[1m]))",
+          "legendFormat": "전체"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(http_server_requests_seconds_count{job=\"gre-backend\",status=~\"5..\"}[1m]))",
+          "legendFormat": "5xx"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "description": "최근 1분 동안 Spring이 처리한 초당 HTTP 요청과 5xx 응답 건수입니다. 전체 요청률에서 Prometheus 스크레이프 요청을 제외합니다."
+    },
+    {
+      "id": 4,
+      "title": "Spring API 응답 지연",
+      "description": "최근 5분의 API 응답 p95와 p99입니다. 장시간 연결을 유지하는 SSE는 제외합니다. 서버가 요청을 처리하고 응답할 때까지의 시간이며, 응답 본문 직렬화만 따로 측정하지 않습니다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 1,
+        "w": 10,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"gre-backend\",uri=~\"/api/.*\",uri!~\".*/events|UNKNOWN\"}[5m])))",
+          "legendFormat": "p95",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"gre-backend\",uri=~\"/api/.*\",uri!~\".*/events|UNKNOWN\"}[5m])))",
+          "legendFormat": "p99",
+          "refId": "B"
+        }
+      ]
+    },
+    {
       "id": 1,
       "title": "수집",
       "type": "stat",
@@ -31,7 +134,7 @@
       },
       "gridPos": {
         "x": 20,
-        "y": 0,
+        "y": 1,
         "w": 4,
         "h": 3
       },
@@ -89,6 +192,524 @@
       "description": "Prometheus가 Spring Actuator 지표를 수집하면 정상으로 표시합니다. API 접수와 Run 완료 여부는 별도 지표에서 확인합니다."
     },
     {
+      "id": 9,
+      "title": "Run 접수 응답 · HTTP 202",
+      "description": "사건 등록·분석 요청·재시도 API의 HTTP 202 응답 시간입니다. Run 자체는 응답 후에도 계속 실행됩니다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{job=\"gre-backend\",method=\"POST\",status=\"202\",uri=~\"/api/cases(/.*)?|/api/orchestrator-runs/.*/retry\"}[5m])))",
+          "legendFormat": "{{uri}} p95",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "title": "오케스트레이터 Run",
+      "type": "row",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 10,
+      "title": "Run 대기 · 실행 · 전체 p95",
+      "description": "대기는 DB 등록부터 워커 선점까지, 실행은 워커의 작업 수행 시간, 전체는 DB 등록부터 워커 처리 종료까지입니다. 미선점 Run은 포함되지 않습니다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 14,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(gre_orchestrator_run_duration_seconds_bucket{job=\"gre-backend\",phase=\"queue\"}[5m])))",
+          "legendFormat": "대기",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(gre_orchestrator_run_duration_seconds_bucket{job=\"gre-backend\",phase=\"execution\"}[5m])))",
+          "legendFormat": "실행",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(gre_orchestrator_run_duration_seconds_bucket{job=\"gre-backend\",phase=\"total\"}[5m])))",
+          "legendFormat": "전체",
+          "refId": "C"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "Run 처리 결과",
+      "description": "워커 실행이 끝난 건수/초입니다. finished는 완료 처리 호출이 반환된 경우, failed는 실행 중 오류가 발생한 경우, cancelled는 취소가 감지된 경우입니다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 18,
+        "w": 10,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (outcome) (rate(gre_orchestrator_run_duration_seconds_count{job=\"gre-backend\",phase=\"execution\"}[5m]))",
+          "legendFormat": "{{outcome}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "title": "에이전트별 처리",
+      "type": "row",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 12,
+      "title": "에이전트 단계 지연 p50 · p95",
+      "description": "지휘자 모델 라운드, 증빙 이미지, 사건 검토, 정책 검토, 이메일 초안의 진행 시작부터 단계 결과까지 걸린 시간입니다. 에이전트 시간에 외부 호출 시간이 포함됩니다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 14,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.5, sum by (le, agent) (rate(gre_orchestrator_agent_duration_seconds_bucket{job=\"gre-backend\"}[5m])))",
+          "legendFormat": "{{agent}} p50",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, agent) (rate(gre_orchestrator_agent_duration_seconds_bucket{job=\"gre-backend\"}[5m])))",
+          "legendFormat": "{{agent}} p95",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "에이전트 단계 종료 건수",
+      "description": "완료·실패·취소·중단 건수/초입니다. interrupted는 최종 단계 이벤트 전에 Run이 끝난 경우입니다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 27,
+        "w": 10,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (agent, outcome) (rate(gre_orchestrator_agent_duration_seconds_count{job=\"gre-backend\"}[5m]))",
+          "legendFormat": "{{agent}} · {{outcome}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "title": "외부 API 호출",
+      "type": "row",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 14,
+      "title": "외부 API 지연 p95",
+      "description": "지휘자 OpenAI Responses의 SDK 재시도 포함 지연, 일반 채팅·임베딩, Gmail API입니다. 정책 검색의 임베딩과 커뮤니티 AI는 아래에서 조회합니다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(gre_openai_responses_seconds_bucket{job=\"gre-backend\"}[5m])))",
+          "legendFormat": "OpenAI Responses",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, gen_ai_operation_name) (rate(gen_ai_client_operation_seconds_bucket{job=\"gre-backend\",gre_scope!~\"policy_rag|community\"}[5m])))",
+          "legendFormat": "OpenAI {{gen_ai_operation_name}}",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_client_requests_seconds_bucket{job=\"gre-backend\",client_name=\"gmail.googleapis.com\"}[5m])))",
+          "legendFormat": "Gmail API",
+          "refId": "C"
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "title": "정책 RAG · 검색어 임베딩",
+      "type": "row",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 44,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 15,
+      "title": "정책 검색과 임베딩 지연 p95",
+      "description": "검색 전체는 검색어 임베딩과 pgvector 조회 완료까지입니다. 임베딩 곡선은 정책 검색 요청에서 발생한 임베딩 호출만 포함합니다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 45,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(gre_policy_rag_search_seconds_bucket{job=\"gre-backend\"}[5m])))",
+          "legendFormat": "정책 검색 전체",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(gen_ai_client_operation_seconds_bucket{job=\"gre-backend\",gre_scope=\"policy_rag\",gen_ai_operation_name=\"embedding\"}[5m])))",
+          "legendFormat": "검색어 임베딩",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "title": "정책 검색·임베딩 종료율",
+      "description": "정책 검색과 그 안의 검색어 임베딩이 성공 또는 예외로 종료된 횟수를 초당 표시합니다. 0건 조회도 정상 검색 완료입니다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 45,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (error) (rate(gre_policy_rag_search_seconds_count{job=\"gre-backend\"}[5m]))",
+          "legendFormat": "검색 · {{error}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (error) (rate(gen_ai_client_operation_seconds_count{job=\"gre-backend\",gre_scope=\"policy_rag\",gen_ai_operation_name=\"embedding\"}[5m]))",
+          "legendFormat": "임베딩 · {{error}}",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "title": "커뮤니티 AI · 초안과 다듬기",
+      "type": "row",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 53,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 17,
+      "title": "커뮤니티 AI 지연 p95",
+      "description": "사건으로 초안 생성(draft), 초안 수정(revise), 게시글 다듬기(polish)의 AI 단계 시간입니다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 54,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, operation) (rate(gre_community_ai_seconds_bucket{job=\"gre-backend\"}[5m])))",
+          "legendFormat": "{{operation}} 전체",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(gen_ai_client_operation_seconds_bucket{job=\"gre-backend\",gre_scope=\"community\"}[5m])))",
+          "legendFormat": "모델 호출",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "title": "커뮤니티 AI 처리량과 오류",
+      "description": "커뮤니티 작업별로 초당 호출 종료 건수와 오류를 표시합니다. 사건 오케스트레이터 집계와 분리됩니다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 54,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (operation, error) (rate(gre_community_ai_seconds_count{job=\"gre-backend\"}[5m]))",
+          "legendFormat": "{{operation}} · {{error}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "title": "JVM · 데이터베이스 연결 · 컨테이너",
+      "type": "row",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 62,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
       "id": 2,
       "title": "Spring JVM 메모리",
       "type": "timeseries",
@@ -98,7 +719,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 9,
+        "y": 63,
         "w": 12,
         "h": 8
       },
@@ -129,96 +750,6 @@
       "description": "JVM의 힙과 Non-heap 사용량을 각각 합산합니다. 컨테이너 메모리와 비교해, JVM 사용량과 컨테이너 전체 사용량이 같은 방향으로 움직이는지 확인합니다."
     },
     {
-      "id": 3,
-      "title": "HTTP 요청률",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "gre-prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 0,
-        "w": 10,
-        "h": 9
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "min": 0
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum(rate(http_server_requests_seconds_count{job=\"gre-backend\",uri!=\"/actuator/prometheus\"}[1m]))",
-          "legendFormat": "전체"
-        },
-        {
-          "refId": "B",
-          "expr": "sum(rate(http_server_requests_seconds_count{job=\"gre-backend\",status=~\"5..\"}[1m]))",
-          "legendFormat": "5xx"
-        }
-      ],
-      "options": {
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        }
-      },
-      "description": "최근 1분 동안 Spring이 처리한 초당 HTTP 요청과 5xx 응답 건수입니다. 전체 요청률에서 Prometheus 스크레이프 요청을 제외합니다."
-    },
-    {
-      "id": 4,
-      "title": "HTTP 지연",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "gre-prometheus"
-      },
-      "gridPos": {
-        "x": 10,
-        "y": 0,
-        "w": 10,
-        "h": 9
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "min": 0
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"gre-backend\",uri!=\"/actuator/prometheus\"}[1m])))",
-          "legendFormat": "p95"
-        },
-        {
-          "refId": "B",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"gre-backend\",uri!=\"/actuator/prometheus\"}[1m])))",
-          "legendFormat": "p99"
-        }
-      ],
-      "options": {
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        }
-      },
-      "description": "최근 1분 HTTP 응답 시간의 p95와 p99를 히스토그램에서 추정합니다. 202로 접수하는 비동기 Run은 HTTP 응답 이후에도 실행을 계속하므로, 이 그래프에는 Run의 전체 완료 시간이 포함되지 않습니다."
-    },
-    {
       "id": 5,
       "title": "HikariCP 커넥션",
       "type": "timeseries",
@@ -228,7 +759,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 9,
+        "y": 63,
         "w": 12,
         "h": 8
       },
@@ -278,7 +809,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 17,
+        "y": 71,
         "w": 12,
         "h": 8
       },
@@ -309,6 +840,46 @@
       "description": "최근 5분 동안 JVM이 GC 때문에 정지한 시간의 비율입니다. GC 정지율이 오르는 시점에 힙 사용량과 HTTP 응답 지연도 함께 확인합니다."
     },
     {
+      "id": 8,
+      "title": "컨테이너 CPU",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gre-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 71,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "single",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * sum(rate(container_cpu_usage_seconds_total{job=\"gre-containers\",container_label_com_docker_compose_service=\"backend\"}[1m]))",
+          "legendFormat": "CPU 사용률 · 1코어 기준"
+        }
+      ],
+      "description": "최근 1분 동안 컨테이너가 사용한 CPU입니다. 100%는 CPU 한 코어를 계속 사용한 경우이며, 여러 코어를 쓰면 100%를 넘을 수 있습니다."
+    },
+    {
       "id": 7,
       "title": "컨테이너 메모리",
       "type": "timeseries",
@@ -318,8 +889,8 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 25,
-        "w": 12,
+        "y": 79,
+        "w": 24,
         "h": 8
       },
       "fieldConfig": {
@@ -357,47 +928,7 @@
         }
       ],
       "description": "Working set은 비활성 파일 캐시를 제외한 컨테이너의 메모리 사용량 추정치입니다. RSS는 주로 상주 익명 메모리, 캐시는 파일 캐시입니다. 세 값은 서로 겹치는 구간이 있어 합산하지 않습니다."
-    },
-    {
-      "id": 8,
-      "title": "컨테이너 CPU",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "gre-prometheus"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 25,
-        "w": 12,
-        "h": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "min": 0
-        }
-      },
-      "options": {
-        "tooltip": {
-          "mode": "single",
-          "sort": "desc"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "100 * sum(rate(container_cpu_usage_seconds_total{job=\"gre-containers\",container_label_com_docker_compose_service=\"backend\"}[1m]))",
-          "legendFormat": "CPU 사용률 · 1코어 기준"
-        }
-      ],
-      "description": "최근 1분 동안 컨테이너가 사용한 CPU입니다. 100%는 CPU 한 코어를 계속 사용한 경우이며, 여러 코어를 쓰면 100%를 넘을 수 있습니다."
     }
   ],
-  "description": "Spring HTTP 응답, JVM, DB 커넥션 풀과 백엔드 컨테이너를 확인합니다."
+  "description": "HTTP 응답, Run 처리, 에이전트 단계와 외부 API를 구분해 조회합니다. 시간 그래프는 최근 5분을 기준으로 계산합니다."
 }

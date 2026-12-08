@@ -11,10 +11,17 @@ import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextServic
 import com.teamrefund.gre.service.orchestrator.context.OrchestratorStateService;
 import com.teamrefund.gre.service.orchestrator.event.OrchestratorEventService;
 import com.teamrefund.gre.service.orchestrator.run.OrchestratorCompletionService;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -28,6 +35,14 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 @Slf4j
 public class OrchestratorRunWorker {
+  private static final Set<String> MEASURED_AGENTS =
+      Set.of(
+          "ORCHESTRATOR_DECISION",
+          "EVIDENCE_ANALYSIS",
+          "CASE_REVIEW",
+          "POLICY_REVIEW",
+          "EMAIL_DRAFT");
+
   private final OrchestratorRunDao runs;
   private final ObjectProvider<OrchestratorEngine> engines;
   private final OrchestratorEventService events;
@@ -35,6 +50,7 @@ public class OrchestratorRunWorker {
   private final OrchestratorCompletionService completion;
   private final OrchestratorStateService states;
   private final JsonMapper jsonMapper;
+  private final MeterRegistry meterRegistry;
   private final Map<Long, PendingFailure> pendingFailures = new ConcurrentHashMap<>();
 
   public void execute(long runId) {
@@ -44,11 +60,21 @@ public class OrchestratorRunWorker {
       return;
     }
     long startedAt = System.nanoTime();
+    var claimedAt = Instant.now();
+    Instant createdAt = null;
+    var outcome = "failed";
+    Map<String, StepTiming> stepTimings = new HashMap<>();
     try {
       states.start(runId);
       events.publish(runId);
       publishProgress(runId, OrchestratorProgressStage.STARTING);
       var run = runs.findById(runId);
+      createdAt = run.getCreatedAt();
+      if (createdAt != null && !claimedAt.isBefore(createdAt)) {
+        meterRegistry
+            .timer("gre.orchestrator.run.duration", "phase", "queue", "outcome", "started")
+            .record(Duration.between(createdAt, claimedAt));
+      }
       log.info(
           "Run 실행 시작. runId={}, caseId={}, triggerType={}",
           runId,
@@ -64,10 +90,18 @@ public class OrchestratorRunWorker {
       var state =
           new OrchestratorState(
               runId, run.getTriggerType(), contexts.load(run.getCaseId()), List.of());
-      var result = engine.execute(state, prompt, step -> recordProgress(runId, step));
+      var result =
+          engine.execute(
+              state,
+              prompt,
+              step -> {
+                recordStepTime(stepTimings, step);
+                recordProgress(runId, step);
+              });
       // 완료 서비스의 트랜잭션이 커밋된 뒤 finally에서 최종 상태를 알립니다.
       publishProgress(runId, OrchestratorProgressStage.FINALIZING);
       completion.complete(runId, result, states.getSteps(runId));
+      outcome = "finished";
       log.info(
           "Run 완료 처리 종료. runId={}, caseId={}, nextAction={}, elapsedMs={}",
           runId,
@@ -75,15 +109,54 @@ public class OrchestratorRunWorker {
           result.getNextAction(),
           (System.nanoTime() - startedAt) / 1_000_000);
     } catch (OrchestratorRunCancelledException exception) {
+      outcome = "cancelled";
       log.info("이미 실행 상태를 벗어난 Run 작업 중단. runId={}", runId);
     } catch (Exception exception) {
       recordFailure(runId, exception);
     } finally {
+      for (var timing : stepTimings.values()) {
+        recordAgentTime(timing, "interrupted");
+      }
+      meterRegistry
+          .timer("gre.orchestrator.run.duration", "phase", "execution", "outcome", outcome)
+          .record(System.nanoTime() - startedAt, TimeUnit.NANOSECONDS);
+      var finishedAt = Instant.now();
+      if (createdAt != null && !finishedAt.isBefore(createdAt)) {
+        meterRegistry
+            .timer("gre.orchestrator.run.duration", "phase", "total", "outcome", outcome)
+            .record(Duration.between(createdAt, finishedAt));
+      }
       // 메모리를 비운 뒤 구독자는 DB에 저장된 단계와 최종 상태를 조회합니다.
       states.remove(runId);
       events.publish(runId);
     }
   }
+
+  private void recordStepTime(Map<String, StepTiming> timings, AgentStepResult step) {
+    var agent = step.getAgentOrTool();
+    if (agent == null || !MEASURED_AGENTS.contains(agent)) {
+      return;
+    }
+    switch (step.getStatus()) {
+      case "PROCESSING" ->
+          timings.putIfAbsent(step.getStepId(), new StepTiming(agent, System.nanoTime()));
+      case "COMPLETED", "FAILED", "CANCELLED" -> {
+        var timing = timings.remove(step.getStepId());
+        if (timing != null) {
+          recordAgentTime(timing, step.getStatus().toLowerCase(Locale.ROOT));
+        }
+      }
+      default -> {}
+    }
+  }
+
+  private void recordAgentTime(StepTiming timing, String outcome) {
+    meterRegistry
+        .timer("gre.orchestrator.agent.duration", "agent", timing.agent(), "outcome", outcome)
+        .record(System.nanoTime() - timing.startedAt(), TimeUnit.NANOSECONDS);
+  }
+
+  private record StepTiming(String agent, long startedAt) {}
 
   /** 단계 스냅샷을 DB에 저장한 뒤 알립니다. 저장 실패는 실행 오류로 전달합니다. */
   private void recordProgress(long runId, AgentStepResult step) {

@@ -16,6 +16,8 @@ import com.teamrefund.gre.service.orchestrator.context.OrchestratorContextServic
 import com.teamrefund.gre.service.orchestrator.context.OrchestratorStateService;
 import com.teamrefund.gre.service.orchestrator.event.OrchestratorEventService;
 import com.teamrefund.gre.service.orchestrator.run.OrchestratorCompletionService;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Instant;
 import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,9 +37,17 @@ class OrchestratorRunWorkerTest {
   private final OrchestratorCompletionService completion =
       mock(OrchestratorCompletionService.class);
   private final OrchestratorStateService states = new OrchestratorStateService();
+  private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
   private final OrchestratorRunWorker worker =
       new OrchestratorRunWorker(
-          runs, engines, events, contexts, completion, states, JsonMapper.builder().build());
+          runs,
+          engines,
+          events,
+          contexts,
+          completion,
+          states,
+          JsonMapper.builder().build(),
+          metrics);
 
   @BeforeEach
   void prepare() {
@@ -45,6 +55,7 @@ class OrchestratorRunWorkerTest {
     var run = new OrchestratorRun();
     run.setId(11L);
     run.setCaseId(7L);
+    run.setCreatedAt(Instant.now().minusSeconds(1));
     run.setTriggerType("CASE_CREATED");
     run.setOrchestratorRunsStatus("PROCESSING");
     when(runs.findById(11)).thenReturn(run);
@@ -127,6 +138,27 @@ class OrchestratorRunWorkerTest {
                     snapshot.contains("\"stepId\":\"email-draft\"")
                         && !snapshot.contains("\"status\":\"PROCESSING\"")));
     verifyNoInteractions(completion);
+    assertThat(
+            metrics
+                .get("gre.orchestrator.agent.duration")
+                .tags("agent", "EMAIL_DRAFT", "outcome", "interrupted")
+                .timer()
+                .count())
+        .isEqualTo(1);
+    assertThat(
+            metrics
+                .get("gre.orchestrator.run.duration")
+                .tags("phase", "queue", "outcome", "started")
+                .timer()
+                .count())
+        .isEqualTo(1);
+    assertThat(
+            metrics
+                .get("gre.orchestrator.run.duration")
+                .tags("phase", "total", "outcome", "failed")
+                .timer()
+                .count())
+        .isEqualTo(1);
   }
 
   @Test
