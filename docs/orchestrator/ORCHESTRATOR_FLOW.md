@@ -1,351 +1,393 @@
-# 지휘자 실행 흐름과 서비스 메서드
+# GRE 오케스트레이터 AI 실행 흐름
 
-현재 작업 코드 기준 문서입니다. 아직 적용하지 않은 Advisor 확장안과 현재 동작을 구분합니다.
+GRE는 사건의 현재 상태와 확보한 자료를 읽고, 검토가 얼마나 진행됐는지 파악해 다음 행동을 정합니다. 검토 도중에는 화면에 진행 상황을 전달하고, 검토가 끝나면 사용자가 할 일이나 기다려야 할 상태를 저장합니다.
 
-## 1. 전체 구조
+사건 상태는 대응이 어느 단계에 있는지 나타냅니다. Run 상태는 그 사건에 대해 요청한 분석 한 건이 대기 중인지, 실행 중인지, 종료됐는지를 나타냅니다. 예를 들어 분석 Run이 완료되면 사건은 추가 정보 입력이나 이메일 승인 대기 단계로 넘어갈 수 있습니다.
 
-지휘자는 하나의 Run에서 사건 자료를 검토하고 정책 도구를 호출한 뒤 다음 행동을 결정합니다.
-HTTP 요청은 Run 접수 후 반환하고, 실제 실행은 기본 `applicationTaskExecutor`가 담당합니다.
-같은 Run 안에서는 모델 요청과 도구 호출을 순서대로 처리합니다.
+아래 구현 세부 사항은 백엔드 원격 `main`의 `d23ccb8` 기준입니다.
 
-```text
-사건 등록 / 요구사항 수정 / 추가 질문 답변
-  → OrchestratorRunService.enqueue()
-  → 트랜잭션 커밋
-  → OrchestratorDispatchService.dispatchCommitted()
-  → applicationTaskExecutor
-  → OrchestratorRunWorker.execute()
-  → DefaultOrchestratorEngine.execute()
-  → OrchestratorDecisionAgent.decide()
-      → Responses API 요청
-      → 모델이 요청한 review_case / review_policy 실행
-      → 도구 결과를 포함해 Responses API에 후속 요청
-      → 최종 OrchestratorDecision 반환
-  → 서비스에서 최종 검증
-  → OrchestratorCompletionService.complete()
-  → 최종 상태 SSE 전달
-```
+## 전체 실행 흐름
 
-각 파일의 기본 경로는 `src/main/java/com/teamrefund/gre/`입니다.
+1. **분석을 요청합니다.** 사용자가 사건을 등록하거나, 추가 질문에 답하거나, 판매자 회신 분석을 요청하면 새 분석을 접수합니다.
+2. **현재 사건 정보를 읽습니다.** 분석을 시작할 때 사용자의 요청과 답변, 확보한 자료, 판매자와 주고받은 내용을 확인합니다.
+3. **사건의 진행도를 파악하고 다음 행동을 판단합니다.** 오케스트레이터 AI는 필요한 경우 사건 기록, 사진, 판매처 정책을 검토해 어떤 조치가 필요한지 제안합니다.
+4. **판단을 확인하고 후속 조치를 남깁니다.** 최신 사건 정보와 검토 근거를 확인한 뒤, 추가 질문을 남기거나 이메일 초안을 만들어 사용자 승인을 기다립니다. 상황에 따라 판매자 답변이나 환불 여부를 확인할 때까지 기다립니다.
+5. **분석하는 동안 화면에 진행 상황을 보여줍니다.** 분석이 끝나면 결과와 다음에 할 일을 보여줍니다. 사용자가 추가로 답하거나 판매자 회신 분석을 요청하면 최신 정보를 바탕으로 다시 검토합니다.
 
-지휘자 서비스는 기능별 하위 패키지로 구성합니다. 테스트도 같은 패키지 구조를 따릅니다.
+### 사건 상태
 
-```text
-service/orchestrator/
-├── execution/   실행 지휘·실행기 제출·Worker·상태 및 판단 검증
-│   ├── DefaultOrchestratorEngine
-│   ├── OrchestratorDispatchService
-│   ├── OrchestratorRunWorker
-│   └── OrchestratorValidationService
-├── run/         Run 등록·재실행·조회·완료 저장·등록 이벤트
-│   ├── OrchestratorRunService
-│   ├── OrchestratorRunQueryService
-│   ├── OrchestratorCompletionService
-│   └── OrchestratorRunQueuedEvent
-├── context/     사건 컨텍스트·소유자 조회·메모리 단계 상태
-│   ├── OrchestratorContextService
-│   └── OrchestratorStateService
-├── policy/      정책 검토 연결·결과 저장 트랜잭션
-│   ├── OrchestratorPolicyService
-│   └── OrchestratorPolicyPersistenceService
-└── event/       SSE 구독·전송·연결 유지
-    └── OrchestratorEventService
-```
+사건 상태는 환불 요청을 처리하는 전체 과정에서 현재 어느 단계에 있는지 보여줍니다. 같은 사건에서 여러 번 분석을 실행할 수 있으며, 분석 하나의 완료 후에도 사건은 승인이나 환불 확인을 기다릴 수 있습니다.
 
-## 2. 요청 접수와 Run 등록
-
-| 시작 업무 | 실제 서비스 메서드 | 처리 내용 |
+| 화면 표시 | 저장된 상태 | 의미 |
 | --- | --- | --- |
-| 사건 최초 등록 | `CaseRegistrationService.registerCase()` | 사건·최초 요구사항 이력을 저장하고 `CASE_CREATED` Run 등록, 사건을 `ANALYZING`으로 변경 |
-| 요구사항 수정 | `CaseRequirementService.submitRequirementUpdate()` | 변경 내용을 저장하고 `USER_INFO_UPDATED` Run 등록 |
-| 추가 질문 답변 | `CaseInteractionService.answer()` | 답변·증빙 연결을 검증하고 저장한 뒤 `USER_INFO_UPDATED` Run 등록 |
-| 공통 Run 등록 | `OrchestratorRunService.enqueue()` | `PENDING` Run 저장, 이전 활성 Run과 미응답 질문 취소, 실행 이벤트 발행 |
+| 등록됨 | `REGISTERED` | 사건이 접수됐습니다. |
+| 분석 중 | `ANALYZING` | 사건을 분석하는 단계입니다. 개별 분석의 대기·진행·실패 여부는 Run 상태에서 확인합니다. |
+| 추가 정보 입력 대기 | `NEED_USER_INFO` | 검토에 필요한 사용자 답변이나 증빙을 기다립니다. |
+| 승인 대기 | `WAITING_APPROVAL` | 사용자가 이메일 초안을 검토하고 승인할 차례입니다. |
+| 발송 대기 | `WAITING_SEND` | 승인된 이메일을 발송할 차례입니다. |
+| 대응 중 | `IN_PROGRESS` | 판매자와의 대응을 이어가는 단계입니다. 발송 후 회신을 기다리는 경우도 여기에 해당합니다. |
+| 환불 확인 대기 | `WAITING_REFUND` | 실제로 환불이 반영됐는지 사용자 확인이 필요합니다. |
+| 해결됨 | `RESOLVED` | 사용자가 환불 완료를 확인했습니다. |
+| 종료 | `CLOSED` | 사용자가 해결된 사건을 종료했습니다. |
 
-접수 응답과 AI 완료는 별개입니다. 비동기 접수 API는 202와 식별자를 반환하고,
-프론트는 반환된 `runId`로 상태를 조회하거나 SSE를 구독합니다.
+예를 들어 이메일 초안 생성이 끝나면 Run은 **완료**, 사건은 **승인 대기**로 표시됩니다. 상태가 바뀌는 조건은 [사건 상태 전이](#사건-상태-전이)에서 확인할 수 있습니다. [화면 상태 표시 정의](../../../gre-frontend/features/cases/caseDisplay.js)
 
-`enqueue()`는 새 Run 저장에 성공했을 때 같은 사건의 다른 `PENDING`·`PROCESSING` Run을
-`CANCELLED`로 바꿉니다. 중복 트리거로 새 Run이 삽입되지 않으면 null을 반환합니다.
-답변 서비스 등 호출 측은 기존 트리거 조회를 통해 중복 요청을 처리합니다.
+### 사건 상태 전이
 
-## 3. 커밋 이후 비동기 실행
+분석 결과와 사용자 행동으로 이어지는 주요 전이입니다. 각 상태에 적용되는 구체적인 조건은 아래 표에 정리했습니다.
 
-소스: [OrchestratorDispatchService.java](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/OrchestratorDispatchService.java)
-
-| 메서드 | 책임 |
-| --- | --- |
-| `dispatchCommitted()` | 커밋 이후 취소된 Run의 SSE 알림을 보내고 새 Run 실행 요청 |
-| `dispatch()` | 실행기에 작업 제출. 메모리의 `submittedRunIds`로 대기 작업까지 중복 제출 방지 |
-| `recover()` | 서버 기동 시 중단된 실행을 복구하고 대기 Run 제출 시작 |
-| `dispatchPending()` | 3초마다 DB의 `PENDING` Run을 조회해 누락·거절된 제출 재시도 |
-
-별도 메시지 브로커를 쓰는 구조는 아닙니다. DB가 실행 대기 상태를 보관하고,
-TaskExecutor가 실제 Java 작업을 실행합니다. 최종 실행 선점은 DB에서 처리합니다.
-단일 서버 기준이며, `FAILED` Run을 자동 재실행하지 않습니다.
-
-## 4. Worker의 실행 수명 관리
-
-소스: [OrchestratorRunWorker.java](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/OrchestratorRunWorker.java)
-
-`execute(runId)`는 다음 순서로 동작합니다.
-
-1. `OrchestratorRunDao.claimPending()`으로 `PENDING → PROCESSING` 선점. 선점 실패 시 종료.
-2. `OrchestratorStateService.start()`로 메모리 진행 상태 준비 후 SSE 알림.
-3. `prompts/orchestrator.txt` 읽기.
-4. `OrchestratorContextService.load()`로 사건의 현재 DB 정보를 읽어 `OrchestratorState` 구성.
-5. `DefaultOrchestratorEngine.execute()` 호출. 진행 콜백으로 `recordProgress()` 전달.
-6. 엔진 성공 시 `OrchestratorCompletionService.complete()` 호출.
-7. 취소는 정상 중단으로 처리. 그 외 예외는 `recordFailure()`에서 실패 상태 기록.
-8. `finally`에서 메모리 상태 제거 후 DB의 최종 상태를 SSE로 전달.
-
-`recordProgress()`는 취소 확인 → 메모리 단계 갱신 → DB 스냅샷 저장 → SSE 알림 순서입니다.
-DB 저장에 실패하면 진행 중인 실행으로 예외를 전파합니다.
-
-## 5. 사건 상태 객체 구성
-
-`OrchestratorContextService.load(caseId)`는 읽기 전용 트랜잭션에서 다음 값을 조회합니다.
-
-- 사건 유형·판매자·구매 사이트·주문 정보·원화 정수 금액
-- 최신 요구사항. 없으면 최초 등록 요구사항
-- 답변된 사용자 질문의 응답과 출처 ID
-- 연결된 증빙 ID와 이메일 ID
-
-처음부터 이메일 본문과 파일 원문 전체를 지휘자에게 보내지는 않습니다.
-사건 검토 도구가 필요한 상세 자료를 별도로 조회합니다.
-새 Run은 현재 DB로 상태 객체를 다시 만들며, 이전 Run의 분석 결과를 이어받아 재개하지 않습니다.
-
-## 6. 엔진의 역할과 서버 컨텍스트
-
-소스: [DefaultOrchestratorEngine.java](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/DefaultOrchestratorEngine.java)
-
-`execute()`는 `validateState()`와 소유자 확인 후 지휘자 단계를 `PROCESSING`으로 기록하고,
-`createToolContext()`에서 도구 실행에 필요한 서버 정보를 주입합니다.
-
-| 컨텍스트 | 용도 |
-| --- | --- |
-| `loginId` | 사건 자료 접근 권한 확인 |
-| `AgentExecutionContext` | 현재 Run·사건·단계 식별 |
-| `CHECK_CANCELLATION` | `OrchestratorRunService.throwIfCancelled()` 실행 |
-| 진행 콜백 | 단계 저장과 SSE 알림 |
-| 사건 검토 결과 콜백 | 현재 상태에 결과 반영 후 사건 일치 검증 |
-| `OrchestratorState` | 정책 도구가 현재 사건 검토 결과를 읽고 정책 결과 반영 |
-
-사용자·Run·사건 범위를 모델의 도구 인수로 결정하지 않습니다.
-사건 검토 결과가 갱신되면 이전 입력으로 만든 정책 결과는 현재 상태에서 제거합니다.
-
-## 7. 지휘자 모델과 도구 실행 루프
-
-소스: [OrchestratorDecisionAgent.java](../../src/main/java/com/teamrefund/gre/ai/orchestrator/OrchestratorDecisionAgent.java)
-
-`decide()`는 상태 객체를 첫 사용자 입력으로 만들고, 최대 8라운드 동안 다음 과정을 반복합니다.
-
-1. 취소 확인.
-2. `requestResponse()`에서 Responses API 요청.
-3. 취소 재확인 후 `requireCompletedOutput()`에서 응답 완료 여부 확인.
-4. 반환된 output 전체를 대화 입력에 순서대로 추가.
-5. `executeTools()`에서 `function_call`을 찾아 등록된 도구를 순차 실행.
-6. 도구 반환값을 해당 `call_id`의 `function_call_output`으로 추가하고 다음 라운드 진행.
-7. 도구 호출이 없으면 `readDecision()`에서 `output_text`를 모아 최종 판단 객체로 변환.
-
-응답은 `Map<String, Object>`, output과 content 항목은 `List<Map<String, Object>>`로 처리합니다.
-최종 JSON은 `BeanOutputConverter<OrchestratorDecision>`로 변환합니다.
-
-`requestResponse()`의 주요 설정은 다음과 같습니다.
-
-| 설정 | 의미 |
-| --- | --- |
-| `instructions` | 지휘자 프롬프트와 판단 객체 출력 형식 |
-| `reasoning.effort` | 환경변수로 지정한 추론 수준 |
-| `parallel_tool_calls=false` | 병렬 도구 호출 비활성화 |
-| `store=false` | API 응답 저장 비활성화 |
-| `include=reasoning.encrypted_content` | 후속 요청에서 추론 정보를 이어 전달하기 위한 암호화된 값 수신 |
-
-`OrchestratorResponsesClient.create()`는 OpenAI SDK의 `client.responses().create()`를 호출합니다.
-요청별 타임아웃은 2분이고, SDK의 일시 오류 재시도는 최대 2회입니다.
-현재 지휘자는 Spring AI `ChatClient`·Advisor 체인을 사용하지 않습니다.
-
-## 8. 사건 검토 도구
-
-```text
-CaseReviewTools.reviewCase()
-  → CaseReviewService.review()
-  → CaseReviewSourceService.load()
-  → CaseReviewAgent.review()
-  → CaseReviewValidationService.validateResult()
-  → 도구 반환 및 현재 OrchestratorState에 결과 반영
+```mermaid
+stateDiagram-v2
+    direction TB
+    state "분석 중" as Analyzing
+    state "추가 정보 대기" as NeedInfo
+    state "초안 승인 대기" as Approval
+    state "메일 발송 대기" as Send
+    state "사건 대응 중" as Active
+    state "환불 확인 대기" as Refund
+    state "환불 확인 완료" as Resolved
+    state "사건 종료" as Closed
+    [*] --> Analyzing : 사건 등록
+    Analyzing --> NeedInfo : 추가 질문
+    NeedInfo --> Analyzing : 답변 제출
+    Analyzing --> Approval : 초안 저장 또는 승인 대기
+    Approval --> Send : 초안 승인
+    Send --> Approval : 승인 취소 또는 초안 수정
+    Send --> Active : 발송 결과 저장
+    Analyzing --> Active : 검토 종료 또는 회신 대기
+    Analyzing --> Refund : 환불 여부 확인 요청
+    Active --> Analyzing : 회신 분석
+    Refund --> Analyzing : 수동 회신 분석
+    Active --> Resolved : 환불 확인
+    Refund --> Resolved : 환불 확인
+    Resolved --> Closed : 사용자 종료
 ```
 
-- `CaseReviewSourceService.load()`는 사용자·Run·사건 소유권을 확인하고 이메일·증빙 설명·답변 자료를 조회합니다.
-- `CaseReviewService.review()`는 입력 크기를 제한하고 진행 상태를 전달합니다. LLM 호출 중 DB 트랜잭션을 유지하지 않습니다.
-- `CaseReviewAgent.review()`는 `prompts/case-review.txt`와 조회 자료를 ChatClient에 전달합니다.
-- `StructuredOutputValidationAdvisor`가 JSON 형식·스키마 오류를 최대 한 번 교정 요청합니다.
-- 정상 응답의 `safeErrorCode: null`은 검증 스키마에서 허용합니다.
-- 서비스가 사건 ID·상태·필수 필드·자료 ID·사실 출처를 최종 검증합니다.
-- 별도의 수동 교정 메서드와 오류 코드 전달용 모델 오버로드는 제거했습니다.
-- 모델이 사실에 `verified=true`를 주더라도 서비스는 false로 바꿉니다. 모델 인용만으로 객관적 검증을 인정하지 않습니다.
+[편집 가능한 사건 상태 전이도](ORCHESTRATOR_CASE_STATE_TRANSITIONS.drawio)
 
-복구되지 않은 모델·결과 오류는 안전한 `FAILED / CASE_REVIEW_FAILED` 결과로 반환합니다.
-자료 조회의 소유권 오류와 진행 콜백의 저장 오류는 이 실패 결과로 숨기지 않고 상위로 전달합니다.
+## 분석 Run 상태
 
-## 9. 정책 검토 도구
+| 화면에서 읽는 상태 | 저장된 상태 | 의미 |
+| --- | --- | --- |
+| 대기 중 | `PENDING` | 분석 요청이 접수됐고 실행을 기다립니다. |
+| 진행 중 | `PROCESSING` | 분석이 시작됐으며, 화면에서 현재 작업의 진행 메시지를 볼 수 있습니다. |
+| 완료 | `COMPLETED` | 검토 결과와 후속 조치가 저장됐습니다. 화면에서 갱신된 사건 상태를 확인할 수 있습니다. |
+| 실패 | `FAILED` | 실행 중 오류가 기록됐습니다. 조건을 충족하면 분석을 다시 요청할 수 있습니다. |
+| 취소됨 | `CANCELLED` | 대기 중이거나 진행 중이던 분석이 새 요청으로 대체됐습니다. |
 
-```text
-PolicyReviewTools.reviewPolicy()
-  → OrchestratorPolicyService.review()
-  → PolicyReviewAgent.reviewPolicy()
-  → OrchestratorPolicyPersistenceService.save()
-  → PolicyReviewAgent.saveReviewResult()
-  → 현재 OrchestratorState에 정책 결과 반영
+### 분석 Run 상태 전이
+
+```mermaid
+stateDiagram-v2
+    direction TB
+    state "대기 중" as Pending
+    state "분석 중" as Processing
+    state "완료" as Completed
+    state "실패" as Failed
+    state "취소" as Cancelled
+    [*] --> Pending : 새 분석 접수
+    Pending --> Processing : 워커가 분석 시작
+    Pending --> Cancelled : 새 분석으로 대체
+    Processing --> Cancelled : 새 분석으로 대체
+    Processing --> Completed : 판단 결과 저장
+    Processing --> Failed : 실행 오류 저장
+    Processing --> Pending : 서버 기동 시 복구
 ```
 
-`OrchestratorPolicyService.review()`는 성공한 사건 검토 결과가 있는지 확인하고 이를 정책 입력으로 사용합니다.
-현재 지원 대상은 eBay입니다. 지원하지 않는 사이트는 `NOT_ASSESSED`로 반환합니다.
-실제 모델 검토 후 별도 저장 서비스가 짧은 트랜잭션에서 사건 → Run 순서로 잠그고,
-현재 Run이 `PROCESSING`인지 확인한 뒤 정책 결과를 저장합니다.
+[편집 가능한 분석 Run 상태 전이도](ORCHESTRATOR_RUN_STATE_TRANSITIONS.drawio)
 
-같은 상태 객체에 정책 결과가 이미 있으면 `PolicyReviewTools.reviewPolicy()`는 이를 반환합니다.
-`FAILED` 결과도 같은 도구를 반복 실행하지 않습니다.
-정책 결과는 최종 Run 완료 전에 별도 트랜잭션으로 저장될 수 있습니다.
+| 이전 상태 | 계기 | 다음 상태 |
+| --- | --- | --- |
+| 새 Run | 분석 또는 재실행 접수 | `PENDING` · 대기 중 |
+| `PENDING` | 워커가 DB에서 실행 선점 | `PROCESSING` · 분석 중 |
+| `PROCESSING` | 판단 결과와 후속 조치 저장 성공 | `COMPLETED` · 분석 완료 |
+| `PROCESSING` | 실행 오류 저장 | `FAILED` · 분석 실패 |
+| `PENDING`, `PROCESSING` | 같은 사건에서 새 Run이 이전 Run을 대체 | `CANCELLED` · 분석 취소 |
+| `PROCESSING` | 서버 기동 시 중단된 실행 복구 | `PENDING` · 같은 Run을 처음부터 실행 |
 
-## 10. 최종 판단 검증과 완료 저장
+재실행 요청이 접수되면 새 ID의 Run이 `PENDING`으로 시작합니다. 복구는 기존 ID를 사용합니다. [Run 상태 SQL](../../src/main/resources/mybatis/mapper/orchestrator/OrchestratorRunDao.xml)
 
-모델 반환 후 `DefaultOrchestratorEngine.execute()`가 수행하는 작업입니다.
+### 분석이 실패했을 때 기록되는 상태
 
-1. 사건 검토가 실패했으면 `CASE_REVIEW_FAILED` 예외 발생.
-2. `DRAFT_EMAIL` 이외 행동의 `draftPurpose`는 null로 정리.
-3. `OrchestratorValidationService.validateDecision()`으로 행동·판단 근거·증빙 ID·질문 개수 검증.
-4. 정책 실패이면 `POLICY_REVIEW_FAILED` 예외 발생.
-5. `FINISH_RUN`이면 실제 사건 검토와 정책 검토 결과가 존재하는지 확인.
-6. 상태에 판단과 추가 질문을 반영하고 지휘자 단계를 완료로 기록.
-7. `createResult()`에서 판단과 실제 하위 검토 결과를 직렬화.
+실행 오류가 발생하면 워커는 오류를 분류하고, 실행 중이던 단계와 오케스트레이터 단계에 `FAILED`를 기록해 단계 스냅샷을 구성합니다. DB에는 여전히 `PROCESSING`인 Run의 상태를 `FAILED`로 바꾸고 오류 코드와 종료 시각을 저장합니다. 이미 취소된 Run에는 이 갱신이 적용되지 않습니다.
 
-`OrchestratorCompletionService.complete()`는 별도 트랜잭션에서 사건 → Run 순서로 잠급니다.
-Run이 더 이상 `PROCESSING`이 아니면 결과를 반영하지 않습니다.
-`REQUEST_USER_INFO`이면 질문 하나의 필드와 선택지를 검증하고 `case_interactions`에 저장합니다.
-사건 상태를 `NEED_USER_INFO`로 바꾸고 상태 이력을 남깁니다.
-마지막으로 단계·판단·검토 결과·질문 스냅샷을 저장하면서 Run을 `COMPLETED`로 바꿉니다.
+실패 처리가 바꾸는 상태는 **분석 Run과 그 내부 단계**입니다. 예를 들어 사건이 `ANALYZING`일 때 분석 오류가 발생하면, 이 처리 경로에서는 사건 상태가 `ANALYZING`으로 유지되고 해당 Run은 `FAILED`가 됩니다. SSE 구독 화면은 최종 Run 상태와 화면에 노출할 오류 코드를 받습니다.
 
-저장하는 `result_data`의 기본 구조는 다음과 같습니다.
+실패한 최신 Run의 오류 코드가 재실행을 허용하고 사건 상태 등 접수 조건을 충족하면, 사용자는 새 Run을 요청할 수 있습니다. 새 Run은 현재 사건 자료를 다시 읽고 검토를 시작합니다.
 
-```json
-{
-  "steps": [],
-  "result": {
-    "decision": {},
-    "caseReviewResult": {},
-    "policyReviewResult": {}
-  },
-  "requiredInformation": []
-}
+관련 구현: [OrchestratorRunWorker](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/OrchestratorRunWorker.java), [OrchestratorRunService](../../src/main/java/com/teamrefund/gre/service/orchestrator/run/OrchestratorRunService.java).
+
+## 1. 사건의 변화에 따라 분석 시작하기
+
+사건을 접수하거나 사용자의 답변이나 판매자 회신 등 새로운 정보가 들어오면 그 시점의 사건을 다시 검토합니다. 서버는 분석 요청을 먼저 기록하고, 실행 가능한 시점에 워커에 맡깁니다.
+
+| 시작 경로 | 트리거 | 구현 |
+| --- | --- | --- |
+| 사건 등록 | `CASE_CREATED` | [CaseRegistrationService](../../src/main/java/com/teamrefund/gre/service/cases/CaseRegistrationService.java) |
+| 추가 질문 답변 | `USER_INFO_UPDATED` | [CaseInteractionService](../../src/main/java/com/teamrefund/gre/service/cases/CaseInteractionService.java) |
+| 동기화 또는 직접 선택한 판매자 회신 분석 | `EMAIL_RECEIVED` | [CaseReplySyncService](../../src/main/java/com/teamrefund/gre/service/cases/CaseReplySyncService.java), [CaseLifecycleService](../../src/main/java/com/teamrefund/gre/service/cases/CaseLifecycleService.java) |
+| 실행 재요청 | 원래 Run의 트리거 유형 | [OrchestratorRunService](../../src/main/java/com/teamrefund/gre/service/orchestrator/run/OrchestratorRunService.java) |
+
+1. 일반 등록은 `PENDING` Run을 저장하고 같은 사건의 이전 활성 Run과 미응답 질문을 취소합니다. 같은 트리거로 중복 삽입이 발생하면 호출 서비스가 처리합니다.
+2. 트랜잭션 커밋 후 디스패처가 작업을 실행기에 제출합니다. 디스패처는 서버 시작 시 실행을 복구하고, 주기적으로 `PENDING` Run을 조회해 제출합니다.
+3. 워커가 DB에서 `PENDING → PROCESSING`을 선점합니다. 프롬프트를 읽고 실행 시점의 사건 정보, 현재 요구사항, 사용자 답변, 증빙·이메일 식별자를 바탕으로 상태를 구성합니다.
+4. 엔진이 판단과 필요한 도구 작업을 수행합니다. 워커는 단계 진행을 저장하고 SSE로 전달합니다. 성공하면 완료 서비스에 결과를 넘기고, 실행 오류는 실패 상태로 기록합니다. 종료 시 메모리의 실행 상태를 정리합니다.
+
+구현: [OrchestratorRunService](../../src/main/java/com/teamrefund/gre/service/orchestrator/run/OrchestratorRunService.java), [OrchestratorDispatchService](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/OrchestratorDispatchService.java), [OrchestratorRunWorker](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/OrchestratorRunWorker.java), [OrchestratorContextService](../../src/main/java/com/teamrefund/gre/service/orchestrator/context/OrchestratorContextService.java).
+
+### 대기 중인 분석을 워커에 맡기는 과정
+
+1. Spring이 서비스 빈을 구성하고, 디스패처에 `applicationTaskExecutor`를 주입합니다. 디스패처는 `gre.orchestrator.enabled`가 `true`이거나 설정이 없을 때 활성화됩니다.
+2. `ApplicationReadyEvent`에서 엔진 빈을 확인합니다. 엔진이 있으면 중단된 실행을 복구하고 제출을 시작합니다. `FAILED` Run의 재실행은 별도 요청으로 접수합니다.
+3. Run 등록 트랜잭션이 커밋되면 `dispatchCommitted()`가 취소된 이전 Run의 상태를 발행하고, 준비된 디스패처가 새 Run을 제출합니다. 이 경로에서 제출이 누락되거나 거절되면 3초 고정 지연으로 실행되는 `dispatchPending()`이 DB에서 대기 Run을 최대 100개 조회합니다.
+4. 디스패처는 `submittedRunIds`에 Run ID를 넣어 실행기 대기열에 있는 작업까지 중복 제출을 막습니다. 실행기 제출이 거절되면 ID를 제거해 다음 조회에서 재시도할 수 있게 합니다.
+5. 실행기에 제출된 작업이 `worker.execute(runId)`를 호출합니다. DB의 `claimPending()`에서 정확히 한 행을 `PROCESSING`으로 바꾼 작업만 실행을 이어갑니다. 워커가 반환하면 제출 작업의 `finally`에서 ID를 제거합니다.
+
+## 2. 사건 상태를 읽고 다음 행동 판단하기
+
+현재 요구사항과 사용자 답변, 증빙 목록, 판매자 회신 상태를 바탕으로 사건의 진행도를 파악합니다. 자료만으로 판단하기 어려우면 사건 기록, 사진, 판매처 정책을 추가로 검토합니다. 검토 결과가 생길 때마다 판단에 반영해 다음 단계로 넘어갈 조건이 갖춰졌는지 확인합니다.
+
+### 분석에서 사용하는 상태 객체
+
+워커는 분석을 시작할 때 DB에서 사건 정보를 읽어 `CaseContext`를 만들고, 이를 해당 분석의 `OrchestratorState`에 담습니다. `CaseContext`는 **분석을 시작할 때 알고 있던 사건 정보**, `OrchestratorState`는 **이번 분석에서 지금까지 확인한 내용과 결과**를 담습니다. `CaseContext.caseStatus`는 사건의 업무 단계이고, 대기·진행·완료 같은 Run 실행 상태는 DB의 Run 행에서 관리합니다.
+
+![사건 정보와 판단](ORCHESTRATOR_STATE_OBJECTS.svg)
+
+![검토 결과와 이메일 초안](ORCHESTRATOR_STATE_RESULTS.svg)
+
+그림은 현재 분석 경로에서 쓰는 주요 객체 관계를 보여줍니다. 필드의 의미는 아래 표에서 확인할 수 있습니다. [편집 가능한 상태 객체 클래스 다이어그램](ORCHESTRATOR_STATE_OBJECTS.drawio)
+
+| 객체 | 주요 필드 | 담는 내용 |
+| --- | --- | --- |
+| `CaseContext` | `caseId`, `caseStatus`, `caseType` | 사건 식별자, 분석 시작 시점의 사건 상태와 유형 |
+| `CaseContext` | `merchantName`, `purchaseSite`, `orderNumber`, `purchasedAt`, `paymentAmountKrw` | 판매처와 구매 정보 |
+| `CaseContext` | `requestedResolution`, `verifiedFacts` | 사용자가 원하는 해결 내용과 답변에서 가져온 사실. 사실 항목에는 값, 출처 종류·ID와 확인 여부가 포함됩니다. |
+| `CaseContext` | `evidenceIds`, `relatedMessageIds` | 사건에 연결된 증빙과 이메일 ID. 상세 자료는 관련 도구가 조회합니다. |
+| `OrchestratorState` | `runId`, `triggerType`, `caseContext` | 분석 식별자와 시작 계기, 사건 정보 |
+| `OrchestratorState` | `awaitingSellerReply`, `unanalyzedPhotoIds` | 엔진이 분석 시작 시 확인한 회신 대기 여부와 추가로 분석할 사진 ID |
+| `OrchestratorState` | `steps`, `evidenceAnalysisResults`, `caseReviewResult`, `policyReviewResult` | 분석 중 갱신되는 단계와 사진·사건·정책 검토 결과 |
+| `OrchestratorState` | `decision`, `missingInformation`, `emailDraftResult` | 최종 판단과 추가 질문, 초안을 생성한 경우 그 결과 |
+| `OrchestratorState` | `reliefDocumentResult` | 피해구제 자료 결과를 담도록 정의된 필드. 현재 엔진 실행 경로에서는 값을 채우지 않습니다. |
+| `OrchestratorDecision` | `nextAction`, `reason`, `supportingEvidenceIds`, `requiredInformation`, `draftPurpose` | 모델이 제안한 행동과 근거, 인용 증빙, 추가 질문, 이메일 초안 작성 목적 |
+
+판단을 시작할 때는 현재 `OrchestratorState`를 모델 입력으로 구성합니다. 도구가 결과를 반환하면 실행 중인 객체에도 반영합니다. 예를 들어 사진 분석이 새로 성공하면 다시 검토할 수 있도록 기존 사건·정책 결과를 비웁니다. 진행 중에는 단계 스냅샷을 저장하고, 완료 시에는 단계·판단·검토 결과·추가 질문을 결과 스냅샷으로 구성합니다. 이메일 초안은 완료 처리에서 별도로 저장합니다. 화면은 진행 조회용 응답을 받습니다.
+
+관련 구현: [OrchestratorState](../../src/main/java/com/teamrefund/gre/ai/orchestrator/OrchestratorState.java), [CaseContext](../../src/main/java/com/teamrefund/gre/ai/orchestrator/CaseContext.java), [OrchestratorDecision](../../src/main/java/com/teamrefund/gre/ai/orchestrator/OrchestratorDecision.java), [OrchestratorContextService](../../src/main/java/com/teamrefund/gre/service/orchestrator/context/OrchestratorContextService.java).
+
+### 상태를 바탕으로 판단하는 과정
+
+`DefaultOrchestratorEngine.execute()`는 사건·Run 범위를 확인하고 현재 판매자 회신 대기 여부와 분석이 필요한 사진 ID를 조회합니다. 모델에 사건 상태를 전달하고, 도구에는 서버가 확인한 로그인 ID, Run·사건 범위, 진행 콜백과 취소 확인을 제공합니다.
+
+`OrchestratorDecisionAgent.decide()`는 Responses API 응답에서 도구 요청을 확인합니다. 한 응답에서 첫 도구 요청만 실행하며, 추가 요청에는 `ONE_TOOL_PER_ROUND`를 반환합니다. 모델 출력과 `call_id`별 도구 결과를 다음 요청의 입력에 누적합니다. 도구 요청이 없는 응답을 받으면 판단 JSON을 읽습니다.
+
+루프 상한은 `OrchestratorDecisionAgent.MAX_RESPONSE_ROUNDS`가 정합니다. 마지막 반복이거나 새 도구 실행이 없는 반복이 연속 두 번이면 도구 없이 최종 판단을 요청합니다. 이 제한은 `decide()` 호출마다 적용됩니다. 실제 Run의 모델 호출 수는 도구 사용, 재판단 분기와 SDK 재시도 여부에 따라 달라집니다.
+
+| 도구 | 실제 동작 |
+| --- | --- |
+| `review_case` | 사건의 이메일, 증빙 설명, 답변을 검토합니다. 엔진의 결과 콜백에서 사건 검토 결과를 상태에 반영하고 기존 정책 결과를 비웁니다. |
+| `analyze_evidence_image` | 요청된 증빙 ID에서 실행 가능한 사진을 골라 분석합니다. 이번 Run에서 성공한 사진의 결과는 재사용하고, 새 사진 분석이 성공하면 사건·정책 검토 결과를 비웁니다. |
+| `review_policy` | 성공한 사건 검토를 입력으로 정책을 검토합니다. 현재 상태에 정책 결과가 있으면 재사용합니다. 정책 검토 결과는 Run 완료 전에 별도 트랜잭션으로 저장될 수 있습니다. |
+
+첫 판단이 `REVIEW_POLICY`면 엔진이 사건·정책 도구를 직접 호출하고, 갱신된 상태로 한 번 더 판단을 요청합니다. 두 번째 판단도 `REVIEW_POLICY`이면 최종 검증에서 오류로 처리합니다.
+
+구현: [OrchestratorDecisionAgent](../../src/main/java/com/teamrefund/gre/ai/orchestrator/OrchestratorDecisionAgent.java), [DefaultOrchestratorEngine](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/DefaultOrchestratorEngine.java), [CaseReviewTools](../../src/main/java/com/teamrefund/gre/tool/review/CaseReviewTools.java), [ImageAnalysisTools](../../src/main/java/com/teamrefund/gre/tool/image/ImageAnalysisTools.java), [PolicyReviewTools](../../src/main/java/com/teamrefund/gre/tool/policy/PolicyReviewTools.java), [오케스트레이터 AI 프롬프트](../../src/main/resources/prompts/orchestrator.txt).
+
+## 3. 판단 결과를 검증하고 사건의 다음 단계 기록하기
+
+서버는 오케스트레이터 AI가 제안한 행동이 실제 검토 결과와 맞는지, 검토 중 사건 상태가 달라졌는지 확인합니다. 그 결과에 따라 사용자에게 질문하거나, 이메일 초안을 승인 대기로 두거나, 판매자 회신 또는 환불 확인을 기다립니다.
+
+서버는 모델의 행동, 판단 근거, 인용한 증빙 ID를 검증합니다. `DRAFT_EMAIL`은 실제 사건·정책 검토 결과와 유효한 작성 목적이 필요하고, `FINISH_RUN`에도 두 검토 결과가 필요합니다.
+
+초안 작성 전에 최신 회신 대기 상태를 다시 확인합니다. 여전히 회신 대기 중이면 `FOLLOW_UP` 목적, 정책 검토 결과, 최신 발송 메일을 검토했다는 기록이 있어야 후속 초안을 생성할 수 있습니다. 조건이 충족되지 않으면 `WAIT_FOR_SELLER_REPLY`로 전환합니다. 처음에 회신 대기 중이었고 검토 도중 대기가 해소되면 후속 초안 판단을 `FINISH_RUN`으로 바꿉니다.
+
+완료 서비스는 사건과 Run을 순서대로 잠그고, 사건과 Run이 여전히 결과를 받을 수 있는 상태인지 확인합니다.
+
+### 판단 결과에 따른 사건 상태 갱신
+
+| 최종 행동 | 다음 사건 상태 | 완료 시 확인·저장 |
+| --- | --- | --- |
+| `REQUEST_USER_INFO` | `NEED_USER_INFO` · 추가 정보 대기 | 질문 하나를 검증하고 저장합니다. |
+| `DRAFT_EMAIL` | `WAITING_APPROVAL` · 초안 승인 대기 | 초안의 사건과 수신자를 확인하고 초안 및 그 ID를 저장합니다. |
+| `WAIT_FOR_APPROVAL` | `WAITING_APPROVAL` · 초안 승인 대기 | 승인 대기 중인 초안이 있는지 확인합니다. |
+| `REQUEST_REFUND_CONFIRMATION` | `WAITING_REFUND` · 환불 확인 대기 | 상태 전환 조건을 충족할 때 적용합니다. |
+| `FINISH_RUN`, `WAIT_FOR_SELLER_REPLY`, `PREPARE_RELIEF_DOCUMENTS` | `IN_PROGRESS` · 사건 대응 중 | 상태 전환 조건을 충족할 때 적용합니다. |
+
+일반 상태 전환은 사건이 `ANALYZING`이거나 재실행인 경우에 적용되며, `WAIT_FOR_APPROVAL`은 별도로 적용됩니다. Run은 단계, 결과, 추가 질문을 스냅샷으로 저장하고 `COMPLETED`가 됩니다. 이메일 초안을 저장한 뒤 사용자가 승인하고 발송하는 과정은 [이메일 초안 승인과 발송 흐름](../email/EMAIL_SEND_FLOW.md)에서 확인할 수 있습니다.
+
+분석을 요청하는 계기와 분석 완료 후 사용자 행동으로 이어지는 주요 전이는 다음과 같습니다.
+
+| 이전 사건 상태 | 계기 | 다음 사건 상태 |
+| --- | --- | --- |
+| 신규 사건 또는 분석을 요청할 수 있는 사건 | 사건 등록 또는 추가 질문 답변 | `ANALYZING` |
+| `IN_PROGRESS`, 수동 분석의 경우 `WAITING_REFUND`도 포함 | 판매자 회신 분석을 새로 접수 | `ANALYZING` |
+| `WAITING_APPROVAL` | 이메일 초안 승인 | `WAITING_SEND` |
+| `WAITING_SEND` | 승인 취소 또는 승인된 초안 수정 | `WAITING_APPROVAL` |
+| `WAITING_SEND`, `WAITING_APPROVAL` | 발송 성공을 반영 | `IN_PROGRESS` |
+| `IN_PROGRESS`, `WAITING_REFUND` | 사용자가 실제 환불 완료 확인 | `RESOLVED` |
+| `IN_PROGRESS`, `WAITING_REFUND` | 사용자가 미환불 확인, 확인 메일 초안 작성 | `WAITING_APPROVAL` |
+| `RESOLVED` | 사용자가 사건 종료 | `CLOSED` |
+
+관련 구현: [CaseLifecycleService](../../src/main/java/com/teamrefund/gre/service/cases/CaseLifecycleService.java), [EmailDraftTransactionService](../../src/main/java/com/teamrefund/gre/service/email/EmailDraftTransactionService.java).
+
+구현: [OrchestratorValidationService](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/OrchestratorValidationService.java), [DefaultOrchestratorEngine](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/DefaultOrchestratorEngine.java), [OrchestratorCompletionService](../../src/main/java/com/teamrefund/gre/service/orchestrator/run/OrchestratorCompletionService.java).
+
+## 4. 화면에서 분석 진행도를 확인하고 연결 정리하기
+
+화면을 열면 서버에서 현재 분석 상태를 읽습니다. 분석이 진행 중이면 이후 변경 사항을 이어서 받고, 완료·실패·취소가 확인되면 마지막 상태를 화면에 반영하고 연결을 닫습니다. 연결이 끊기면 화면을 다시 조회해 진행 상태를 확인할 수 있습니다.
+
+화면은 `run-updated`의 Run 상태를 [분석 Run 상태 전이](#분석-run-상태-전이)에 따라 반영합니다. `run-progress`는 분석 중 어느 작업을 하고 있는지 보여주는 메시지입니다. 최종 Run 상태를 받은 뒤 화면을 갱신해 [사건 상태 전이](#사건-상태-전이)의 결과를 확인합니다.
+
+### 구독과 이벤트 전달
+
+```mermaid
+sequenceDiagram
+    participant B as 사건 화면
+    participant P as Next.js 프록시
+    participant S as SSE 서비스
+    participant R as Run 조회
+    participant W as 워커 또는 디스패처
+    B->>P: 분석 대기 또는 실행 중이면 EventSource 연결
+    P->>S: 세션 쿠키와 함께 SSE 구독 요청
+    S->>R: 조회 권한과 현재 Run 상태 확인
+    R-->>S: 현재 상태
+    Note over S: Run ID별 구독 등록
+    S-->>P: run-updated · 첫 상태
+    P-->>B: 첫 상태 반영
+    loop Run이 진행 중인 동안
+        W->>S: 진행 메시지 또는 상태 변경 발행
+        opt 상태 변경 알림
+            S->>R: 상태 다시 읽기
+            R-->>S: 현재 상태
+        end
+        S-->>P: run-progress 또는 run-updated
+        P-->>B: 작업 메시지 또는 상태 반영
+    end
+    W->>S: 완료·실패·취소 상태 발행
+    S->>R: 최종 상태 읽기
+    R-->>S: 종료 상태
+    S-->>P: run-updated · 최종 상태
+    P-->>B: 최종 상태 전달
+    Note over S: 구독 제거 후 emitter 완료
+    Note over B: EventSource 닫고 사건 화면 갱신
 ```
 
-하위 결과가 없으면 해당 키는 생략됩니다. 단계 진행 중에는 `steps` 스냅샷만 저장됩니다.
-Run 완료가 환불 사건 해결이나 이메일 작성·발송 완료를 의미하지는 않습니다.
+[편집 가능한 SSE 시퀀스 다이어그램](ORCHESTRATOR_SSE_SEQUENCE.drawio)
 
-## 11. SSE와 프론트 조회
+1. 화면의 `CaseRunEvents`는 초기 Run 상태가 `PENDING` 또는 `PROCESSING`일 때 `EventSource`를 엽니다. Next.js 프록시는 `JSESSIONID`와 요청 취소 신호를 백엔드에 전달하고 SSE 응답 본문을 스트리밍합니다.
+2. 백엔드 `GET /api/orchestrator-runs/{runId}/events`는 로그인 사용자에게 조회 권한이 있는지 확인합니다. 이후 `SseEmitter(0L)`를 Run ID별 구독 집합에 등록하고 `run-updated`로 현재 스냅샷을 즉시 전송합니다. 재접속도 현재 스냅샷부터 시작합니다. 단일 상태 조회에는 `GET /api/orchestrator-runs/{runId}`를 사용합니다.
+3. 워커는 실행 시작과 단계 저장 후 상태 갱신을 발행합니다. `run-updated`를 전송할 때 서버는 Run을 다시 조회합니다. `run-progress`는 진행 단계와 메시지를 전달합니다. 서버는 15초 고정 지연으로 `keepalive` 주석을 보냅니다.
+4. 초기 전송 이후의 이벤트는 구독별 대기열에 넣고 별도 전송 실행기에서 순서대로 처리합니다. 전송 실행기는 스레드 4개와 작업 대기열 64개를 사용하며, 구독별 대기 이벤트 한도는 32개입니다.
 
-| API | 연결 메서드 |
+### 연결 종료와 정리
+
+| 종료 계기 | 처리 흐름 |
 | --- | --- |
-| `GET /api/orchestrator-runs/{runId}` | `OrchestratorRunController.getRun()` → `OrchestratorRunQueryService.getRun()` |
-| `GET /api/orchestrator-runs/{runId}/events` | `OrchestratorRunController.streamEvents()` → `OrchestratorEventService.subscribe()` |
+| Run 완료 또는 실패 | 워커가 메모리 실행 상태를 정리하고 상태를 발행합니다. SSE 서비스는 `COMPLETED` 또는 `FAILED` 스냅샷을 보낸 뒤 구독을 제거하고 emitter를 완료합니다. |
+| 이전 Run 취소 | 새 Run 등록 트랜잭션이 커밋된 뒤 디스패처가 이전 Run 상태를 발행합니다. SSE 서비스는 `CANCELLED` 스냅샷을 보낸 뒤 emitter를 완료합니다. |
+| 구독 직후 조회한 Run이 이미 종료됨 | 최초 `run-updated`가 종료 스냅샷이므로 첫 전송 직후 구독을 정리합니다. |
+| 상태 조회 실패, 타임아웃 콜백, 대기열 초과, 전송 작업 제출 거절 | 서버가 연결을 닫고 구독을 제거합니다. 구독 대기열이 가득 차면 기존 대기 이벤트를 비우고 종료 작업을 넣습니다. |
+| 전송 중 예외 또는 emitter 오류·완료 콜백 | 서버가 구독을 제거하고 대기열을 비웁니다. 같은 Run에 남은 구독이 없으면 Run ID 항목도 제거합니다. |
+| 브라우저가 최종 상태 수신 또는 화면에서 이탈 | 최종 상태를 받으면 `EventSource.close()` 후 화면을 갱신합니다. 컴포넌트가 해제되거나 구독 조건이 바뀌어도 연결을 닫습니다. |
 
-`subscribe()`는 소유권 확인 후 현재 상태를 바로 보냅니다.
-`publish()`는 `run-updated` 이벤트로 현재 상태 스냅샷을 보내며,
-`COMPLETED`·`FAILED`·`CANCELLED`이면 해당 SSE 구독을 종료합니다.
-`heartbeat()`는 15초마다 keepalive 주석을 보내 연결을 유지합니다.
+브라우저에서 연결 오류가 나면 연결 끊김 상태를 표시하고 즉시 화면을 갱신한 뒤 4초마다 갱신합니다. `EventSource`가 다시 열리면 연결 끊김 상태를 해제하고 주기 갱신을 정리합니다. SSE 연결 수명과 워커 실행 수명은 독립적입니다. 화면을 닫아도 Run은 계속 실행됩니다.
 
-SSE 응답은 `runId`, `caseId`, `status`, `nextAction`, `steps`, `safeErrorCode`입니다.
-모델 토큰 스트리밍이 아니며, 단계 설명도 서버의 고정된 안전한 진행 문구입니다.
-추론 암호문·도구 호출 원문·모델 응답 원문은 SSE로 전달하지 않습니다.
-암호화된 추론 정보는 서버가 해독해 읽는 분석 결과가 아니라 다음 모델 요청에 이어 보내는 값입니다.
-재접속 시 과거 이벤트 전체를 재생하지 않고 현재 상태를 다시 전달합니다.
+구현: [OrchestratorRunController](../../src/main/java/com/teamrefund/gre/controller/orchestrator/OrchestratorRunController.java), [OrchestratorEventService](../../src/main/java/com/teamrefund/gre/service/orchestrator/event/OrchestratorEventService.java), [Next.js SSE 프록시](../../../gre-frontend/app/api/orchestrator-runs/%5BrunId%5D/events/route.js), [CaseRunEvents](../../../gre-frontend/features/cases/components/CaseRunEvents.js).
 
-## 12. 취소와 새 Run
+## 5. 이전 분석을 중단하거나 다시 요청하기
 
-요구사항 수정이나 답변으로 새 Run이 등록되면 이전 활성 Run을 취소하고 최신 DB 정보로 처음부터 실행합니다.
-프론트가 기존 작업 스레드의 상태 객체를 직접 수정하는 방식은 아닙니다.
+새 분석이 시작되면 이전 분석의 결과가 최신 사건 상태를 덮어쓰지 않도록 실행 상태를 확인합니다. 재실행은 최신 사건 정보를 다시 읽어 별도의 분석으로 처리합니다.
 
-- 지휘자 모델 요청 전후, 도구 실행 전후, 진행 저장 시 취소를 확인합니다.
-- `OrchestratorRunCancelledException`은 Worker에서 정상 중단으로 처리합니다.
-- Spring 도구 콜백이 취소 예외를 감싼 경우에도 원래 취소 예외를 꺼내 전달합니다.
-- 취소된 Run의 늦은 진행 저장·최종 완료·정책 저장은 상태 검사로 차단합니다.
-- 이미 진행 중인 외부 HTTP 요청을 강제로 끊지는 않습니다. 요청 반환 후 다음 확인 지점에서 종료합니다.
-- 이미 커밋된 정책 결과 등 이전 트랜잭션까지 일괄 롤백하지는 않습니다.
+- 취소 확인은 워커와 엔진의 진행 처리, 모델 요청 전후, 도구 실행 경계에서 수행합니다. 완료 저장에서도 현재 Run 상태를 확인합니다.
+- `POST /api/orchestrator-runs/{runId}/retry`는 사건의 최신 Run을 기준으로 새 Run을 등록합니다. 대상은 `PENDING`, `PROCESSING`, `COMPLETED`, 또는 재시도 가능한 오류가 기록된 `FAILED`입니다. 종료된 사건이거나 정산되지 않은 이메일 발송 시도가 있으면 요청을 거부합니다. 동일한 재실행이 이미 최신 Run이면 그 Run을 반환합니다. 재실행은 시작 시점의 사건 데이터를 다시 읽습니다.
 
-## 13. 현재 오류 처리와 미적용 범위
+구현: [OrchestratorRunController](../../src/main/java/com/teamrefund/gre/controller/orchestrator/OrchestratorRunController.java), [OrchestratorEventService](../../src/main/java/com/teamrefund/gre/service/orchestrator/event/OrchestratorEventService.java), [OrchestratorRunService](../../src/main/java/com/teamrefund/gre/service/orchestrator/run/OrchestratorRunService.java), [OrchestratorFailure](../../src/main/java/com/teamrefund/gre/exception/OrchestratorFailure.java).
 
-| 구간 | 현재 동작 |
+## 6. 동시에 요청이 들어올 때 상태를 일관되게 저장하기
+
+사용자 답변이나 판매자 회신이 들어오는 동안 기존 분석이 끝날 수 있습니다. 사건과 분석 결과를 함께 바꾸는 작업은 같은 사건에서 순서를 맞추고, 저장 직전에 그 분석이 여전히 실행 중인지 확인합니다. AI 호출을 기다리는 시간과 DB에 결과를 저장하는 트랜잭션은 분리됩니다.
+
+### 언제 어떤 행을 잠그는가
+
+| 작업 | 잠금과 확인 순서 | 트랜잭션에서 저장하는 내용 |
+| --- | --- | --- |
+| 기존 사건의 추가 질문 답변, 회신 분석 또는 분석 재요청 | 호출 서비스가 사건 행을 먼저 잠그고 현재 상태를 확인합니다. 이후 새 Run을 추가하고 이전 활성 Run 행을 조건부로 갱신합니다. | 등록이 성공하면 새 Run과 이전 Run 취소를 함께 반영합니다. 트리거가 중복되어 삽입하지 못하면 이전 Run 취소까지 진행하지 않습니다. |
+| 정책 검토 결과 저장 | 사건 행 → 해당 Run 행을 각각 `SELECT … FOR UPDATE`로 잠급니다. Run이 같은 사건에 속하고 `PROCESSING`인지 확인합니다. | 정책 검토 결과를 저장합니다. 이 저장은 Run 완료 처리와 별도의 트랜잭션입니다. |
+| 분석 완료 처리 | 사건 행 → 해당 Run 행을 잠급니다. Run이 `PROCESSING`이고 사건이 종료 또는 해결 상태에 들어가지 않았는지 확인합니다. | 해당하는 추가 질문 또는 이메일 초안, 사건 상태와 변경 이력, 최종 Run 상태와 결과를 한 트랜잭션에서 반영합니다. |
+
+예를 들어 새 요청이 먼저 사건을 잠그고 이전 Run의 취소를 커밋하면, 뒤이어 완료 처리를 시도한 워커는 `CANCELLED` 상태를 읽고 완료 결과를 저장하지 않습니다. 완료 처리가 먼저 커밋하면 이전 Run은 `COMPLETED`로 기록되고, 뒤이어 들어온 요청은 새 Run으로 처리됩니다.
+
+관련 구현: [사건 잠금 SQL](../../src/main/resources/mybatis/mapper/cases/CaseDao.xml), [Run 잠금과 취소 SQL](../../src/main/resources/mybatis/mapper/orchestrator/OrchestratorRunDao.xml), [정책 결과 저장](../../src/main/java/com/teamrefund/gre/service/orchestrator/policy/OrchestratorPolicyPersistenceService.java), [완료 결과 저장](../../src/main/java/com/teamrefund/gre/service/orchestrator/run/OrchestratorCompletionService.java).
+
+### 상태를 확인하며 갱신하는 방법
+
+Run을 실행하거나 진행 상황을 저장할 때는 SQL에서 기대하는 현재 상태를 함께 검사합니다. 워커는 갱신된 행 수로 결과를 확인합니다.
+
+| 갱신 | SQL이 요구하는 현재 상태 | 결과 |
+| --- | --- | --- |
+| 실행 선점 `claimPending()` | `PENDING` | 한 행을 `PROCESSING`으로 바꾼 워커만 분석을 시작합니다. |
+| 진행 저장 `updateProgress()` | `PROCESSING` | 단계 스냅샷을 갱신합니다. 갱신이 실패하면 워커가 현재 상태를 다시 읽어 실행 중단과 저장 오류를 구분합니다. |
+| 완료 저장 `markCompleted()` | `PROCESSING` | 다음 행동, 결과 스냅샷, 종료 시각을 저장하고 `COMPLETED`로 바꿉니다. 갱신이 한 행에 반영되지 않으면 완료 서비스가 예외를 내고 트랜잭션을 롤백합니다. |
+| 실패 저장 `markFailed()` | `PROCESSING` | 오류 코드, 종료 시각과 가능한 경우 단계 스냅샷을 저장하고 `FAILED`로 바꿉니다. 이미 상태가 바뀐 Run은 갱신 결과가 0행입니다. DB 저장 오류는 메모리에 보관한 뒤 5초 고정 지연으로 다시 시도합니다. |
+| 이전 Run 취소 `cancelOtherActiveRuns()` | 같은 사건의 다른 `PENDING` 또는 `PROCESSING` Run | 해당 Run을 `CANCELLED`로 바꿉니다. 등록 트랜잭션 커밋 후 취소 상태를 SSE로 알립니다. |
+
+사건 상태는 판단 결과나 사용자 행동에 따라 별도로 바뀝니다. 이메일 승인·발송 처리에서는 현재 사건 상태가 예상한 단계이고 해당 초안이 사건의 최신 초안인지 SQL에서 함께 검사합니다. 사건 상태가 실제로 바뀐 경우 변경 이력을 남깁니다.
+
+관련 구현: [Run 상태 SQL](../../src/main/resources/mybatis/mapper/orchestrator/OrchestratorRunDao.xml), [워커 진행·실패 처리](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/OrchestratorRunWorker.java), [이메일에 따른 사건 상태 변경](../../src/main/java/com/teamrefund/gre/service/email/EmailDraftTransactionService.java).
+
+## 7. 예외가 발생하면 어디서 처리하는가
+
+### 예외 처리 개요
+
+| 구분 | 어떤 경우인가 | 처리 방향 |
+| --- | --- | --- |
+| 재시도 가능한 예외 | 일시적인 모델 요청 오류가 발생했거나, 실패한 분석의 오류 코드가 재실행 허용 목록에 있습니다. | 오류가 발생한 범위에 따라 같은 요청이나 도구 작업을 다시 시도하거나, 사용자 요청으로 새 분석을 시작합니다. 실패 기록의 DB 저장 오류는 저장 작업만 다시 시도합니다. |
+| 일반 예외 | 도구에 잘못된 입력이 전달됐거나, 권한·사건 범위 검증을 통과하지 못했거나, 재시도 조건에 해당하지 않는 실행 오류가 발생했습니다. | 도구 오류는 모델에 검증 결과를 돌려줄 수 있습니다. 워커까지 전달된 실행 오류는 Run에 실패로 기록합니다. |
+| 실행 취소 | 새 분석이 시작되어 이전 Run이 대체되는 등 기존 Run이 취소됐습니다. | 작업을 중단하고, 화면에 취소 상태를 알립니다. |
+
+### 오류 분류와 재시도 판단 기준
+
+| 오류 코드 | 분류 기준 | 코드에서 확인하는 사례 |
+| --- | --- | --- |
+| `AI_REQUEST_FAILED` | 모델 API 호출 중 발생한 통신·서비스 예외를 서버가 분류한 코드 | SDK 입출력 예외, HTTP `408`, `409`, `429`, `5xx` 서비스 예외 |
+| `AI_RESPONSE_INVALID` | 모델 응답의 형식 또는 도구 호출 정보가 계약을 위반 | 응답 미완료, 출력 목록 누락, 판단 JSON 변환 실패, 도구 호출 ID 누락, 미등록 도구 요청, 최종 판단 단계에서 도구 요청 |
+| `AI_RESPONSE_INVALID` | 모델이 제안한 행동이나 근거가 현재 사건과 맞지 않음 | 다음 행동이나 판단 근거 누락, 다른 사건 증빙 인용, 필수 사건·정책 검토 누락, 유효하지 않은 이메일 초안 작성 목적 |
+| `AI_RESPONSE_INVALID` | 완료 저장 전에 확인한 후속 조치가 조건을 충족하지 못함 | 승인 대기 중인 초안 누락, 추가 정보 요청에 유효한 질문 하나가 없음, 생성된 초안의 사건 또는 수신자가 현재 사건과 불일치 |
+
+입력 자체가 잘못된 경우에는 아래와 같이 처리합니다.
+
+| 입력 오류 | 처리 |
 | --- | --- |
-| 지휘자 통신 오류 | SDK가 일시 오류를 최대 2회 재시도 |
-| 사건 검토 JSON 형식·스키마 오류 | Advisor가 최대 1회 교정 |
-| 사건 검토 출처·사건 불일치 | 서비스 검증 실패. 수동 교정 없이 실패 결과 반환 |
-| 지휘자 최종 JSON 변환·판단 규칙 오류 | `AI_RESPONSE_INVALID`로 실패 기록 후 사용자 재실행 허용 |
-| 도구 실행 오류 | 취소는 정상 중단, 그 외는 실패 전파 또는 도구의 안전한 실패 결과 |
-| 실행기 제출 거절 | `PENDING` 유지 후 주기적 재제출 |
-| 서버 중단 | 기동 복구 시 중단된 실행을 처음부터 재실행 |
+| 모델이 도구에 넘긴 인수가 잘못된 JSON이거나 JSON 객체가 아님 | 모델에 `INVALID_REQUEST`와 필드·사유(`INVALID_JSON` 또는 `JSON_OBJECT_REQUIRED`)를 반환합니다. 남은 재시도 횟수는 0으로 표시합니다. |
+| 서버가 구성한 상태에서 Run ID·사건 정보가 빠졌거나 다른 사건의 결과가 섞임 | 엔진 상태 검증에서 `IllegalArgumentException`이 발생하고 워커는 `ORCHESTRATOR_EXECUTION_FAILED`를 기록합니다. |
+| 모델 API가 HTTP `400`으로 요청을 거절함 | 발표에서는 GPT 통신 오류로 묶어 설명할 수 있습니다. 오케스트레이터 호출에서 별도 코드가 부여되지 않으면 실제 Run에는 일반 실행 오류인 `ORCHESTRATOR_EXECUTION_FAILED`가 기록되며, 이 코드로는 실패한 Run을 재실행할 수 없습니다. |
 
-Responses를 ChatModel 어댑터로 감싸 지휘자에도 Advisor를 연결하는 방안은 아직 구현하지 않았습니다.
-따라서 지휘자 JSON·질문 규칙의 자동 교정과 교정 시 도구 재실행 차단 전용 경로도 아직 없습니다.
-현재 단계에서는 이메일 작성·이미지 분석 도구가 지휘자에 연결되어 있지 않습니다.
-추가 질문 이외 행동의 완료·실패 후 사건 상태 전환 규칙도 추후 검토 대상입니다.
+오류를 분류한 뒤에는 요청, 도구 작업, Run 등 재시도 범위별로 아래 조건을 확인합니다.
 
-DB 장애 등으로 실패 기록 자체가 실패하는 상황의 복구 강화는 별도 과제로 남아 있습니다.
+| 판단하는 위치 | 허용 기준 | 일반 오류 또는 재시도 불가로 보는 경우 |
+| --- | --- | --- |
+| 모델 API 요청 | 같은 HTTP 요청을 자동으로 다시 보낼지는 SDK가 판단합니다. | SDK가 호출 오류를 서버에 전달하면 위 오류 코드 분류 기준을 적용합니다. |
+| 현재 Run의 도구 작업 | 사건 검토, 정책 검토, 사진 분석 도구는 작업이 `AI_REQUEST_FAILED`로 실패하고 남은 횟수가 있을 때 다시 실행할 수 있게 합니다. 사진은 증빙 ID별로 횟수를 관리합니다. | 입력·권한 오류, `POLICY_REVIEW_FAILED` 등 다른 작업 실패, 시도 횟수 소진입니다. 사진 분석에 이미 성공한 증빙은 결과를 재사용합니다. |
+| 실패한 Run 전체 | 저장된 오류 코드가 `AI_REQUEST_FAILED` 또는 `AI_RESPONSE_INVALID`이고, 사용자가 소유한 사건의 최신 Run이어야 합니다. | 허용 목록에 없는 오류 코드, `RESOLVED`·`CLOSED` 사건, 발송 시도가 `SENDING` 또는 `UNKNOWN`인 사건은 신규 재실행 대상에서 제외합니다. |
+| 실패 기록 DB 저장 | 실패 상태를 쓰는 DB 작업이 예외를 던지면 해당 쓰기만 다시 시도합니다. | 이미 Run이 취소되거나 종료되어 조건부 갱신이 0행이면 해당 쓰기를 종료합니다. |
 
-## 14. 복구 가능한 실패의 재실행
+예를 들어 모델 응답이 잘못되어 Run에 `AI_RESPONSE_INVALID`가 저장되면 사용자가 새 분석을 요청할 수 있습니다. 같은 코드가 도구 작업에서 발생한 경우에는 그 도구를 현재 Run에서 반복 실행할 수 있도록 허용하는 기준에 해당하지 않습니다.
 
-`POST /api/orchestrator-runs/{runId}/retry`는
-`OrchestratorRunController.retry()` → `OrchestratorRetryService.retry()` →
-`registerPendingRun()`로 연결됩니다. 요청 본문은 없습니다.
+### 재시도 가능한 예외에서의 동작
 
-다음 오류 코드로 실패한 Run만 새 실행을 등록할 수 있습니다.
+| 오류가 발생한 범위 | 재시도 조건 | 다시 수행하는 작업 |
+| --- | --- | --- |
+| 오케스트레이터 모델 요청 | SDK가 일시적인 요청 오류로 판단하면 최대 2회 재시도합니다. 클라이언트의 요청 타임아웃 설정은 2분입니다. | 같은 모델 요청을 다시 보내고, 복구되면 현재 판단을 계속합니다. |
+| 같은 Run 안에서 실행한 도구 | 도구가 일시적 실패로 분류하면 작업별로 최초 시도 포함 최대 3회까지 허용합니다. 모델에 돌려주는 도구 오류에는 안전한 오류 코드와 남은 횟수가 포함될 수 있습니다. | 모델이 다음 라운드에서 해당 도구 작업을 다시 요청할 수 있습니다. 횟수는 판단 라운드 한도와 별도로 계산합니다. |
+| 실패한 분석 Run | 최신 Run의 오류 코드가 `AI_REQUEST_FAILED` 또는 `AI_RESPONSE_INVALID`이고 사건·발송 상태 조건을 충족하면 사용자의 재실행 요청을 접수합니다. | 새 Run이 현재 사건 자료를 읽고 검토를 시작합니다. 응답 또는 최종 행동 검증 오류로 실패한 Run도 `AI_RESPONSE_INVALID`라면 이 경로를 사용할 수 있습니다. |
+| 실패 상태를 DB에 저장하는 중 오류 | 실패 기록을 메모리에 보관하고 5초 고정 지연으로 다시 저장합니다. | 아직 `PROCESSING`인 Run에 실패 결과를 기록합니다. AI 분석은 다시 실행하지 않습니다. |
 
-| 코드 | 분류 |
-| --- | --- |
-| `AI_REQUEST_FAILED` | SDK 재시도를 소진한 연결 오류 또는 HTTP 408·409·429·5xx |
-| `AI_RESPONSE_INVALID` | 최종 판단 JSON 변환 실패 또는 모델이 생성한 판단·질문 규칙 오류 |
+### 일반 예외에서의 동작
 
-권한·증빙 출처 검증 실패, DB 오류, API 인증·설정 오류, 분류되지 않은 예외는 재실행을 허용하지 않습니다.
-오류를 구분할 수 없는 과거 `ORCHESTRATOR_EXECUTION_FAILED`도 자동으로 허용하지 않습니다.
-사건 검토의 JSON 변환 오류와 하위 도구의 통신 오류도 식별 가능한 경우 같은 코드로 전달합니다.
+| 상황 | 처리 방식 | 진행 상태에 미치는 영향 |
+| --- | --- | --- |
+| 도구 입력·권한 오류 또는 재시도할 수 없는 도구 실패 | 모델에 오류를 반환하는 경로에서는 안전한 오류 코드와 남은 재시도 횟수 0을 전달합니다. 도구 인수 검증 오류에는 잘못된 필드와 사유도 포함합니다. | 도구 오류 응답을 받은 모델은 다음 행동을 판단할 수 있습니다. Run 재실행 가능 여부는 Run에 저장된 최종 오류 코드로 판단합니다. |
+| 워커까지 전달된 실행 오류 | 진행 중이던 단계와 오케스트레이터 단계에 실패를 기록하고, 아직 실행 중인 Run을 `FAILED`로 갱신합니다. | 사건의 업무 상태는 유지됩니다. 실패한 Run의 오류 코드가 허용 목록에 있으면 사용자가 다시 분석을 요청할 수 있습니다. |
 
-재실행 서비스는 활성 사용자와 소유권을 확인하고 사건 행을 잠근 뒤,
-최신 Run이 재실행 가능한 `FAILED`인지와 사건이 종료되지 않았는지를 검사합니다.
-기존 실패 Run의 상태·결과를 보존하면서 새 `PENDING` Run을 만듭니다.
-트리거 유형은 원래 값을 유지하고 키는 `retry:{실패 Run ID}`로 생성합니다.
-동일 실패의 재시도 요청은 이미 생성한 Run을 반환하며, 그 이후 다른 Run이 등록되어 있으면 409입니다.
-재시도한 Run도 복구 가능한 오류로 실패하면 그 새 Run ID를 대상으로 다시 요청할 수 있습니다.
+**취소 처리**는 현재 실행을 중단하는 경로입니다. 새 요청으로 기존 Run이 대체되면 취소 예외를 워커까지 전달하고, 화면에는 DB에 저장된 `CANCELLED` 상태를 알립니다.
 
-응답은 HTTP 202와 다음 본문입니다. 중복 요청이면 기존 재시도 Run의 현재 상태를 반환합니다.
-
-```json
-{"runId": 42, "status": "PENDING"}
-```
-
-프론트는 반환된 새 Run ID로 조회·SSE 구독을 전환합니다.
-Run 조회와 SSE에 추가된 `retryable`은 해당 실패 코드의 재실행 가능성을 나타냅니다.
-최신 Run 여부와 사건 상태는 재실행 요청 시 서버가 최종 확인하므로, 상태 변경에 따라 409가 반환될 수 있습니다.
-서버가 실패 Run을 무한 자동 등록하지는 않습니다.
-
-### 재실행 응답과 검증
-
-| HTTP 상태 | 의미 |
-| --- | --- |
-| 202 | 새 Run 접수 또는 동일 실패에 대해 이미 접수한 Run 반환 |
-| 404 | 본인이 조회할 수 있는 Run 또는 사건이 없음 |
-| 409 | `ORCHESTRATOR_RETRY_CONFLICT`: 재실행 불가 오류, 최신 Run 아님, 실패 상태 아님, 종료된 사건 |
-
-DB 컬럼을 추가하지 않고 기존 `error_message`에 안전한 분류 코드를 저장합니다.
-조회·SSE의 `retryable`은 해당 코드와 `FAILED` 상태를 기준으로 계산합니다.
-
-검증은 `OrchestratorFailureTest`, `OrchestratorRunRetryTest`,
-`OrchestratorRunWorkerTest`, `OrchestratorEventServiceTest`와 모델·사건 검토 테스트에서 수행합니다.
-통신 오류 분류, 복구 불가 오류 차단, 소유권, 최신 Run, 중복 요청, 202 응답,
-SSE의 재실행 표시와 JSON 오류 코드 전달을 검증했습니다.
-`spotlessApply build`가 통과했으며 외부 API·실행 DB를 사용하는 조건부 테스트는 별도로 실행해야 합니다.
-
-## 15. 서비스 책임 통합
-
-- `OrchestratorRunService`에서 Run 등록·취소 확인·재실행을 관리합니다. 기존 `OrchestratorRetryService`는 제거했습니다.
-- `OrchestratorContextService`에서 사건 컨텍스트 구성과 Run 소유자 조회(`requireLoginId()`)를 담당합니다. 기존 `OrchestratorOwnerService`는 제거했습니다.
-- `retry()`는 외부에서 호출되는 트랜잭션 메서드입니다. 내부 `registerPendingRun()` 호출은 이미 시작된 트랜잭션을 사용하며 자기 호출로 새 트랜잭션이 생긴다고 가정하지 않습니다.
-- 정책 결과 저장과 최종 완료 저장은 외부 모델 호출과 분리된 트랜잭션을 유지하기 위해 별도 서비스로 남깁니다.
+관련 구현: [모델 요청 설정](../../src/main/java/com/teamrefund/gre/ai/orchestrator/OrchestratorResponsesClient.java), [입력·응답·판단 검증](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/OrchestratorValidationService.java), [도구 오류 반환](../../src/main/java/com/teamrefund/gre/ai/orchestrator/OrchestratorDecisionAgent.java), [도구 실패 횟수](../../src/main/java/com/teamrefund/gre/ai/orchestrator/OrchestratorToolAttempts.java), [Run 오류 분류](../../src/main/java/com/teamrefund/gre/exception/OrchestratorFailure.java), [완료 결과 검증](../../src/main/java/com/teamrefund/gre/service/orchestrator/run/OrchestratorCompletionService.java), [워커 실패 처리](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/OrchestratorRunWorker.java).
