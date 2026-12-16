@@ -33,6 +33,8 @@ public interface CaseEvidenceDao {
       @Param("description") String description,
       @Param("analysisStatus") String analysisStatus);
 
+  String findDescription(@Param("caseId") long caseId, @Param("evidenceId") long evidenceId);
+
   // 재분석 성공 시 기존 description을 유지하고 상태만 COMPLETED로 전환
   int completeReanalysis(
       @Param("caseId") long caseId,
