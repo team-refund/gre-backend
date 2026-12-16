@@ -18,7 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
-import java.util.stream.IntStream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -29,8 +28,6 @@ import org.springframework.util.StringUtils;
 @Service
 @Slf4j
 public class ImageAnalysisService {
-  private final Object[] photoLocks =
-      IntStream.range(0, 64).mapToObj(index -> new Object()).toArray();
   // 본인 사건인지 확인하고 증빙자료를 가져오는 서비스
   private final CaseService caseService;
   // 분석 상태와 최초 사진 설명을 DB에 저장하는 DAO
@@ -108,22 +105,18 @@ public class ImageAnalysisService {
       var stepId = "image-analysis-" + evidenceId;
       var photoProgress = "%d번째 사진(이번 요청 총 %d장)".formatted(results.size() + 1, evidenceIds.size());
       long startedAt = System.nanoTime();
-      EvidenceAnalysisResult result;
-      synchronized (photoLocks[Math.floorMod(evidenceId, photoLocks.length)]) {
-        checkCancellation.run();
-        var evidence = caseService.getEvidence(loginId, caseId, evidenceId);
-        progress.accept(
-            new AgentStepResult(
-                stepId,
-                "orchestrator",
-                "EVIDENCE_ANALYSIS",
-                "증빙 사진 분석",
-                "PROCESSING",
-                photoProgress + "에서 손상이나 표시 등 눈으로 확인할 수 있는 내용을 분석하고 있습니다.",
-                null));
-        log.info("증빙 사진 모델 분석 시작. runId={}, caseId={}, evidenceId={}", runId, caseId, evidenceId);
-        result = analyzeEvidence(evidence, caseId, evidenceId, runId, checkCancellation);
-      }
+      var evidence = caseService.getEvidence(loginId, caseId, evidenceId);
+      progress.accept(
+          new AgentStepResult(
+              stepId,
+              "orchestrator",
+              "EVIDENCE_ANALYSIS",
+              "증빙 사진 분석",
+              "PROCESSING",
+              photoProgress + "에서 손상이나 표시 등 눈으로 확인할 수 있는 내용을 분석하고 있습니다.",
+              null));
+      log.info("증빙 사진 모델 분석 시작. runId={}, caseId={}, evidenceId={}", runId, caseId, evidenceId);
+      var result = analyzeEvidence(evidence, caseId, evidenceId, runId, checkCancellation);
       log.info(
           "증빙 사진 모델 분석 결과. runId={}, caseId={}, evidenceId={}, status={}, errorCode={}, elapsedMs={}",
           runId,
@@ -156,18 +149,18 @@ public class ImageAnalysisService {
     if (!"image/jpeg".equalsIgnoreCase(contentType) && !"image/png".equalsIgnoreCase(contentType)) {
       return failed(caseId, evidenceId, "지원하지 않는 증빙 사진 형식입니다.", "INVALID_IMAGE_FORMAT");
     }
-    // 기존 설명이 없거나 공백뿐이면 최초 분석
-    boolean firstAnalysis = !StringUtils.hasText(evidence.getDescription());
-
-    // 최초 분석과 재분석 모두 DB 상태를 분석 중(PROCESSING)으로 변경
-    int started =
+    Boolean firstAnalysis =
         transactionTemplate.execute(
             status -> {
               lockProcessingRun(runId);
-              return caseEvidenceDao.startAnalysis(caseId, evidenceId, "PROCESSING");
+              if (caseEvidenceDao.startAnalysis(caseId, evidenceId, "PROCESSING") != 1) {
+                return null;
+              }
+              // 선점 전에 읽은 사진 정보는 다른 분석이 완료되면 오래된 값일 수 있습니다.
+              return !StringUtils.hasText(caseEvidenceDao.findDescription(caseId, evidenceId));
             });
     // 한 건을 변경하지 못하면 분석하지 않고 실패 결과를 반환. 이미 분석 중인 경우도 해당
-    if (started != 1) {
+    if (firstAnalysis == null) {
       return failed(caseId, evidenceId, "증빙 사진 분석을 시작할 수 없습니다.", "EVIDENCE_ANALYSIS_NOT_STARTED");
     }
 

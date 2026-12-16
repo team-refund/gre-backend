@@ -20,6 +20,11 @@ import com.teamrefund.gre.exception.OrchestratorRunCancelledException;
 import com.teamrefund.gre.service.cases.CaseService;
 import java.sql.Connection;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,6 +87,8 @@ class ImageAnalysisServiceTest {
               return "사진 분석 결과";
             });
     when(evidences.completeAnalysis(1, 2, "사진 분석 결과", "COMPLETED")).thenReturn(1);
+    when(evidences.findDescription(anyLong(), anyLong()))
+        .thenAnswer(invocation -> evidence.getDescription());
     when(evidences.completeReanalysis(anyLong(), anyLong(), eq("COMPLETED"))).thenReturn(1);
   }
 
@@ -211,6 +218,81 @@ class ImageAnalysisServiceTest {
   }
 
   @Test
+  void preservesDescriptionSavedAfterInitialRead() {
+    when(evidences.findDescription(1, 2)).thenReturn("다른 요청이 저장한 최초 설명");
+
+    assertEquals(AgentResultStatus.COMPLETED, analyze("user", 1, 2).getStatus());
+
+    verify(evidences).completeReanalysis(1, 2, "COMPLETED");
+    verify(evidences, never()).completeAnalysis(anyLong(), anyLong(), anyString(), anyString());
+  }
+
+  @Test
+  void analyzesDifferentPhotosConcurrentlyEvenWhenTheyPreviouslySharedALock() throws Exception {
+    when(cases.getEvidence("user", 1, 66)).thenReturn(evidence);
+    when(evidences.completeAnalysis(1, 66, "사진 분석 결과", "COMPLETED")).thenReturn(1);
+    var modelCalls = new CountDownLatch(2);
+    when(agent.analyze(evidence.getFileData(), "image/png"))
+        .thenAnswer(
+            invocation -> {
+              modelCalls.countDown();
+              assertTrue(modelCalls.await(5, TimeUnit.SECONDS));
+              return "사진 분석 결과";
+            });
+
+    try (var executor = Executors.newFixedThreadPool(2)) {
+      var first = executor.submit(() -> analyze("user", 1, 2));
+      var second = executor.submit(() -> analyze("user", 1, 66));
+      assertEquals(AgentResultStatus.COMPLETED, first.get(10, TimeUnit.SECONDS).getStatus());
+      assertEquals(AgentResultStatus.COMPLETED, second.get(10, TimeUnit.SECONDS).getStatus());
+    }
+  }
+
+  @Test
+  void tenOverlappingRequestsClaimFourDifferentPhotos() throws Exception {
+    var photoIds = List.of(2L, 66L, 130L, 194L, 2L, 66L, 130L, 194L, 2L, 66L);
+    var claimed = ConcurrentHashMap.<Long>newKeySet();
+    var claimAttempts = new CountDownLatch(photoIds.size());
+    when(cases.getEvidence("user", 1, 66)).thenReturn(evidence);
+    when(cases.getEvidence("user", 1, 130)).thenReturn(evidence);
+    when(cases.getEvidence("user", 1, 194)).thenReturn(evidence);
+    when(evidences.startAnalysis(eq(1L), anyLong(), eq("PROCESSING")))
+        .thenAnswer(
+            invocation -> {
+              boolean acquired = claimed.add(invocation.getArgument(1));
+              claimAttempts.countDown();
+              return acquired ? 1 : 0;
+            });
+    when(evidences.completeAnalysis(eq(1L), anyLong(), eq("사진 분석 결과"), eq("COMPLETED")))
+        .thenReturn(1);
+    when(agent.analyze(evidence.getFileData(), "image/png"))
+        .thenAnswer(
+            invocation -> {
+              assertTrue(claimAttempts.await(5, TimeUnit.SECONDS));
+              return "사진 분석 결과";
+            });
+
+    try (var executor = Executors.newFixedThreadPool(photoIds.size())) {
+      var requests =
+          photoIds.stream().map(id -> executor.submit(() -> analyze("user", 1, id))).toList();
+      int completed = 0;
+      int rejected = 0;
+      for (var request : requests) {
+        var result = request.get(10, TimeUnit.SECONDS);
+        if (result.getStatus() == AgentResultStatus.COMPLETED) {
+          completed++;
+        } else {
+          assertEquals("EVIDENCE_ANALYSIS_NOT_STARTED", result.getSafeErrorCode());
+          rejected++;
+        }
+      }
+      assertEquals(4, completed);
+      assertEquals(6, rejected);
+    }
+    verify(agent, times(4)).analyze(evidence.getFileData(), "image/png");
+  }
+
+  @Test
   void handlesMultipleEvidenceIdsInRequestOrder() {
     evidence.setDescription("original");
     when(cases.getEvidence("user", 1, 3)).thenReturn(evidence);
@@ -227,7 +309,7 @@ class ImageAnalysisServiceTest {
   @Test
   void cancellationAfterFirstPhotoPreventsReadingTheNextPhoto() {
     var cancellation = new IllegalStateException("cancelled");
-    var checks = new java.util.concurrent.atomic.AtomicInteger();
+    var firstPhotoCompleted = new AtomicBoolean();
     assertSame(
         cancellation,
         assertThrows(
@@ -237,9 +319,15 @@ class ImageAnalysisServiceTest {
                     "user",
                     request(1, List.of(2L, 3L)),
                     () -> {
-                      if (checks.incrementAndGet() == 2) throw cancellation;
+                      if (firstPhotoCompleted.get()) {
+                        throw cancellation;
+                      }
                     },
-                    step -> {})));
+                    step -> {
+                      if ("COMPLETED".equals(step.getStatus())) {
+                        firstPhotoCompleted.set(true);
+                      }
+                    })));
     verify(cases, never()).getEvidence("user", 1, 3);
   }
 
