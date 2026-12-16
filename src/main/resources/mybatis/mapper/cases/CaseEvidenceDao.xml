@@ -56,6 +56,13 @@
           AND case_evidences_analysis_status IN ('PENDING', 'COMPLETED', 'FAILED')
     </update>
 
+    <select id="findDescription" resultType="string">
+        SELECT description
+        FROM case_evidences
+        WHERE case_id = #{caseId}
+          AND id = #{evidenceId}
+    </select>
+
     <update id="completeAnalysis">
         UPDATE case_evidences
         SET case_evidences_analysis_status = #{analysisStatus},
