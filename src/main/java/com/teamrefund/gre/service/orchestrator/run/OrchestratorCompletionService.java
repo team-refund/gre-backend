@@ -103,7 +103,7 @@ public class OrchestratorCompletionService {
       parsedResult.put("emailDraftId", draftId);
       if (!"WAITING_APPROVAL".equals(refundCase.getCasesStatus())) {
         updateCaseStatus(
-            refundCase, "WAITING_APPROVAL", decisionReason, "??? ??? ???? ??? ???? ????.");
+            refundCase, "WAITING_APPROVAL", decisionReason, "이메일 초안이 작성되어 승인을 기다리고 있습니다.");
       }
     }
     if (waitsForApproval || retry || "ANALYZING".equals(refundCase.getCasesStatus())) {
@@ -167,7 +167,7 @@ public class OrchestratorCompletionService {
 
   private void requestUserInformation(Case refundCase, String decisionReason) {
     if (!NEED_USER_INFO.equals(refundCase.getCasesStatus())) {
-      updateCaseStatus(refundCase, NEED_USER_INFO, decisionReason, "?? ??? ?? ??? ??????.");
+      updateCaseStatus(refundCase, NEED_USER_INFO, decisionReason, "추가 정보와 증빙 제출을 요청했습니다.");
     }
   }
 

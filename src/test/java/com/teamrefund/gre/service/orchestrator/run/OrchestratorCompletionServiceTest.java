@@ -103,12 +103,12 @@ class OrchestratorCompletionServiceTest {
     service.complete(
         1,
         new OrchestratorEngine.Result(
-            "REQUEST_REFUND_CONFIRMATION", "{\"decision\":{\"reason\":\"???? ?? ??? ??????.\"}}"),
+            "REQUEST_REFUND_CONFIRMATION", "{\"decision\":{\"reason\":\"판매자가 환불 처리를 안내했습니다.\"}}"),
         List.of());
 
     var order = inOrder(cases, histories, runs);
     order.verify(cases).updateStatus(7, 2, "WAITING_REFUND");
-    order.verify(histories).insertHistory(7L, "WAITING_REFUND", "???? ?? ??? ??????.");
+    order.verify(histories).insertHistory(7L, "WAITING_REFUND", "판매자가 환불 처리를 안내했습니다.");
     order.verify(runs).markCompleted(eq(1L), eq("REQUEST_REFUND_CONFIRMATION"), anyString());
   }
 
@@ -166,7 +166,7 @@ class OrchestratorCompletionServiceTest {
     prepare("PROCESSING");
     when(interactions.insertInteraction(any())).thenReturn(1);
     when(cases.updateStatus(7, 2, "NEED_USER_INFO")).thenReturn(1);
-    when(histories.insertHistory(7L, "NEED_USER_INFO", "?? ??? ?? ??? ??????.")).thenReturn(1);
+    when(histories.insertHistory(7L, "NEED_USER_INFO", "추가 정보와 증빙 제출을 요청했습니다.")).thenReturn(1);
     when(runs.markCompleted(eq(1L), eq("REQUEST_USER_INFO"), anyString())).thenReturn(1);
     var question = new RequiredInformation("receipt", "Receipt?", "FILE_UPLOAD", List.of(), true);
     service.complete(
