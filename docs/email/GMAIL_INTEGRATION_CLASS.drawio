@@ -1,0 +1,189 @@
+<mxfile host="app.diagrams.net">
+    <diagram id="oauth" name="1. Gmail 계정 연결과 토큰">
+        <mxGraphModel grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1410" pageHeight="810" math="0" shadow="0" adaptiveColors="auto">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;fontColor=#18334e;fontSize=27;" value="&lt;b&gt;1. Gmail 계정 연결과 토큰&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px&quot;&gt;OAuth 동의, 토큰 저장, API 호출용 토큰 갱신&lt;/span&gt;" vertex="1">
+                    <mxGeometry height="62" width="1330" x="40" y="22" as="geometry"/>
+                </mxCell>
+                <mxCell id="controller" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#eaf3ff;padding:9px 3px&quot;&gt;&lt;b&gt;GmailConnectionController&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− gmailAuthorizationService: GmailAuthorizationService&lt;br&gt;− gmailConnectionService: GmailConnectionService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ authorize(...) · + callback(...)&lt;br&gt;+ reconnect(...) · + disconnect(...)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="525" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="access" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;GmailAccessTokenService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− connectionService: GmailConnectionService&lt;br&gt;− tokenRefreshService: GmailTokenRefreshService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;~ getReadToken(String): String&lt;br&gt;~ getComposeTokenForConnection(loginId, connection): String&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="75" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="auth" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;GmailAuthorizationService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− tokenStorageService: GmailTokenStorageService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ startAuthorization(String) · + startReconnect(String)&lt;br&gt;+ exchangeCode(loginId, authorization, code): void&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="525" y="340" as="geometry"/>
+                </mxCell>
+                <mxCell id="connection" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;GmailConnectionService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− gmailConnectionDao: GmailConnectionDao&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ getConnection(String): GmailConnection&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="975" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="refresh" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;GmailTokenRefreshService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− tokenStorageService: GmailTokenStorageService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;~ refresh(userId, loginId, client)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="75" y="340" as="geometry"/>
+                </mxCell>
+                <mxCell id="storage" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;GmailTokenStorageService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− gmailConnectionDao: GmailConnectionDao&lt;br&gt;− gmailTokenCipher: GmailTokenCipher&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ save(userId, loginId, googleEmail, tokenResponse)&lt;br&gt;+ saveRefreshedToken(...) · + markReauthRequired(...)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="525" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="dao" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#f4effb;padding:9px 3px&quot;&gt;&lt;span style='font-size:11px'&gt;«interface»&lt;/span&gt;&lt;br&gt;&lt;b&gt;GmailConnectionDao&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ findAuthorizedClient(principalName)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="975" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="cipher" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;GmailTokenCipher&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;토큰 암호화 · 복호화&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="75" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="e0" edge="1" parent="1" source="controller" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="auth" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" edge="1" parent="1" source="controller" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="connection" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" edge="1" parent="1" source="access" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="refresh" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e3" edge="1" parent="1" source="access" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=0;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="connection" value="연결 조회">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="255" y="100"/>
+                            <mxPoint x="1155" y="100"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e4" edge="1" parent="1" source="auth" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="storage" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e5" edge="1" parent="1" source="refresh" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.75;exitPerimeter=0;entryX=0;entryY=0.25;entryPerimeter=0;" target="storage" value="갱신 저장">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="480" y="445"/>
+                            <mxPoint x="480" y="595"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e6" edge="1" parent="1" source="storage" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="dao" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e7" edge="1" parent="1" source="storage" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0;exitY=0.5;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;" target="cipher" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e8" edge="1" parent="1" source="connection" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="dao" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="legend" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontColor=#425d75;" value="실선: 필드 참조  ·  점선: 사용 의존  ·  핵심 필드와 메서드만 표시" vertex="1">
+                    <mxGeometry height="35" width="1330" x="40" y="768" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="reply" name="2. 판매자 회신 조회와 사건 연결">
+        <mxGraphModel grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1410" pageHeight="810" math="0" shadow="0" adaptiveColors="auto">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;fontColor=#18334e;fontSize=27;" value="&lt;b&gt;2. 판매자 회신 조회와 사건 연결&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px&quot;&gt;요청 기반 회신 가져오기, 사건 메일 저장, 분석 Run 등록&lt;/span&gt;" vertex="1">
+                    <mxGeometry height="62" width="1330" x="40" y="22" as="geometry"/>
+                </mxCell>
+                <mxCell id="controller" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#eaf3ff;padding:9px 3px&quot;&gt;&lt;b&gt;CaseController&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ checkReply(...) · + analyzeReplyThread(...)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="525" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="sync" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;CaseReplySyncService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− gmail: GmailThreadService&lt;br&gt;− gmailMessages: GmailMessageService&lt;br&gt;− lifecycle: CaseLifecycleService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ check(loginId, caseId): OrchestratorRun&lt;br&gt;+ analyzeSelectedThread(...): OrchestratorRun&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="525" y="340" as="geometry"/>
+                </mxCell>
+                <mxCell id="metadata" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;GmailMessageService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− accessTokenService: GmailAccessTokenService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ search(...) · + searchReplyMetadata(...)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="75" y="340" as="geometry"/>
+                </mxCell>
+                <mxCell id="lifecycle" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;CaseLifecycleService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ analyzeReply(...) · + analyzeSelectedReply(...)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="975" y="340" as="geometry"/>
+                </mxCell>
+                <mxCell id="thread" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;GmailThreadService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− accessTokenService: GmailAccessTokenService&lt;br&gt;− storageService: CaseEmailStorageService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ save(...) · + saveSelectedReply(...)&lt;br&gt;+ saveReplyFromAnotherThread(...)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="525" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="storage" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;CaseEmailStorageService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− caseEmailDao: CaseEmailDao&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ save(...): CaseEmailSaveResult&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="75" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="run" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorRunService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ enqueue(long, String, String): OrchestratorRun&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="975" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="e0" edge="1" parent="1" source="controller" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="sync" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" edge="1" parent="1" source="sync" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0;exitY=0.5;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;" target="metadata" value="후보 조회">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" edge="1" parent="1" source="sync" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="lifecycle" value="분석 요청">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e3" edge="1" parent="1" source="sync" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="thread" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e4" edge="1" parent="1" source="thread" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0;exitY=0.5;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;" target="storage" value="스레드·메시지 저장">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e5" edge="1" parent="1" source="lifecycle" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="run" value="EMAIL_RECEIVED">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="legend" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontColor=#425d75;" value="실선: 필드 참조  ·  점선: 사용 의존  ·  핵심 필드와 메서드만 표시" vertex="1">
+                    <mxGeometry height="35" width="1330" x="40" y="768" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="send" name="3. Gmail 초안과 발송">
+        <mxGraphModel grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1410" pageHeight="810" math="0" shadow="0" adaptiveColors="auto">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;fontColor=#18334e;fontSize=27;" value="&lt;b&gt;3. Gmail 초안과 발송&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px&quot;&gt;사건 초안의 발송과 Gmail 자체 초안 저장&lt;/span&gt;" vertex="1">
+                    <mxGeometry height="62" width="1330" x="40" y="22" as="geometry"/>
+                </mxCell>
+                <mxCell id="controller" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#eaf3ff;padding:9px 3px&quot;&gt;&lt;b&gt;EmailDraftController&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;초안 승인·발송 API&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="525" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="send" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;EmailDraftSendService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− transactions: EmailDraftTransactionService&lt;br&gt;− gmail: GmailSendService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ send(loginId, draftId, requestKey, replyThreadId, retryAttemptCount): EmailSendAttempt&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="525" y="340" as="geometry"/>
+                </mxCell>
+                <mxCell id="tx" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;EmailDraftTransactionService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− sendAttempts: EmailSendAttemptDao&lt;br&gt;− caseEmails: CaseEmailDao&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ claimSend(...): SendClaim&lt;br&gt;+ recordSent(...) · + recordSendFailure(...)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="975" y="340" as="geometry"/>
+                </mxCell>
+                <mxCell id="gmail" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;GmailSendService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− tokens: GmailAccessTokenService&lt;br&gt;− encoder: GmailMimeMessageEncoder&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ send(...): SentMessage&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="525" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="dao" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#f4effb;padding:9px 3px&quot;&gt;&lt;span style='font-size:11px'&gt;«interface»&lt;/span&gt;&lt;br&gt;&lt;b&gt;EmailSendAttemptDao&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ reserveRetry(...) · + markFailed(...)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="975" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="draft" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;GmailDraftService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− accessTokenService: GmailAccessTokenService&lt;br&gt;− encoder: GmailMimeMessageEncoder&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ createDraft(loginId, to, subject, body): String&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="75" y="340" as="geometry"/>
+                </mxCell>
+                <mxCell id="mime" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;GmailMimeMessageEncoder&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;MIME 메시지와 첨부 구성&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="75" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="gmailController" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#eaf3ff;padding:9px 3px&quot;&gt;&lt;b&gt;GmailConnectionController&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ createDraft(...)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="75" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="e0" edge="1" parent="1" source="controller" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="send" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" edge="1" parent="1" source="send" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="tx" value="선점·결과 저장">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" edge="1" parent="1" source="send" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="gmail" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e3" edge="1" parent="1" source="tx" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="dao" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e4" edge="1" parent="1" source="gmailController" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="draft" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e5" edge="1" parent="1" source="draft" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="mime" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e6" edge="1" parent="1" source="gmail" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0;exitY=0.5;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;" target="mime" value="MIME 인코딩">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="legend" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontColor=#425d75;" value="실선: 필드 참조  ·  점선: 사용 의존  ·  핵심 필드와 메서드만 표시" vertex="1">
+                    <mxGeometry height="35" width="1330" x="40" y="768" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

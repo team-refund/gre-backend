@@ -1,6 +1,6 @@
 <mxfile host="65bd71144e">
     <diagram id="web" name="1. GRE 웹 시스템 구조">
-        <mxGraphModel dx="1906" dy="954" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1510" pageHeight="630" math="0" shadow="0" adaptiveColors="auto">
+        <mxGraphModel dx="1484" dy="1550" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1510" pageHeight="630" math="0" shadow="0" adaptiveColors="auto">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
@@ -75,7 +75,7 @@
         </mxGraphModel>
     </diagram>
     <diagram id="backend" name="2. 백엔드 계층과 비동기 실행">
-        <mxGraphModel dx="1578" dy="790" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1510" pageHeight="752" math="0" shadow="0" adaptiveColors="auto">
+        <mxGraphModel dx="1484" dy="1550" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1510" pageHeight="752" math="0" shadow="0" adaptiveColors="auto">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
@@ -156,7 +156,7 @@
         </mxGraphModel>
     </diagram>
     <diagram id="rag" name="3. 정책 RAG 구성">
-        <mxGraphModel dx="1326" dy="664" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1510" pageHeight="820" math="0" shadow="0" adaptiveColors="auto">
+        <mxGraphModel dx="1484" dy="1550" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1510" pageHeight="820" math="0" shadow="0" adaptiveColors="auto">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>

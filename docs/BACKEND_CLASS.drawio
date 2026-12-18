@@ -1,0 +1,551 @@
+<mxfile host="65bd71144e">
+    <diagram id="backend" name="GRE 백엔드 전체 클래스">
+        <mxGraphModel dx="3226" dy="3370" grid="1" gridSize="20" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="3280" pageHeight="2110" math="0" shadow="0" adaptiveColors="auto">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;fontColor=#18334e;fontSize=29;" value="&lt;b&gt;GRE 백엔드 전체 클래스 다이어그램&lt;/b&gt;&lt;br&gt;&lt;span style=&#39;font-size:15px&#39;&gt;8개 도메인의 핵심 클래스와 주요 연결&lt;/span&gt;" vertex="1">
+                    <mxGeometry height="78" width="3100" x="40" y="15" as="geometry"/>
+                </mxCell>
+                <mxCell id="group0" parent="1" style="rounded=1;arcSize=8;fillColor=#f7fafe;strokeColor=#bdcddc;connectable=0;" value="" vertex="1">
+                    <mxGeometry height="615" width="1030" x="40" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="label0" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;fontColor=#18334e;fontSize=20;" value="&lt;b&gt;인증·커뮤니티&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="48" width="980" x="62" y="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="group1" parent="1" style="rounded=1;arcSize=8;fillColor=#f7fafe;strokeColor=#bdcddc;connectable=0;" value="" vertex="1">
+                    <mxGeometry height="615" width="1030" x="1110" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="label1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;fontColor=#18334e;fontSize=20;" value="&lt;b&gt;사건 관리&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="48" width="980" x="1132" y="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="group2" parent="1" style="rounded=1;arcSize=8;fillColor=#f7fafe;strokeColor=#bdcddc;connectable=0;" value="" vertex="1">
+                    <mxGeometry height="615" width="1030" x="2180" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="label2" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;fontColor=#18334e;fontSize=20;" value="&lt;b&gt;사건 메일·Gmail&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="48" width="980" x="2202" y="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="group3" parent="1" style="rounded=1;arcSize=8;fillColor=#f7fafe;strokeColor=#bdcddc;connectable=0;" value="" vertex="1">
+                    <mxGeometry height="615" width="1030" x="40" y="770" as="geometry"/>
+                </mxCell>
+                <mxCell id="label3" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;fontColor=#18334e;fontSize=20;" value="&lt;b&gt;이미지 증빙 분석&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="48" width="980" x="62" y="780" as="geometry"/>
+                </mxCell>
+                <mxCell id="group4" parent="1" style="rounded=1;arcSize=8;fillColor=#f7fafe;strokeColor=#bdcddc;connectable=0;" value="" vertex="1">
+                    <mxGeometry height="615" width="1030" x="1110" y="770" as="geometry"/>
+                </mxCell>
+                <mxCell id="label4" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;fontColor=#18334e;fontSize=20;" value="&lt;b&gt;오케스트레이터&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="48" width="980" x="1132" y="780" as="geometry"/>
+                </mxCell>
+                <mxCell id="group5" parent="1" style="rounded=1;arcSize=8;fillColor=#f7fafe;strokeColor=#bdcddc;connectable=0;" value="" vertex="1">
+                    <mxGeometry height="615" width="1030" x="2180" y="770" as="geometry"/>
+                </mxCell>
+                <mxCell id="label5" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;fontColor=#18334e;fontSize=20;" value="&lt;b&gt;사건 검토 AI&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="48" width="980" x="2202" y="780" as="geometry"/>
+                </mxCell>
+                <mxCell id="group6" parent="1" style="rounded=1;arcSize=8;fillColor=#f7fafe;strokeColor=#bdcddc;connectable=0;" value="" vertex="1">
+                    <mxGeometry height="615" width="1030" x="1110" y="1420" as="geometry"/>
+                </mxCell>
+                <mxCell id="label6" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;fontColor=#18334e;fontSize=20;" value="&lt;b&gt;정책 검토·검색&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="48" width="980" x="1132" y="1430" as="geometry"/>
+                </mxCell>
+                <mxCell id="group7" parent="1" style="rounded=1;arcSize=8;fillColor=#f7fafe;strokeColor=#bdcddc;connectable=0;" value="" vertex="1">
+                    <mxGeometry height="615" width="1030" x="2180" y="1420" as="geometry"/>
+                </mxCell>
+                <mxCell id="label7" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;fontColor=#18334e;fontSize=20;" value="&lt;b&gt;이메일 초안 AI&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="48" width="980" x="2202" y="1430" as="geometry"/>
+                </mxCell>
+                <mxCell id="TestLoginController" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#eaf3ff;padding:7px 3px&quot;&gt;&lt;b&gt;TestLoginController&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− testLoginService: TestLoginService&lt;br&gt;− securityContextRepository: SecurityContextRepository&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ login(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="80" y="200" as="geometry"/>
+                </mxCell>
+                <mxCell id="TestLoginService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;TestLoginService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− userDao: UserDao&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ createAuthentication(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="420" y="200" as="geometry"/>
+                </mxCell>
+                <mxCell id="UserDao" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#f4effb;padding:7px 3px&quot;&gt;&lt;span style=&#39;font-size:11px&#39;&gt;«interface»&lt;/span&gt;&lt;br&gt;&lt;b&gt;UserDao&lt;/b&gt;&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="760" y="200" as="geometry"/>
+                </mxCell>
+                <mxCell id="CommunityController" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#eaf3ff;padding:7px 3px&quot;&gt;&lt;b&gt;CommunityController&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− communityService: CommunityService&lt;br&gt;− communityPostDraftService: CommunityPostDraftService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ getCurrentUser(…)&lt;br&gt;+ getPreview(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="80" y="380" as="geometry"/>
+                </mxCell>
+                <mxCell id="CommunityService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;CommunityService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− activeUserService: ActiveUserService&lt;br&gt;− freePostDao: FreePostDao&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ updateQuestionStatus(…)&lt;br&gt;+ listFreePosts(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="420" y="380" as="geometry"/>
+                </mxCell>
+                <mxCell id="CommunityPostDraftService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;CommunityPostDraftService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− communityPostDraftAgent: CommunityPostDraftAgent&lt;br&gt;− activeUserService: ActiveUserService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ generateDraft(…)&lt;br&gt;+ polishDraft(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="760" y="380" as="geometry"/>
+                </mxCell>
+                <mxCell id="ActiveUserService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;ActiveUserService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− userDao: UserDao&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ requireActiveUserId(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="80" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="CommunityPostDraftAgent" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;CommunityPostDraftAgent&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− chatClient: ChatClient&lt;br&gt;− draftPrompt: String&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ generate(…)&lt;br&gt;+ revise(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="420" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="CaseController" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#eaf3ff;padding:7px 3px&quot;&gt;&lt;b&gt;CaseController&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− caseService: CaseService&lt;br&gt;− interactionService: CaseInteractionService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ createCase(…)&lt;br&gt;+ createCaseWithEvidence(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1160" y="200" as="geometry"/>
+                </mxCell>
+                <mxCell id="CaseService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;CaseService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− caseDao: CaseDao&lt;br&gt;− activeUserService: ActiveUserService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ getCaseTotals(…)&lt;br&gt;+ listCases(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1500" y="200" as="geometry"/>
+                </mxCell>
+                <mxCell id="CaseEvidenceService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;CaseEvidenceService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− caseEvidenceDao: CaseEvidenceDao&lt;br&gt;− activeUserService: ActiveUserService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ getFile(…)&lt;br&gt;+ save(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1840" y="200" as="geometry"/>
+                </mxCell>
+                <mxCell id="CaseRegistrationService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;CaseRegistrationService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− orchestratorRunService: OrchestratorRunService&lt;br&gt;− caseEvidenceService: CaseEvidenceService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ registerCase(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1160" y="380" as="geometry"/>
+                </mxCell>
+                <mxCell id="CaseInteractionService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;CaseInteractionService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− runs: OrchestratorRunService&lt;br&gt;− users: ActiveUserService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ list(…)&lt;br&gt;+ answer(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1500" y="380" as="geometry"/>
+                </mxCell>
+                <mxCell id="CaseRequirementService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;CaseRequirementService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− orchestratorRunService: OrchestratorRunService&lt;br&gt;− activeUserService: ActiveUserService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ submitRequirementUpdate(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1840" y="380" as="geometry"/>
+                </mxCell>
+                <mxCell id="CaseReplySyncService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;CaseReplySyncService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− gmail: GmailThreadService&lt;br&gt;− lifecycle: CaseLifecycleService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ check(…)&lt;br&gt;+ listCandidates(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1160" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="CaseLifecycleService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;CaseLifecycleService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− runs: OrchestratorRunService&lt;br&gt;− users: ActiveUserService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ listRuns(…)&lt;br&gt;+ analyzeReply(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1500" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="CaseDao" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#f4effb;padding:7px 3px&quot;&gt;&lt;span style=&#39;font-size:11px&#39;&gt;«interface»&lt;/span&gt;&lt;br&gt;&lt;b&gt;CaseDao&lt;/b&gt;&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1840" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="EmailDraftController" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#eaf3ff;padding:7px 3px&quot;&gt;&lt;b&gt;EmailDraftController&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− sendService: EmailDraftSendService&lt;br&gt;− revisionService: EmailDraftRevisionService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ getDraft(…)&lt;br&gt;+ updateDraft(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="2220" y="200" as="geometry"/>
+                </mxCell>
+                <mxCell id="EmailDraftSendService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;EmailDraftSendService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− transactions: EmailDraftTransactionService&lt;br&gt;− gmail: GmailSendService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ send(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="2560" y="200" as="geometry"/>
+                </mxCell>
+                <mxCell id="EmailDraftTransactionService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;EmailDraftTransactionService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− drafts: EmailDraftDao&lt;br&gt;− sendAttempts: EmailSendAttemptDao&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ saveGeneratedDraft(…)&lt;br&gt;+ hasLatestDraftAwaitingApproval(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="2900" y="200" as="geometry"/>
+                </mxCell>
+                <mxCell id="GmailConnectionController" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#eaf3ff;padding:7px 3px&quot;&gt;&lt;b&gt;GmailConnectionController&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− gmailAuthorizationService: GmailAuthorizationService&lt;br&gt;− gmailConnectionService: GmailConnectionService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ createDraft(…)&lt;br&gt;+ reconnect(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="2220" y="380" as="geometry"/>
+                </mxCell>
+                <mxCell id="GmailAuthorizationService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;GmailAuthorizationService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− tokenStorageService: GmailTokenStorageService&lt;br&gt;− gmailConnectionService: GmailConnectionService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ startAuthorization(…)&lt;br&gt;+ startReconnect(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="2560" y="380" as="geometry"/>
+                </mxCell>
+                <mxCell id="GmailTokenStorageService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;GmailTokenStorageService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− gmailConnectionDao: GmailConnectionDao&lt;br&gt;− tokenCipher: GmailTokenCipher&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ saveRefreshedToken(…)&lt;br&gt;+ markReauthRequired(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="2900" y="380" as="geometry"/>
+                </mxCell>
+                <mxCell id="GmailThreadService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;GmailThreadService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− accessTokenService: GmailAccessTokenService&lt;br&gt;− connectionService: GmailConnectionService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ search(…)&lt;br&gt;+ save(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="2220" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="GmailSendService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;GmailSendService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− tokens: GmailAccessTokenService&lt;br&gt;− encoder: GmailMimeMessageEncoder&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ send(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="2560" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="GmailAccessTokenService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;GmailAccessTokenService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− connectionService: GmailConnectionService&lt;br&gt;− connectionDao: GmailConnectionDao&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="2900" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="ImageAnalysisTools" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#fff5e4;padding:7px 3px&quot;&gt;&lt;b&gt;ImageAnalysisTools&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− imageAnalysisService: ImageAnalysisService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ analyzeEvidenceImage(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="80" y="860" as="geometry"/>
+                </mxCell>
+                <mxCell id="ImageAnalysisService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;ImageAnalysisService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− caseEvidenceDao: CaseEvidenceDao&lt;br&gt;− imageAnalysisAgent: ImageAnalysisAgent&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ requireEvidenceIds(…)&lt;br&gt;+ analyze(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="420" y="860" as="geometry"/>
+                </mxCell>
+                <mxCell id="ImageAnalysisAgent" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;ImageAnalysisAgent&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− chatClient: ChatClient&lt;br&gt;− analysisPrompt: String&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ analyze(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="760" y="860" as="geometry"/>
+                </mxCell>
+                <mxCell id="CaseEvidenceDao" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#f4effb;padding:7px 3px&quot;&gt;&lt;span style=&#39;font-size:11px&#39;&gt;«interface»&lt;/span&gt;&lt;br&gt;&lt;b&gt;CaseEvidenceDao&lt;/b&gt;&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="80" y="1040" as="geometry"/>
+                </mxCell>
+                <mxCell id="OrchestratorRunController" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#eaf3ff;padding:7px 3px&quot;&gt;&lt;b&gt;OrchestratorRunController&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− eventService: OrchestratorEventService&lt;br&gt;− runService: OrchestratorRunService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ retry(…)&lt;br&gt;+ getRun(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1160" y="860" as="geometry"/>
+                </mxCell>
+                <mxCell id="OrchestratorRunService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;OrchestratorRunService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− orchestratorRunDao: OrchestratorRunDao&lt;br&gt;− events: ApplicationEventPublisher&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ findByTrigger(…)&lt;br&gt;+ enqueue(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1500" y="860" as="geometry"/>
+                </mxCell>
+                <mxCell id="OrchestratorDispatchService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;OrchestratorDispatchService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− worker: OrchestratorRunWorker&lt;br&gt;− runs: OrchestratorRunDao&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ dispatchCommitted(…)&lt;br&gt;+ recover(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1840" y="860" as="geometry"/>
+                </mxCell>
+                <mxCell id="OrchestratorEventService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;OrchestratorEventService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− queries: OrchestratorRunQueryService&lt;br&gt;− subscribers: Map&amp;lt;Long, Set&amp;lt;Subscription&amp;gt;&amp;gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ subscribe(…)&lt;br&gt;+ publish(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1160" y="1040" as="geometry"/>
+                </mxCell>
+                <mxCell id="OrchestratorRunWorker" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;OrchestratorRunWorker&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− runs: OrchestratorRunDao&lt;br&gt;− events: OrchestratorEventService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ execute(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1500" y="1040" as="geometry"/>
+                </mxCell>
+                <mxCell id="OrchestratorRunDao" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#f4effb;padding:7px 3px&quot;&gt;&lt;span style=&#39;font-size:11px&#39;&gt;«interface»&lt;/span&gt;&lt;br&gt;&lt;b&gt;OrchestratorRunDao&lt;/b&gt;&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1840" y="1040" as="geometry"/>
+                </mxCell>
+                <mxCell id="DefaultOrchestratorEngine" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;DefaultOrchestratorEngine&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− emailDraftAgent: EmailDraftAgent&lt;br&gt;− caseReviewTools: CaseReviewTools&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ execute(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1160" y="1220" as="geometry"/>
+                </mxCell>
+                <mxCell id="OrchestratorDecisionAgent" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;OrchestratorDecisionAgent&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− client: OrchestratorResponsesClient&lt;br&gt;− jsonMapper: JsonMapper&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ decide(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1500" y="1220" as="geometry"/>
+                </mxCell>
+                <mxCell id="OrchestratorCompletionService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;OrchestratorCompletionService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− emailDrafts: EmailDraftTransactionService&lt;br&gt;− cases: CaseDao&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ complete(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1840" y="1220" as="geometry"/>
+                </mxCell>
+                <mxCell id="CaseReviewTools" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#fff5e4;padding:7px 3px&quot;&gt;&lt;b&gt;CaseReviewTools&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− service: CaseReviewService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ reviewCase(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="2220" y="860" as="geometry"/>
+                </mxCell>
+                <mxCell id="CaseReviewService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;CaseReviewService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− sources: CaseReviewSourceService&lt;br&gt;− model: CaseReviewModel&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ review(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="2560" y="860" as="geometry"/>
+                </mxCell>
+                <mxCell id="CaseReviewValidationService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;CaseReviewValidationService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ validateResult(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="2900" y="860" as="geometry"/>
+                </mxCell>
+                <mxCell id="CaseReviewSourceService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;CaseReviewSourceService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− users: ActiveUserService&lt;br&gt;− cases: CaseDao&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ load(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="2220" y="1040" as="geometry"/>
+                </mxCell>
+                <mxCell id="CaseReviewModel" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#f4effb;padding:7px 3px&quot;&gt;&lt;span style=&#39;font-size:11px&#39;&gt;«interface»&lt;/span&gt;&lt;br&gt;&lt;b&gt;CaseReviewModel&lt;/b&gt;&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="2560" y="1040" as="geometry"/>
+                </mxCell>
+                <mxCell id="CaseReviewAgent" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;CaseReviewAgent&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− chatClient: ChatClient&lt;br&gt;− jsonMapper: JsonMapper&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ review(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="2900" y="1040" as="geometry"/>
+                </mxCell>
+                <mxCell id="PolicyReviewTools" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#fff5e4;padding:7px 3px&quot;&gt;&lt;b&gt;PolicyReviewTools&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− service: OrchestratorPolicyService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ reviewPolicy(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1160" y="1500" as="geometry"/>
+                </mxCell>
+                <mxCell id="OrchestratorPolicyService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;OrchestratorPolicyService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− agent: PolicyReviewAgent&lt;br&gt;− contexts: OrchestratorContextService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ review(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1500" y="1500" as="geometry"/>
+                </mxCell>
+                <mxCell id="PolicyReviewAgent" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;PolicyReviewAgent&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− policySearchTool: PolicySearchTool&lt;br&gt;− chatClient: ChatClient&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ saveReviewResult(…)&lt;br&gt;+ reviewPolicy(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1840" y="1500" as="geometry"/>
+                </mxCell>
+                <mxCell id="PolicyIngestionController" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#eaf3ff;padding:7px 3px&quot;&gt;&lt;b&gt;PolicyIngestionController&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− policyIngestionService: PolicyIngestionService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ ingestPolicy(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1160" y="1680" as="geometry"/>
+                </mxCell>
+                <mxCell id="PolicyIngestionService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;PolicyIngestionService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− vectorStore: VectorStore&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ ingestPolicyFromHtml(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1500" y="1680" as="geometry"/>
+                </mxCell>
+                <mxCell id="PolicySearchTool" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#fff5e4;padding:7px 3px&quot;&gt;&lt;b&gt;PolicySearchTool&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− vectorStore: VectorStore&lt;br&gt;− similarityThreshold: double&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ searchPolicy(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="1840" y="1680" as="geometry"/>
+                </mxCell>
+                <mxCell id="EmailDraftRevisionService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;EmailDraftRevisionService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− emailAgent: EmailDraftAgent&lt;br&gt;− messageService: EmailDraftMessageService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ reviseDraftStream(…)&lt;br&gt;+ RevisionStreamChunk(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="2220" y="1500" as="geometry"/>
+                </mxCell>
+                <mxCell id="EmailDraftAgent" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;EmailDraftAgent&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− chatClient: ChatClient&lt;br&gt;− draftGenerationTool: EmailDraftGenerationTool&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ run(…)&lt;br&gt;+ reviseStream(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="2560" y="1500" as="geometry"/>
+                </mxCell>
+                <mxCell id="EmailDraftMessageService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:7px 3px&quot;&gt;&lt;b&gt;EmailDraftMessageService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;− drafts: EmailDraftDao&lt;br&gt;− messages: EmailDraftMessageDao&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:4px 10px&quot;&gt;+ listMessages(…)&lt;br&gt;+ saveExchange(…)&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="120" width="280" x="2900" y="1500" as="geometry"/>
+                </mxCell>
+                <mxCell id="e0" edge="1" parent="1" source="CaseController" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="CaseRegistrationService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" edge="1" parent="1" source="OrchestratorRunController" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="OrchestratorEventService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" edge="1" parent="1" source="CaseReviewService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="CaseReviewModel">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e3" edge="1" parent="1" source="PolicyReviewAgent" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="PolicySearchTool">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e4" edge="1" parent="1" source="DefaultOrchestratorEngine" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#446f9d;strokeWidth=1.8;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="PolicyReviewTools">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e5" edge="1" parent="1" source="CaseLifecycleService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#446f9d;strokeWidth=1.8;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="OrchestratorRunService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e6" edge="1" parent="1" source="TestLoginController" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="TestLoginService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e7" edge="1" parent="1" source="TestLoginService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="UserDao">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e8" edge="1" parent="1" source="CommunityController" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="CommunityService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e9" edge="1" parent="1" source="CaseController" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="CaseService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e10" edge="1" parent="1" source="CaseReplySyncService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="CaseLifecycleService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e11" edge="1" parent="1" source="EmailDraftController" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="EmailDraftSendService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e12" edge="1" parent="1" source="EmailDraftSendService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="EmailDraftTransactionService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e13" edge="1" parent="1" source="GmailConnectionController" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="GmailAuthorizationService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e14" edge="1" parent="1" source="GmailAuthorizationService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="GmailTokenStorageService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e15" edge="1" parent="1" source="GmailSendService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="GmailAccessTokenService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e16" edge="1" parent="1" source="ImageAnalysisTools" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="ImageAnalysisService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e17" edge="1" parent="1" source="ImageAnalysisService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="ImageAnalysisAgent">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e18" edge="1" parent="1" source="OrchestratorRunController" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="OrchestratorRunService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e19" edge="1" parent="1" source="OrchestratorRunWorker" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=0;exitY=0.5;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;" target="OrchestratorEventService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e20" edge="1" parent="1" source="OrchestratorRunWorker" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="OrchestratorRunDao">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e21" edge="1" parent="1" source="DefaultOrchestratorEngine" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=1;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="OrchestratorDecisionAgent">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e22" edge="1" parent="1" source="CaseReviewTools" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="CaseReviewService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e23" edge="1" parent="1" source="CaseReviewService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="CaseReviewValidationService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e24" edge="1" parent="1" source="CaseReviewAgent" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=block;endFill=0;dashed=1;exitX=0;exitY=0.5;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;" target="CaseReviewModel">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e25" edge="1" parent="1" source="PolicyReviewTools" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="OrchestratorPolicyService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e26" edge="1" parent="1" source="OrchestratorPolicyService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="PolicyReviewAgent">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e27" edge="1" parent="1" source="PolicyIngestionController" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="PolicyIngestionService">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e28" edge="1" parent="1" source="EmailDraftRevisionService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="EmailDraftAgent">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e29" edge="1" parent="1" source="CaseController" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.833333;exitPerimeter=0;entryX=1;entryY=0.166667;entryPerimeter=0;" target="CaseReplySyncService">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1460" y="300"/>
+                            <mxPoint x="1460" y="580"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e30" edge="1" parent="1" source="EmailDraftSendService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.833333;exitPerimeter=0;entryX=1;entryY=0.166667;entryPerimeter=0;" target="GmailSendService">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="2860" y="300"/>
+                            <mxPoint x="2860" y="580"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e31" edge="1" parent="1" source="CaseInteractionService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#446f9d;strokeWidth=1.8;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.833333;exitPerimeter=0;entryX=1;entryY=0.166667;entryPerimeter=0;" target="OrchestratorRunService">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1800" y="480"/>
+                            <mxPoint x="1800" y="880"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e32" edge="1" parent="1" source="CommunityService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=0;exitY=0.833333;exitPerimeter=0;entryX=1;entryY=0.166667;entryPerimeter=0;" target="ActiveUserService">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="380" y="480"/>
+                            <mxPoint x="380" y="580"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e33" edge="1" parent="1" source="CommunityPostDraftService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=0.357143;exitY=1;exitPerimeter=0;entryX=1;entryY=0.166667;entryPerimeter=0;" target="CommunityPostDraftAgent">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="860" y="580"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e34" edge="1" parent="1" source="CaseController" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.166667;exitPerimeter=0;entryX=0;entryY=0.166667;entryPerimeter=0;" target="CaseInteractionService">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1480" y="220"/>
+                            <mxPoint x="1480" y="400"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e35" edge="1" parent="1" source="ImageAnalysisService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=0.357143;exitY=1;exitPerimeter=0;entryX=1;entryY=0.166667;entryPerimeter=0;" target="CaseEvidenceDao">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="520" y="1060"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e36" edge="1" parent="1" source="OrchestratorRunService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.833333;exitPerimeter=0;entryX=0;entryY=0.166667;entryPerimeter=0;" target="OrchestratorRunDao">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1820" y="960"/>
+                            <mxPoint x="1820" y="1060"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e37" edge="1" parent="1" source="OrchestratorDispatchService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=0;exitY=0.5;exitPerimeter=0;entryX=1;entryY=0.166667;entryPerimeter=0;" target="OrchestratorRunWorker">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1800" y="920"/>
+                            <mxPoint x="1800" y="1060"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e38" edge="1" parent="1" source="OrchestratorRunWorker" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=1;exitX=0;exitY=0.833333;exitPerimeter=0;entryX=1;entryY=0.166667;entryPerimeter=0;" target="DefaultOrchestratorEngine">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1460" y="1140"/>
+                            <mxPoint x="1460" y="1240"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e39" edge="1" parent="1" source="OrchestratorRunWorker" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.833333;exitPerimeter=0;entryX=0;entryY=0.166667;entryPerimeter=0;" target="OrchestratorCompletionService">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1820" y="1140"/>
+                            <mxPoint x="1820" y="1240"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e40" edge="1" parent="1" source="CaseReviewService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=0;exitY=0.833333;exitPerimeter=0;entryX=1;entryY=0.166667;entryPerimeter=0;" target="CaseReviewSourceService">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="2520" y="960"/>
+                            <mxPoint x="2520" y="1060"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e41" edge="1" parent="1" source="CommunityController" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=0.642857;exitY=0;exitPerimeter=0;entryX=0.357143;entryY=0;entryPerimeter=0;" target="CommunityPostDraftService">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="260" y="360"/>
+                            <mxPoint x="860" y="360"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e42" edge="1" parent="1" source="GmailThreadService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=0.642857;exitY=1;exitPerimeter=0;entryX=0.357143;entryY=1;entryPerimeter=0;" target="GmailAccessTokenService">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="2400" y="700"/>
+                            <mxPoint x="3000" y="700"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e43" edge="1" parent="1" source="EmailDraftRevisionService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=0.642857;exitY=0;exitPerimeter=0;entryX=0.357143;entryY=0;entryPerimeter=0;" target="EmailDraftMessageService">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="2400" y="1480"/>
+                            <mxPoint x="3000" y="1480"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e44" edge="1" parent="1" source="CaseController" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=0;exitY=0.833333;exitPerimeter=0;entryX=0.357143;entryY=0;entryPerimeter=0;" target="CaseLifecycleService">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1140" y="300"/>
+                            <mxPoint x="1140" y="540"/>
+                            <mxPoint x="1600" y="540"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e45" edge="1" parent="1" source="CaseService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.833333;exitPerimeter=0;entryX=0;entryY=0.166667;entryPerimeter=0;" target="CaseDao">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1820" y="300"/>
+                            <mxPoint x="1820" y="580"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e46" edge="1" parent="1" source="CaseRegistrationService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#446f9d;strokeWidth=1.8;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.833333;exitPerimeter=0;entryX=0;entryY=0.166667;entryPerimeter=0;" target="OrchestratorRunService">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1480" y="480"/>
+                            <mxPoint x="1480" y="880"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e47" edge="1" parent="1" source="CaseRequirementService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#446f9d;strokeWidth=1.8;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.833333;exitPerimeter=0;entryX=0.642857;entryY=0;entryPerimeter=0;" target="OrchestratorRunService">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="2140" y="480"/>
+                            <mxPoint x="2140" y="840"/>
+                            <mxPoint x="1680" y="840"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e48" edge="1" parent="1" source="CaseController" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=0.642857;exitY=1;exitPerimeter=0;entryX=0.357143;entryY=0;entryPerimeter=0;" target="CaseRequirementService">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1340" y="360"/>
+                            <mxPoint x="1940" y="360"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e49" edge="1" parent="1" source="CaseRegistrationService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=0.357143;exitY=0;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="CaseEvidenceService">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1260" y="340"/>
+                            <mxPoint x="1800" y="340"/>
+                            <mxPoint x="1800" y="260"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e50" edge="1" parent="1" source="ActiveUserService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#7891aa;strokeWidth=1.35;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.833333;entryPerimeter=0;" target="UserDao">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="400" y="620"/>
+                            <mxPoint x="400" y="520"/>
+                            <mxPoint x="740" y="520"/>
+                            <mxPoint x="740" y="300"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e51" edge="1" parent="1" source="CaseReplySyncService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#446f9d;strokeWidth=1.8;endArrow=open;endFill=0;dashed=0;exitX=0.642857;exitY=1;exitPerimeter=0;entryX=0.357143;entryY=1;entryPerimeter=0;" target="GmailThreadService">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1340" y="700"/>
+                            <mxPoint x="2320" y="700"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e52" edge="1" parent="1" source="EmailDraftController" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#446f9d;strokeWidth=1.8;endArrow=open;endFill=0;dashed=0;exitX=0;exitY=0.833333;exitPerimeter=0;entryX=0;entryY=0.166667;entryPerimeter=0;" target="EmailDraftRevisionService">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="2200" y="300"/>
+                            <mxPoint x="2200" y="1520"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e53" edge="1" parent="1" source="DefaultOrchestratorEngine" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#446f9d;strokeWidth=1.8;endArrow=open;endFill=0;dashed=0;exitX=0.642857;exitY=0;exitPerimeter=0;entryX=0;entryY=0.833333;entryPerimeter=0;" target="CaseReviewTools">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1340" y="1180"/>
+                            <mxPoint x="2180" y="1180"/>
+                            <mxPoint x="2180" y="960"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e54" edge="1" parent="1" source="DefaultOrchestratorEngine" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#446f9d;strokeWidth=1.8;endArrow=open;endFill=0;dashed=0;exitX=0.642857;exitY=1;exitPerimeter=0;entryX=0.357143;entryY=0;entryPerimeter=0;" target="EmailDraftAgent">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1340" y="1460"/>
+                            <mxPoint x="2660" y="1460"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e55" edge="1" parent="1" source="OrchestratorDecisionAgent" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#446f9d;strokeWidth=1.8;endArrow=open;endFill=0;dashed=1;exitX=0;exitY=0.166667;exitPerimeter=0;entryX=0.642857;entryY=1;entryPerimeter=0;" target="ImageAnalysisTools">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1480" y="1240"/>
+                            <mxPoint x="1480" y="1000"/>
+                            <mxPoint x="260" y="1000"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e56" edge="1" parent="1" source="OrchestratorCompletionService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#446f9d;strokeWidth=1.8;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.166667;exitPerimeter=0;entryX=0;entryY=0.833333;entryPerimeter=0;" target="EmailDraftTransactionService">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="2880" y="1240"/>
+                            <mxPoint x="2880" y="300"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e57" edge="1" parent="1" source="CaseEvidenceService" style="noEdgeStyle=1;rounded=1;arcSize=6;html=1;strokeColor=#446f9d;strokeWidth=1.8;endArrow=open;endFill=0;dashed=0;exitX=0.357143;exitY=0;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;" target="CaseEvidenceDao">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1940" y="180"/>
+                            <mxPoint x="1060" y="180"/>
+                            <mxPoint x="1060" y="1100"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="legend" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;fontColor=#18334e;fontSize=15;" value="실선: 필드 참조  ·  점선: 사용 의존  ·  빈 삼각형: 인터페이스 구현  ·  진한 파란색: 도메인 간 연결" vertex="1">
+                    <mxGeometry height="44" width="3110" x="40" y="2040" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

@@ -8,6 +8,8 @@ GRE는 사건의 현재 상태와 확보한 자료를 읽고, 검토가 얼마�
 
 ## 전체 실행 흐름
 
+[오케스트레이터 AI 전체 시퀀스](ORCHESTRATOR_SEQUENCE.drawio) · [오케스트레이터 AI 클래스 다이어그램](ORCHESTRATOR_CLASS.drawio)
+
 1. **분석을 요청합니다.** 사용자가 사건을 등록하거나, 추가 질문에 답하거나, 판매자 회신 분석을 요청하면 새 분석을 접수합니다.
 2. **현재 사건 정보를 읽습니다.** 분석을 시작할 때 사용자의 요청과 답변, 확보한 자료, 판매자와 주고받은 내용을 확인합니다.
 3. **사건의 진행도를 파악하고 다음 행동을 판단합니다.** 오케스트레이터 AI는 필요한 경우 사건 기록, 사진, 판매처 정책을 검토해 어떤 조치가 필요한지 제안합니다.
@@ -143,6 +145,18 @@ stateDiagram-v2
 4. 디스패처는 `submittedRunIds`에 Run ID를 넣어 실행기 대기열에 있는 작업까지 중복 제출을 막습니다. 실행기 제출이 거절되면 ID를 제거해 다음 조회에서 재시도할 수 있게 합니다.
 5. 실행기에 제출된 작업이 `worker.execute(runId)`를 호출합니다. DB의 `claimPending()`에서 정확히 한 행을 `PROCESSING`으로 바꾼 작업만 실행을 이어갑니다. 워커가 반환하면 제출 작업의 `finally`에서 ID를 제거합니다.
 
+### HTTP 요청과 분석 실행을 분리한 이유
+
+사건 등록과 사용자 답변처럼 분석을 시작하는 계기는 여러 가지입니다. 이때마다 한 번의 분석을 Run으로 등록하면, 같은 워커와 엔진이 Run ID를 받아 현재 사건 정보를 읽고 오케스트레이터 AI의 판단과 도구 실행을 순차적으로 처리할 수 있습니다. Run은 **분석 흐름을 재사용하고 진행 상태를 추적하는 단위**이고, Executor와 Worker는 **등록된 Run을 HTTP 요청 처리와 분리해 실행하는 구조**입니다.
+
+| 코드에서 확인한 경계 | 실제 동작 |
+| --- | --- |
+| HTTP 요청 접수 | 사건 등록 컨트롤러는 등록 서비스가 반환한 사건 ID와 Run ID를 담아 HTTP `202 Accepted`를 반환합니다. AI 결과가 준비될 때까지 기다리는 로직 없이 등록 결과를 응답합니다. [CaseController](../../src/main/java/com/teamrefund/gre/controller/cases/CaseController.java) |
+| DB 커밋 후 작업 제출 | Run 등록 서비스는 `PENDING` Run을 저장하고 이벤트를 발행합니다. 디스패처의 `@TransactionalEventListener`는 기본 설정에 따라 커밋 후 `executor.execute(...)`로 작업을 제출합니다. [OrchestratorRunService](../../src/main/java/com/teamrefund/gre/service/orchestrator/run/OrchestratorRunService.java), [OrchestratorDispatchService](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/OrchestratorDispatchService.java), [Spring 트랜잭션 이벤트](https://docs.spring.io/spring-framework/reference/data-access/transaction/event.html) |
+| 워커 실행 및 결과 저장 | 제출된 작업은 Run ID로 워커를 호출합니다. 대기 상태를 진행 중으로 전환하는 데 성공한 워커가 엔진으로 분석을 실행하고 완료 서비스에 결과를 넘깁니다. 완료 서비스는 별도 트랜잭션에서 결과를 반영합니다. [OrchestratorRunWorker](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/OrchestratorRunWorker.java), [OrchestratorCompletionService](../../src/main/java/com/teamrefund/gre/service/orchestrator/run/OrchestratorCompletionService.java) |
+
+분석 시작과 접수 응답의 도착 순서는 실행 시점에 따라 달라질 수 있습니다. 애플리케이션이 보장하는 흐름은 **Run 등록 커밋 후 작업을 제출하고, HTTP 요청은 분석 완료를 기다리지 않는 것**입니다. 실행기 제출이 누락되거나 거절되면 주기적으로 DB에서 대기 Run을 다시 찾아 제출합니다.
+
 ## 2. 사건 상태를 읽고 다음 행동 판단하기
 
 현재 요구사항과 사용자 답변, 증빙 목록, 판매자 회신 상태를 바탕으로 사건의 진행도를 파악합니다. 자료만으로 판단하기 어려우면 사건 기록, 사진, 판매처 정책을 추가로 검토합니다. 검토 결과가 생길 때마다 판단에 반영해 다음 단계로 넘어갈 조건이 갖춰졌는지 확인합니다.
@@ -192,6 +206,22 @@ stateDiagram-v2
 
 구현: [OrchestratorDecisionAgent](../../src/main/java/com/teamrefund/gre/ai/orchestrator/OrchestratorDecisionAgent.java), [DefaultOrchestratorEngine](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/DefaultOrchestratorEngine.java), [CaseReviewTools](../../src/main/java/com/teamrefund/gre/tool/review/CaseReviewTools.java), [ImageAnalysisTools](../../src/main/java/com/teamrefund/gre/tool/image/ImageAnalysisTools.java), [PolicyReviewTools](../../src/main/java/com/teamrefund/gre/tool/policy/PolicyReviewTools.java), [오케스트레이터 AI 프롬프트](../../src/main/resources/prompts/orchestrator.txt).
 
+### 프롬프트의 판단 기준
+
+프롬프트는 한 Run에서 사용자 목표와 현재 진행 상태를 파악하고, 검토 결과를 근거로 **다음 행동 하나**를 제안하도록 지시합니다. 서버는 이 지시문과 판단 객체의 출력 형식을 모델에 전달합니다. 모델이 도구를 요청하면 서버가 실행하고 결과를 입력에 붙여 다시 호출합니다.
+
+| 판단할 내용 | 프롬프트 기준 |
+| --- | --- |
+| 어떤 자료를 근거로 삼을까 | 사용자 목표, 거래 정보, 이전 답변, 증빙, 이메일, 이번 Run의 도구 결과를 확인합니다. 당사자의 주장, 자료로 확인된 사실, 아직 확인할 수 없는 부분을 구분합니다. |
+| 어떤 도구를 언제 쓸까 | 주문과 쟁점을 식별할 수 있으면 사건 검토를 요청하고, 성공한 결과를 바탕으로 정책을 검토합니다. 사진에서 확인할 사실이 다음 판단에 중요하면 사진 도구를 선택합니다. 기존 결과를 재사용하고 새 사진이 판단 근거를 바꾼 경우 관련 검토를 다시 합니다. |
+| 사용자에게 무엇을 물을까 | 기존 자료와 도구로 확인하기 어렵고, 답이 적용 정책이나 다음 행동을 바꾸며, 사용자가 직접 확인하거나 제공할 수 있을 때 **가장 중요한 질문 하나**를 요청합니다. 정책을 찾지 못했다는 이유만으로 질문을 만들지 않습니다. |
+| 판매자 회신에서 무엇을 읽을까 | 선택한 최신 회신의 새 본문을 중심으로 판단합니다. 판매자가 사진을 요청하면 요청 조건과 이미 발송한 자료를 대조합니다. 환불 제안이나 처리 예정, 실제 처리 안내, 결제수단 반영 확인을 구분합니다. |
+| 어떤 형식으로 결과를 제안할까 | 다음 행동과 한국어 판단 근거를 구조화해 반환합니다. `REQUEST_USER_INFO`에서만 질문 하나를 담고, `DRAFT_EMAIL`에서만 초안 목적을 지정합니다. 서버는 실제 검토 결과와 최종 행동 조건을 다시 확인합니다. |
+
+예를 들어 주문번호가 비어 있어도 주문 확인 메일로 대상 주문이 확인되면 바로 검토합니다. 판매자가 환불을 처리했다고 했지만 금액이나 범위를 밝히지 않았다면, 필요한 정보가 확보된 경우 처리 내역을 묻는 이메일 초안을 제안합니다.
+
+관련 구현은 [오케스트레이터 AI 프롬프트](../../src/main/resources/prompts/orchestrator.txt)와 [모델 요청·응답 처리](../../src/main/java/com/teamrefund/gre/ai/orchestrator/OrchestratorDecisionAgent.java)에 있습니다.
+
 ## 3. 판단 결과를 검증하고 사건의 다음 단계 기록하기
 
 서버는 오케스트레이터 AI가 제안한 행동이 실제 검토 결과와 맞는지, 검토 중 사건 상태가 달라졌는지 확인합니다. 그 결과에 따라 사용자에게 질문하거나, 이메일 초안을 승인 대기로 두거나, 판매자 회신 또는 환불 확인을 기다립니다.
@@ -230,6 +260,25 @@ stateDiagram-v2
 관련 구현: [CaseLifecycleService](../../src/main/java/com/teamrefund/gre/service/cases/CaseLifecycleService.java), [EmailDraftTransactionService](../../src/main/java/com/teamrefund/gre/service/email/EmailDraftTransactionService.java).
 
 구현: [OrchestratorValidationService](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/OrchestratorValidationService.java), [DefaultOrchestratorEngine](../../src/main/java/com/teamrefund/gre/service/orchestrator/execution/DefaultOrchestratorEngine.java), [OrchestratorCompletionService](../../src/main/java/com/teamrefund/gre/service/orchestrator/run/OrchestratorCompletionService.java).
+
+### 사건 상태 이력과 Run 기록
+
+사건 타임라인은 **사건에 무슨 일이 있었고 왜 다음 단계로 넘어갔는지** 보여줍니다. Run 기록은 **한 번의 분석에서 AI가 무엇을 검토했고 어떤 근거로 다음 행동을 제안했는지** 보여줍니다. 예를 들어 이메일 초안이 저장되면 타임라인에는 사건이 승인 대기로 넘어간 이유가 남고, 해당 Run에서는 판단과 검토 결과를 확인할 수 있습니다.
+
+| 기록 | 저장하는 내용 | 확인하는 화면 |
+| --- | --- | --- |
+| 현재 사건 상태 | `cases.cases_status`에 현재 대응 단계를 저장합니다. | 사건 상세의 현재 상태 |
+| 사건 상태 이력 | `case_status_histories`에 사건 ID, 기록 당시 상태, 설명, 기록 시각을 쌓습니다. | 사건 타임라인과 상세의 최근 변경 사항 |
+| 개별 Run 기록 | `orchestrator_runs`에 실행 상태, 다음 행동, 결과 스냅샷 또는 오류 정보를 저장합니다. | 사건별 분석 실행 목록과 Run 상세의 판단 근거·검토 기록 |
+| 송수신 메일 | 사건에 연결된 메일 스레드의 발신과 회신을 메시지별로 저장합니다. | 사건 타임라인에 상태 이력과 함께 표시되는 메일 기록 |
+
+- **사건 등록과 후속 요청**에서는 등록 이력과 분석 요청을 기록합니다. 추가 답변으로 사건이 분석 중으로 바뀌거나 판매자 회신 분석이 접수될 때도 해당 경로에서 이력을 기록합니다.
+- **AI 판단으로 사건 상태가 바뀌면** 완료 트랜잭션에서 사건 상태와 이력을 함께 저장합니다. 판단 근거가 있으면 이력 설명에 사용하고, 비어 있으면 서비스가 준비한 기본 설명을 사용합니다. 승인·발송·환불 확인 같은 사용자 행동도 해당 전이 경로에서 이력을 남깁니다.
+- **상태가 같아도 행동을 기록하는 경우**가 있습니다. 예를 들어 사건이 분석 중이 아닌 상태에서 재실행이 접수되면, 당시 사건 상태와 함께 분석 재실행 요청을 이력에 남깁니다. 워커의 분석 실패 기록은 Run에 저장됩니다.
+
+백엔드는 `GET /api/cases/{caseId}/histories`에서 소유권이 확인된 사건의 이력을 최신 기록부터 페이지 단위로 반환합니다. 프런트는 이력과 메일을 합쳐 시간순으로 타임라인을 구성합니다. 분석 기록은 `GET /api/cases/{caseId}/runs`와 `GET /api/orchestrator-runs/{runId}`로 조회합니다.
+
+관련 구현은 [사건 상태 이력 SQL](../../src/main/resources/mybatis/mapper/cases/CaseStatusHistoryDao.xml), [사건 이력 조회](../../src/main/java/com/teamrefund/gre/controller/cases/CaseController.java), [완료 처리와 이력 저장](../../src/main/java/com/teamrefund/gre/service/orchestrator/run/OrchestratorCompletionService.java), [Run 결과 조회](../../src/main/java/com/teamrefund/gre/service/orchestrator/run/OrchestratorRunQueryService.java), [프런트 타임라인 구성](../../../gre-frontend/features/cases/caseTimelineEntries.js)에 있습니다.
 
 ## 4. 화면에서 분석 진행도를 확인하고 연결 정리하기
 

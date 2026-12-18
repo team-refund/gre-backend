@@ -1,0 +1,108 @@
+<mxfile host="65bd71144e">
+    <diagram id="invocation" name="1. 사건 검토 호출과 서비스">
+        <mxGraphModel dx="894" dy="934" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1410" pageHeight="810" math="0" shadow="0" adaptiveColors="auto">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;fontColor=#18334e;fontSize=27;" value="&lt;b&gt;1. 사건 검토 호출과 서비스&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px&quot;&gt;오케스트레이터 진입점, 검토 도구와 서비스 의존 관계&lt;/span&gt;" vertex="1">
+                    <mxGeometry height="62" width="1330" x="40" y="22" as="geometry"/>
+                </mxCell>
+                <mxCell id="decision" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorDecisionAgent&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− toolCallbacks: Map&amp;lt;String, ToolCallback&amp;gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ decide(OrchestratorState, String, ToolContext): OrchestratorDecision&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="75" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="tool" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#fff5e4;padding:9px 3px&quot;&gt;&lt;b&gt;CaseReviewTools&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− service: CaseReviewService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ reviewCase(ToolContext): CaseReviewResult&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="525" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="engine" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;DefaultOrchestratorEngine&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− caseReviewTools: CaseReviewTools&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− decideNextAction(OrchestratorState, String, ToolContext): OrchestratorDecision&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="975" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="sourceService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;CaseReviewSourceService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− cases: CaseDao&lt;br&gt;− runs: OrchestratorRunDao&lt;br&gt;− messages: GmailMessageDao&lt;br&gt;− evidences: CaseEvidenceDao&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ load(String, CaseReviewRequest): CaseReviewSource&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="165" width="360" x="75" y="340" as="geometry"/>
+                </mxCell>
+                <mxCell id="service" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;CaseReviewService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− sources: CaseReviewSourceService&lt;br&gt;− model: CaseReviewModel&lt;br&gt;− validation: CaseReviewValidationService&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ review(loginId, request, progress): CaseReviewResult&lt;br&gt;+ review(loginId, request, progress, analyses): CaseReviewResult&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="525" y="340" as="geometry"/>
+                </mxCell>
+                <mxCell id="validation" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;CaseReviewValidationService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ validateResult(CaseReviewSource, CaseReviewResult): void&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="975" y="340" as="geometry"/>
+                </mxCell>
+                <mxCell id="model" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#f4effb;padding:9px 3px&quot;&gt;&lt;span style=&#39;font-size:11px&#39;&gt;«interface»&lt;/span&gt;&lt;br&gt;&lt;b&gt;CaseReviewModel&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ review(CaseReviewSource): CaseReviewResult&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="525" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="e0" edge="1" parent="1" source="decision" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=1;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="tool" value="도구 콜백">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" edge="1" parent="1" source="engine" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0;exitY=0.5;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;" target="tool" value="사건 검토">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" edge="1" parent="1" source="tool" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="service" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e3" edge="1" parent="1" source="service" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0;exitY=0.5;exitPerimeter=0;entryX=1;entryY=0.424242;entryPerimeter=0;" target="sourceService" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e4" edge="1" parent="1" source="service" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="validation" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e5" edge="1" parent="1" source="service" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="model" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="legend" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontColor=#425d75;" value="실선: 필드 참조  ·  점선: 사용 의존  ·  빈 삼각형: 인터페이스 구현  ·  핵심 필드와 메서드만 표시" vertex="1">
+                    <mxGeometry height="35" width="1330" x="40" y="768" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="model" name="2. 사건 검토 모델과 입출력">
+        <mxGraphModel dx="1279" dy="1336" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1410" pageHeight="810" math="0" shadow="0" adaptiveColors="auto">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;fontColor=#18334e;fontSize=27;" value="&lt;b&gt;2. 사건 검토 모델과 입출력&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px&quot;&gt;검토 요청, 모델 입력 자료와 구조화 응답&lt;/span&gt;" vertex="1">
+                    <mxGeometry height="62" width="1330" x="40" y="22" as="geometry"/>
+                </mxCell>
+                <mxCell id="sourceService" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;CaseReviewSourceService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ load(loginId, request, analyses): CaseReviewSource&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="75" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="service" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;CaseReviewService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ review(loginId, request, progress): CaseReviewResult&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="525" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="request" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf8ef;padding:9px 3px&quot;&gt;&lt;b&gt;CaseReviewRequest&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− executionContext: AgentExecutionContext&lt;br&gt;− caseContext: CaseContext&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="975" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="source" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf8ef;padding:9px 3px&quot;&gt;&lt;b&gt;CaseReviewSource&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− caseContext: CaseContext&lt;br&gt;− messages: List&amp;lt;CaseEmailMessageResult&amp;gt;&lt;br&gt;− evidences: List&amp;lt;EvidenceSource&amp;gt;&lt;br&gt;− answers: List&amp;lt;AnswerSource&amp;gt;&lt;br&gt;− limitations: List&amp;lt;String&amp;gt;&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="75" y="340" as="geometry"/>
+                </mxCell>
+                <mxCell id="model" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#f4effb;padding:9px 3px&quot;&gt;&lt;span style=&#39;font-size:11px&#39;&gt;«interface»&lt;/span&gt;&lt;br&gt;&lt;b&gt;CaseReviewModel&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ review(CaseReviewSource): CaseReviewResult&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="525" y="340" as="geometry"/>
+                </mxCell>
+                <mxCell id="agent" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;CaseReviewAgent&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− chatClient: ChatClient&lt;br&gt;− systemPrompt: String&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ review(CaseReviewSource): CaseReviewResult&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="525" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="result" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf8ef;padding:9px 3px&quot;&gt;&lt;b&gt;CaseReviewResult&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− status: AgentResultStatus&lt;br&gt;− summary: String&lt;br&gt;− verifiedFacts: List&amp;lt;CaseContext.VerifiedFact&amp;gt;&lt;br&gt;− reviewedMessageIds / reviewedEvidenceIds: List&amp;lt;Long&amp;gt;&lt;br&gt;− missingInformation / uncertainties: List&amp;lt;String&amp;gt;&lt;br&gt;− safeErrorCode: String&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="165" width="360" x="975" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="e0" edge="1" parent="1" source="service" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=1;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="request" value="요청 사용">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" edge="1" parent="1" source="service" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="model" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" edge="1" parent="1" source="sourceService" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=1;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="source" value="구성">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e3" edge="1" parent="1" source="model" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=1;exitX=0;exitY=0.5;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;" target="source" value="입력">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e4" edge="1" parent="1" source="agent" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=block;endFill=0;dashed=1;exitX=0.5;exitY=0;exitPerimeter=0;entryX=0.5;entryY=1;entryPerimeter=0;" target="model" value="구현">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e5" edge="1" parent="1" source="agent" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=1;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.424242;entryPerimeter=0;" target="result" value="응답 변환">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="legend" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontColor=#425d75;" value="실선: 필드 참조  ·  점선: 사용 의존  ·  빈 삼각형: 인터페이스 구현  ·  핵심 필드와 메서드만 표시" vertex="1">
+                    <mxGeometry height="35" width="1330" x="40" y="768" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

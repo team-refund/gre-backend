@@ -1,6 +1,6 @@
 <mxfile host="65bd71144e">
     <diagram id="registration" name="1. Run 등록과 저장 모델">
-        <mxGraphModel dx="1455" dy="823" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1410" pageHeight="810" math="0" shadow="0" adaptiveColors="auto">
+        <mxGraphModel dx="1231" dy="1046" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1410" pageHeight="810" math="0" shadow="0" adaptiveColors="auto">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
@@ -47,23 +47,23 @@
         </mxGraphModel>
     </diagram>
     <diagram id="worker" name="2. 디스패치와 Worker 의존 관계">
-        <mxGraphModel dx="1835" dy="833" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1410" pageHeight="810" math="0" shadow="0" adaptiveColors="auto">
+        <mxGraphModel dx="1374" dy="1167" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1410" pageHeight="810" math="0" shadow="0" adaptiveColors="auto">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
                 <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;fontColor=#18334e;fontSize=27;" value="&lt;b&gt;2. 디스패치와 Worker 의존 관계&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px&quot;&gt;실행기 제출, DB 선점, 컨텍스트와 완료 저장&lt;/span&gt;" vertex="1">
                     <mxGeometry height="62" width="1330" x="40" y="22" as="geometry"/>
                 </mxCell>
-                <mxCell id="dispatch" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorDispatchService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− executor: TaskExecutor&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ dispatchCommitted(OrchestratorRunQueuedEvent): void&lt;br&gt;+ recover(): void&lt;br&gt;+ dispatchPending(): void&lt;/div&gt;" vertex="1">
+                <mxCell id="dispatch" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorDispatchService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− executor: TaskExecutor&lt;br&gt;− submittedRunIds: Set&amp;lt;Long&amp;gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ dispatchCommitted(event): void&lt;br&gt;+ recover(): void &amp;#183; + dispatchPending(): void&lt;/div&gt;" vertex="1">
                     <mxGeometry height="140" width="360" x="525" y="120" as="geometry"/>
                 </mxCell>
                 <mxCell id="dao" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#f4effb;padding:9px 3px&quot;&gt;&lt;span style=&#39;font-size:11px&#39;&gt;«interface»&lt;/span&gt;&lt;br&gt;&lt;b&gt;OrchestratorRunDao&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ insertPending(OrchestratorRun): int&lt;br&gt;+ claimPending(long): int&lt;br&gt;+ findPendingIds(int): List&amp;lt;Long&amp;gt;&lt;/div&gt;" vertex="1">
                     <mxGeometry height="140" width="360" x="75" y="120" as="geometry"/>
                 </mxCell>
-                <mxCell id="event" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorEventService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− subscribers: Map&amp;lt;Long, Set&amp;lt;Subscription&amp;gt;&amp;gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ subscribe(String, long): SseEmitter&lt;br&gt;+ publish(long): void&lt;br&gt;+ heartbeat(): void&lt;/div&gt;" vertex="1">
+                <mxCell id="event" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorEventService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ publish(runId): void&lt;br&gt;+ publishProgress(runId, stage, message): void&lt;/div&gt;" vertex="1">
                     <mxGeometry height="140" width="360" x="975" y="120" as="geometry"/>
                 </mxCell>
-                <mxCell id="worker" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorRunWorker&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− engines: ObjectProvider&amp;lt;OrchestratorEngine&amp;gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ execute(long): void&lt;br&gt;− recordProgress(long, AgentStepResult): void&lt;/div&gt;" vertex="1">
+                <mxCell id="worker" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorRunWorker&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− engines: ObjectProvider&amp;lt;OrchestratorEngine&amp;gt;&lt;br&gt;− pendingFailures: Map&amp;lt;Long, PendingFailure&amp;gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ execute(runId): void&lt;br&gt;− recordProgress(runId, step): void&lt;br&gt;~ retryPendingFailureWrites(): void&lt;/div&gt;" vertex="1">
                     <mxGeometry height="140" width="360" x="525" y="340" as="geometry"/>
                 </mxCell>
                 <mxCell id="engine" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#f4effb;padding:9px 3px&quot;&gt;&lt;span style=&#39;font-size:11px&#39;&gt;«interface»&lt;/span&gt;&lt;br&gt;&lt;b&gt;OrchestratorEngine&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ execute(OrchestratorState, String, Consumer&amp;lt;AgentStepResult&amp;gt;): Result&lt;/div&gt;" vertex="1">
@@ -122,6 +122,14 @@
                         </Array>
                     </mxGeometry>
                 </mxCell>
+                <mxCell id="worker-events" edge="1" parent="1" source="worker" style="edgeStyle=segmentEdgeStyle;rounded=1;html=1;endArrow=open;endFill=0;strokeColor=#55718d;strokeWidth=1.4;fontSize=12;defaultLabelBackgroundColor=page;dashed=0;exitX=1;exitY=0.25;entryX=0;entryY=0.8;" target="event" value="">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="930" y="375"/>
+                            <mxPoint x="930" y="232"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
                 <mxCell id="legend" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontColor=#425d75;" value="실선: 필드 참조  ·  점선: 사용 의존  ·  빈 삼각형: 인터페이스 구현  ·  핵심 필드와 메서드만 표시" vertex="1">
                     <mxGeometry height="35" width="1330" x="40" y="768" as="geometry"/>
                 </mxCell>
@@ -129,7 +137,7 @@
         </mxGraphModel>
     </diagram>
     <diagram id="events" name="3. SSE와 Run 조회">
-        <mxGraphModel adaptiveColors="auto" grid="1" gridSize="10" page="1" pageWidth="960" pageHeight="810">
+        <mxGraphModel dx="1159" dy="984" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="960" pageHeight="1000" math="0" shadow="0" adaptiveColors="auto">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
@@ -142,10 +150,10 @@
                 <mxCell id="controller" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#eaf3ff;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorRunController&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ retry(Principal, long)&lt;br&gt;+ getRun(Principal, long)&lt;br&gt;+ streamEvents(Principal, long)&lt;/div&gt;" vertex="1">
                     <mxGeometry height="140" width="360" x="525" y="120" as="geometry"/>
                 </mxCell>
-                <mxCell id="event" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorEventService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− subscribers: Map&amp;lt;Long, Set&amp;lt;Subscription&amp;gt;&amp;gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ subscribe(String, long): SseEmitter&lt;br&gt;+ publish(long): void&lt;br&gt;+ heartbeat(): void&lt;/div&gt;" vertex="1">
-                    <mxGeometry height="140" width="360" x="75" y="340" as="geometry"/>
+                <mxCell id="event" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorEventService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− subscribers: Map&amp;lt;Long, Set&amp;lt;Subscription&amp;gt;&amp;gt;&lt;br&gt;− delivery: Executor&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ subscribe(loginId, runId): SseEmitter&lt;br&gt;+ publish(runId): void&lt;br&gt;+ publishProgress(runId, stage, message): void&lt;br&gt;+ heartbeat(): void&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="172" width="360" x="75" y="340" as="geometry"/>
                 </mxCell>
-                <mxCell id="query" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorRunQueryService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ getRun(String, long): OrchestratorRun&lt;br&gt;+ getSteps(OrchestratorRun): List&amp;lt;AgentStepResult&amp;gt;&lt;/div&gt;" vertex="1">
+                <mxCell id="query" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorRunQueryService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ getRun(loginId, runId): OrchestratorRun&lt;br&gt;+ getSteps(run): List&amp;lt;AgentStepResult&amp;gt;&lt;br&gt;+ getCaseSummary(run): String&lt;/div&gt;" vertex="1">
                     <mxGeometry height="140" width="360" x="525" y="340" as="geometry"/>
                 </mxCell>
                 <mxCell id="state" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorStateService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− steps: Map&amp;lt;Long, Map&amp;lt;String, AgentStepResult&amp;gt;&amp;gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ start(long): void&lt;br&gt;+ update(long, AgentStepResult): void&lt;br&gt;+ remove(long): void&lt;/div&gt;" vertex="1">
@@ -154,20 +162,20 @@
                 <mxCell id="dao" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#f4effb;padding:9px 3px&quot;&gt;&lt;span style=&#39;font-size:11px&#39;&gt;«interface»&lt;/span&gt;&lt;br&gt;&lt;b&gt;OrchestratorRunDao&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ insertPending(OrchestratorRun): int&lt;br&gt;+ claimPending(long): int&lt;br&gt;+ findPendingIds(int): List&amp;lt;Long&amp;gt;&lt;/div&gt;" vertex="1">
                     <mxGeometry height="140" width="360" x="525" y="560" as="geometry"/>
                 </mxCell>
+                <mxCell id="subscription" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#f1edf9;padding:9px 3px&quot;&gt;&lt;b&gt;Subscription&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− loginId: String &amp;#183; emitter: SseEmitter&lt;br&gt;− pending: ArrayDeque&amp;lt;Runnable&amp;gt;&lt;br&gt;− draining / overflowed / closed: boolean&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="125" width="360" x="75" y="770" as="geometry"/>
+                </mxCell>
                 <mxCell id="e0" edge="1" parent="1" source="worker" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="event" value="">
-                    <mxGeometry relative="1" as="geometry">
-                    </mxGeometry>
+                    <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
                 <mxCell id="e1" edge="1" parent="1" source="controller" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="query" value="">
-                    <mxGeometry relative="1" as="geometry">
-                    </mxGeometry>
+                    <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
                 <mxCell id="e2" edge="1" parent="1" source="event" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="query" value="">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
                 <mxCell id="e3" edge="1" parent="1" source="query" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="dao" value="">
-                    <mxGeometry relative="1" as="geometry">
-                    </mxGeometry>
+                    <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
                 <mxCell id="e4" edge="1" parent="1" source="controller" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0;exitY=0.75;exitPerimeter=0;entryX=1;entryY=0.25;entryPerimeter=0;" target="event" value="">
                     <mxGeometry relative="1" as="geometry">
@@ -185,14 +193,22 @@
                         </Array>
                     </mxGeometry>
                 </mxCell>
+                <mxCell id="event-subscription" edge="1" parent="1" source="event" style="edgeStyle=segmentEdgeStyle;rounded=1;html=1;endArrow=open;endFill=0;strokeColor=#55718d;strokeWidth=1.4;fontSize=12;defaultLabelBackgroundColor=page;dashed=0;exitX=0;exitY=0.75;entryX=0;entryY=0.5;" target="subscription" value="구독별 전송 대기열">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="47" y="469"/>
+                            <mxPoint x="47" y="833"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
                 <mxCell id="legend" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontColor=#425d75;" value="실선: 필드 참조  ·  점선: 사용 의존  ·  빈 삼각형: 인터페이스 구현  ·  핵심 필드와 메서드만 표시" vertex="1">
-                    <mxGeometry height="35" width="880" x="40" y="768" as="geometry"/>
+                    <mxGeometry height="35" width="880" x="40" y="935" as="geometry"/>
                 </mxCell>
             </root>
         </mxGraphModel>
     </diagram>
     <diagram id="engine" name="4. 엔진 계약과 상태 객체">
-        <mxGraphModel adaptiveColors="auto" grid="1" gridSize="10" page="1" pageWidth="1410" pageHeight="810">
+        <mxGraphModel dx="1374" dy="1167" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1410" pageHeight="810" math="0" shadow="0" adaptiveColors="auto">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
@@ -202,23 +218,26 @@
                 <mxCell id="engine" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#f4effb;padding:9px 3px&quot;&gt;&lt;span style=&#39;font-size:11px&#39;&gt;«interface»&lt;/span&gt;&lt;br&gt;&lt;b&gt;OrchestratorEngine&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ execute(OrchestratorState, String, Consumer&amp;lt;AgentStepResult&amp;gt;): Result&lt;/div&gt;" vertex="1">
                     <mxGeometry height="140" width="360" x="75" y="120" as="geometry"/>
                 </mxCell>
-                <mxCell id="default" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;DefaultOrchestratorEngine&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− decisionModel: OrchestratorDecisionModel&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ execute(...): Result&lt;br&gt;− createToolContext(...): ToolContext&lt;/div&gt;" vertex="1">
-                    <mxGeometry height="140" width="360" x="525" y="120" as="geometry"/>
+                <mxCell id="default" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;DefaultOrchestratorEngine&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− decisionModel: OrchestratorDecisionModel&lt;br&gt;− emailDraftAgent: EmailDraftAgent&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ execute(...): Result&lt;br&gt;− decideNextAction(...): OrchestratorDecision&lt;br&gt;− applySellerReplyStatus(...): void&lt;br&gt;− generateEmailDraft(...): void&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="172" width="360" x="525" y="120" as="geometry"/>
                 </mxCell>
                 <mxCell id="model" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#f4effb;padding:9px 3px&quot;&gt;&lt;span style=&#39;font-size:11px&#39;&gt;«interface»&lt;/span&gt;&lt;br&gt;&lt;b&gt;OrchestratorDecisionModel&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ decide(OrchestratorState, String, ToolContext): OrchestratorDecision&lt;/div&gt;" vertex="1">
                     <mxGeometry height="140" width="360" x="975" y="120" as="geometry"/>
                 </mxCell>
-                <mxCell id="validation" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorValidationService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ validateState(OrchestratorState): void&lt;br&gt;+ validateDecision(OrchestratorState, OrchestratorDecision): void&lt;/div&gt;" vertex="1">
+                <mxCell id="validation" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorValidationService&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ validateState(state): void&lt;br&gt;+ validateDecision(state, decision): void&lt;br&gt;+ validateFinalAction(state, decision): void&lt;br&gt;+ validateGeneratedDraft(state, draft): void&lt;/div&gt;" vertex="1">
                     <mxGeometry height="140" width="360" x="75" y="340" as="geometry"/>
                 </mxCell>
-                <mxCell id="state" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf8ef;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorState&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− runId: Long&lt;br&gt;− caseContext: CaseContext&lt;br&gt;− caseReviewResult: CaseReviewResult&lt;br&gt;− policyReviewResult: PolicyReviewResult&lt;/div&gt;" vertex="1">
-                    <mxGeometry height="140" width="360" x="525" y="340" as="geometry"/>
+                <mxCell id="state" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorState&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− runId: Long &amp;#183; caseContext: CaseContext&lt;br&gt;− awaitingSellerReply: boolean&lt;br&gt;− unanalyzedPhotoIds: List&amp;lt;Long&amp;gt;&lt;br&gt;− evidenceAnalysisResults: List&amp;lt;EvidenceAnalysisResult&amp;gt;&lt;br&gt;− caseReviewResult &amp;#183; policyReviewResult&lt;br&gt;− emailDraftResult &amp;#183; decision&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="174" width="360" x="525" y="340" as="geometry"/>
                 </mxCell>
                 <mxCell id="decision" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf8ef;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorDecision&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− nextAction: NextAction&lt;br&gt;− supportingEvidenceIds: List&amp;lt;Long&amp;gt;&lt;br&gt;− requiredInformation: List&amp;lt;RequiredInformation&amp;gt;&lt;/div&gt;" vertex="1">
                     <mxGeometry height="140" width="360" x="975" y="340" as="geometry"/>
                 </mxCell>
-                <mxCell id="context" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf8ef;padding:9px 3px&quot;&gt;&lt;b&gt;CaseContext&lt;/b&gt;&lt;/div&gt;" vertex="1">
+                <mxCell id="context" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;CaseContext&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− caseId: Long &amp;#183; caseStatus: String&lt;br&gt;− requestedResolution: String&lt;br&gt;− verifiedFacts: List&amp;lt;VerifiedFact&amp;gt;&lt;br&gt;− evidenceIds &amp;#183; relatedMessageIds: List&amp;lt;Long&amp;gt;&lt;/div&gt;" vertex="1">
                     <mxGeometry height="140" width="360" x="525" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="emailDraftAgent" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#fff5e4;padding:9px 3px&quot;&gt;&lt;b&gt;EmailDraftAgent&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ run(EmailDraftRequest): EmailDraftResult&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="975" y="560" as="geometry"/>
                 </mxCell>
                 <mxCell id="e0" edge="1" parent="1" source="default" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#765598;strokeWidth=1.4;endArrow=block;endFill=0;dashed=1;exitX=0;exitY=0.5;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;" target="engine" value="">
                     <mxGeometry relative="1" as="geometry"/>
@@ -230,21 +249,27 @@
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
                 <mxCell id="e3" edge="1" parent="1" source="state" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;" target="decision" value="">
-                    <mxGeometry relative="1" as="geometry">
-                    </mxGeometry>
+                    <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
                 <mxCell id="e4" edge="1" parent="1" source="state" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="context" value="">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
                 <mxCell id="e5" edge="1" parent="1" source="model" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=1;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="decision" value="반환">
-                    <mxGeometry relative="1" as="geometry">
-                    </mxGeometry>
+                    <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
                 <mxCell id="e6" edge="1" parent="1" source="default" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0;exitY=0.75;exitPerimeter=0;entryX=1;entryY=0.25;entryPerimeter=0;" target="validation" value="">
                     <mxGeometry relative="1" as="geometry">
                         <Array as="points">
                             <mxPoint x="470" y="225"/>
                             <mxPoint x="470" y="375"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="engine-email-draft" edge="1" parent="1" source="default" style="edgeStyle=segmentEdgeStyle;rounded=1;html=1;endArrow=open;endFill=0;strokeColor=#55718d;strokeWidth=1.4;fontSize=12;defaultLabelBackgroundColor=page;dashed=0;exitX=1;exitY=0.82;entryX=0;entryY=0.5;" target="emailDraftAgent" value="초안 생성">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="930" y="261"/>
+                            <mxPoint x="930" y="630"/>
                         </Array>
                     </mxGeometry>
                 </mxCell>
@@ -255,7 +280,7 @@
         </mxGraphModel>
     </diagram>
     <diagram id="model" name="5. 모델 호출과 도구 연결">
-        <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1410" pageHeight="810" math="0" shadow="0" adaptiveColors="auto">
+        <mxGraphModel dx="1374" dy="1167" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1410" pageHeight="1010" math="0" shadow="0" adaptiveColors="auto">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
@@ -265,7 +290,7 @@
                 <mxCell id="model" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#f4effb;padding:9px 3px&quot;&gt;&lt;span style=&#39;font-size:11px&#39;&gt;«interface»&lt;/span&gt;&lt;br&gt;&lt;b&gt;OrchestratorDecisionModel&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ decide(OrchestratorState, String, ToolContext): OrchestratorDecision&lt;/div&gt;" vertex="1">
                     <mxGeometry height="140" width="360" x="75" y="120" as="geometry"/>
                 </mxCell>
-                <mxCell id="agent" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorDecisionAgent&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− toolCallbacks: Map&amp;lt;String, ToolCallback&amp;gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ decide(...): OrchestratorDecision&lt;/div&gt;" vertex="1">
+                <mxCell id="agent" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorDecisionAgent&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− MAX_RESPONSE_ROUNDS: int&lt;br&gt;− toolCallbacks: Map&amp;lt;String, ToolCallback&amp;gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ decide(...): OrchestratorDecision&lt;br&gt;− executeTools(...): boolean&lt;/div&gt;" vertex="1">
                     <mxGeometry height="140" width="360" x="525" y="120" as="geometry"/>
                 </mxCell>
                 <mxCell id="client" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorResponsesClient&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ create(String, Map&amp;lt;String, Object&amp;gt;): Map&amp;lt;String, Object&amp;gt;&lt;/div&gt;" vertex="1">
@@ -279,6 +304,15 @@
                 </mxCell>
                 <mxCell id="caseSvc" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;CaseReviewService&lt;/b&gt;&lt;/div&gt;" vertex="1">
                     <mxGeometry height="140" width="360" x="525" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="imageTool" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#fff5e4;padding:9px 3px&quot;&gt;&lt;b&gt;ImageAnalysisTools&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ analyzeEvidenceImage(...): List&amp;lt;EvidenceAnalysisResult&amp;gt;&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="75" y="340" as="geometry"/>
+                </mxCell>
+                <mxCell id="toolContext" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorToolContext&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− loginId: String&lt;br&gt;− state: OrchestratorState&lt;br&gt;− attempts: OrchestratorToolAttempts&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ checkCancellation(): void&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="975" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="toolAttempts" parent="1" style="html=1;whiteSpace=wrap;verticalAlign=top;align=left;fontSize=13;fillColor=#ffffff;strokeColor=#7b94af;fontColor=#17354f;strokeWidth=1.4;overflow=hidden;" value="&lt;div style=&quot;text-align:center;background:#edf5fd;padding:9px 3px&quot;&gt;&lt;b&gt;OrchestratorToolAttempts&lt;/b&gt;&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;− failureCounts &amp;#183; completedPhotos&lt;/div&gt;&lt;div style=&quot;border-top:1px solid #a8bacd;text-align:left;padding:6px 10px&quot;&gt;+ recordFailure(...): AgentException&lt;br&gt;+ getRemainingRetries(): Map&amp;lt;String, Integer&amp;gt;&lt;/div&gt;" vertex="1">
+                    <mxGeometry height="140" width="360" x="975" y="765" as="geometry"/>
                 </mxCell>
                 <mxCell id="e0" edge="1" parent="1" source="agent" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#765598;strokeWidth=1.4;endArrow=block;endFill=0;dashed=1;exitX=0;exitY=0.5;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;" target="model" value="">
                     <mxGeometry relative="1" as="geometry"/>
@@ -300,14 +334,33 @@
                         </Array>
                     </mxGeometry>
                 </mxCell>
+                <mxCell id="agent-image" edge="1" parent="1" source="agent" style="edgeStyle=segmentEdgeStyle;rounded=1;html=1;endArrow=open;endFill=0;strokeColor=#55718d;strokeWidth=1.4;fontSize=12;defaultLabelBackgroundColor=page;dashed=1;exitX=0.2;exitY=1;entryX=0.5;entryY=0;" target="imageTool" value="ToolCallback">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="597" y="300"/>
+                            <mxPoint x="255" y="300"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="agent-context" edge="1" parent="1" source="agent" style="edgeStyle=segmentEdgeStyle;rounded=1;html=1;endArrow=open;endFill=0;strokeColor=#55718d;strokeWidth=1.4;fontSize=12;defaultLabelBackgroundColor=page;dashed=1;exitX=1;exitY=0.91;entryX=0;entryY=0.33;" target="toolContext" value="실행 범위·취소 확인">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="918" y="247"/>
+                            <mxPoint x="918" y="606"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="context-attempts" edge="1" parent="1" source="toolContext" style="edgeStyle=segmentEdgeStyle;rounded=1;html=1;endArrow=open;endFill=0;strokeColor=#55718d;strokeWidth=1.4;fontSize=12;defaultLabelBackgroundColor=page;dashed=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="toolAttempts" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
                 <mxCell id="legend" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontColor=#425d75;" value="실선: 필드 참조  ·  점선: 사용 의존  ·  빈 삼각형: 인터페이스 구현  ·  핵심 필드와 메서드만 표시" vertex="1">
-                    <mxGeometry height="35" width="1330" x="40" y="768" as="geometry"/>
+                    <mxGeometry height="35" width="1330" x="40" y="950" as="geometry"/>
                 </mxCell>
             </root>
         </mxGraphModel>
     </diagram>
     <diagram id="policy" name="6. 정책 검토와 결과 저장">
-        <mxGraphModel adaptiveColors="auto" grid="1" gridSize="10" page="1" pageWidth="960" pageHeight="810">
+        <mxGraphModel dx="969" dy="823" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="960" pageHeight="810" math="0" shadow="0" adaptiveColors="auto">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
@@ -330,8 +383,7 @@
                     <mxGeometry height="140" width="360" x="525" y="560" as="geometry"/>
                 </mxCell>
                 <mxCell id="e0" edge="1" parent="1" source="policyTool" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=1;exitX=0;exitY=0.5;exitPerimeter=0;entryX=1;entryY=0.5;entryPerimeter=0;" target="state" value="ToolContext">
-                    <mxGeometry relative="1" as="geometry">
-                    </mxGeometry>
+                    <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
                 <mxCell id="e1" edge="1" parent="1" source="policyTool" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#55718d;strokeWidth=1.4;endArrow=open;endFill=0;dashed=0;exitX=0.5;exitY=1;exitPerimeter=0;entryX=0.5;entryY=0;entryPerimeter=0;" target="policy" value="">
                     <mxGeometry relative="1" as="geometry"/>
