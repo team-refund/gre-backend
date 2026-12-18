@@ -1,0 +1,591 @@
+<mxfile host="65bd71144e">
+    <diagram id="entry" name="1. 요청과 Run 등록">
+        <mxGraphModel dx="1457" dy="1238" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1430" pageHeight="890" math="0" shadow="0" adaptiveColors="auto">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=28;fontColor=#18334e;" value="&lt;b&gt;1. 요청과 Run 등록&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px&quot;&gt;Run이 생기는 조건과 프론트에 반환되는 값&lt;/span&gt;" vertex="1">
+                    <mxGeometry height="65" width="1410" x="42" y="20" as="geometry"/>
+                </mxCell>
+                <mxCell id="first" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;사건 등록&lt;/b&gt;&lt;br&gt;CASE_CREATED" vertex="1">
+                    <mxGeometry height="82" width="370" x="58" y="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="change" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;요구사항 수정 · 추가 질문 답변&lt;/b&gt;&lt;br&gt;USER_INFO_UPDATED" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="reply" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;판매자 회신 분석 요청&lt;/b&gt;&lt;br&gt;IN_PROGRESS의 INBOUND 메일 · EMAIL_RECEIVED" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="register" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;사건 변경과 Run 등록 트랜잭션&lt;/b&gt;&lt;br&gt;insertPending() · 트리거 키로 중복 방지" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="242" as="geometry"/>
+                </mxCell>
+                <mxCell id="insert" parent="1" style="rhombus;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=14;spacing=4;fillColor=#fff4dc;strokeColor=#b68e47;fontColor=#17354e;" value="&lt;b&gt;신규 Run 삽입 성공?&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="374" as="geometry"/>
+                </mxCell>
+                <mxCell id="duplicate" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#eaf7ef;strokeColor=#75a487;fontColor=#17354e;" value="&lt;b&gt;신규 Run 없음&lt;/b&gt;&lt;br&gt;호출 서비스에서 기존 트리거 반환 또는 충돌 처리" vertex="1">
+                    <mxGeometry height="82" width="370" x="58" y="374" as="geometry"/>
+                </mxCell>
+                <mxCell id="cancel" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;기존 활성 Run과 미응답 질문 취소&lt;/b&gt;&lt;br&gt;이전 PENDING / PROCESSING → CANCELLED" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="506" as="geometry"/>
+                </mxCell>
+                <mxCell id="commit" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;QueuedEvent 발행 후 커밋&lt;/b&gt;&lt;br&gt;AFTER_COMMIT에서 실행 요청 처리" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="638" as="geometry"/>
+                </mxCell>
+                <mxCell id="client" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#f3effb;strokeColor=#a68cbe;fontColor=#17354e;" value="&lt;b&gt;프론트 · 202와 runId 수신&lt;/b&gt;&lt;br&gt;상태 조회 또는 SSE 구독 → 7쪽" vertex="1">
+                    <mxGeometry height="82" width="370" x="58" y="638" as="geometry"/>
+                </mxCell>
+                <mxCell id="dispatch" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#f3effb;strokeColor=#a68cbe;fontColor=#17354e;" value="&lt;b&gt;디스패치 → 2쪽&lt;/b&gt;&lt;br&gt;커밋 후 이전 Run의 취소 상태도 발행" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="770" as="geometry"/>
+                </mxCell>
+                <mxCell id="retry" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#f3effb;strokeColor=#a68cbe;fontColor=#17354e;" value="&lt;b&gt;실패 Run 재실행 요청 → 6쪽&lt;/b&gt;&lt;br&gt;허용된 실패 조건에서만 새 PENDING Run 등록" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="374" as="geometry"/>
+                </mxCell>
+                <mxCell id="e0" edge="1" parent="1" source="first" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="register" value="">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="243" y="217"/>
+                            <mxPoint x="700" y="217"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e1" edge="1" parent="1" source="change" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="register" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" edge="1" parent="1" source="reply" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="register" value="">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1157" y="217"/>
+                            <mxPoint x="700" y="217"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e3" edge="1" parent="1" source="register" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="insert" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e4" edge="1" parent="1" source="insert" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" target="duplicate" value="아니요">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e5" edge="1" parent="1" source="insert" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="cancel" value="예">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e6" edge="1" parent="1" source="cancel" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="commit" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e7" edge="1" parent="1" source="commit" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" target="client" value="HTTP 응답">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e8" edge="1" parent="1" source="commit" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="dispatch" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="dispatch" name="2. 디스패치와 Worker 진입">
+        <mxGraphModel dx="1940" dy="881" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1430" pageHeight="890" math="0" shadow="0" adaptiveColors="auto">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=28;fontColor=#18334e;" value="&lt;b&gt;2. 디스패치와 Worker 진입&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px&quot;&gt;DB 대기열, 실행기 중복 방지 및 원자적 선점&lt;/span&gt;" vertex="1">
+                    <mxGeometry height="65" width="1410" x="42" y="20" as="geometry"/>
+                </mxCell>
+                <mxCell id="event" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;커밋 이벤트 또는 대기열 폴링&lt;/b&gt;&lt;br&gt;이전 Run 취소 알림 · ready일 때만 제출" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="recover" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#f3effb;strokeColor=#a68cbe;fontColor=#17354e;" value="&lt;b&gt;기동 복구 · 엔진이 있을 때&lt;/b&gt;&lt;br&gt;PROCESSING → PENDING · 결과 초기화&lt;br&gt;ready 설정 후 즉시, 이후 3초마다 최대 100건" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="dedup" parent="1" style="rhombus;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=14;spacing=4;fillColor=#fff4dc;strokeColor=#b68e47;fontColor=#17354e;" value="&lt;b&gt;submittedRunIds에 추가 성공?&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="242" as="geometry"/>
+                </mxCell>
+                <mxCell id="skip" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#eaf7ef;strokeColor=#75a487;fontColor=#17354e;" value="&lt;b&gt;이미 제출됨&lt;/b&gt;&lt;br&gt;작업 추가 없이 다음 Run 검토" vertex="1">
+                    <mxGeometry height="82" width="370" x="58" y="242" as="geometry"/>
+                </mxCell>
+                <mxCell id="submit" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;TaskExecutor에 작업 제출&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="374" as="geometry"/>
+                </mxCell>
+                <mxCell id="reject" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#fff0ef;strokeColor=#be8080;fontColor=#17354e;" value="&lt;b&gt;제출 거절&lt;/b&gt;&lt;br&gt;제출 ID 제거 · PENDING 유지&lt;br&gt;폴링 배치를 중단하고 다음 주기에 재제출" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="374" as="geometry"/>
+                </mxCell>
+                <mxCell id="claim" parent="1" style="rhombus;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=14;spacing=4;fillColor=#fff4dc;strokeColor=#b68e47;fontColor=#17354e;" value="&lt;b&gt;claimPending() 갱신 1건?&lt;/b&gt;&lt;br&gt;PENDING → PROCESSING" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="506" as="geometry"/>
+                </mxCell>
+                <mxCell id="no" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#eaf7ef;strokeColor=#75a487;fontColor=#17354e;" value="&lt;b&gt;Worker 종료&lt;/b&gt;&lt;br&gt;선점 예외는 Worker try 바깥에서 전파" vertex="1">
+                    <mxGeometry height="82" width="370" x="58" y="506" as="geometry"/>
+                </mxCell>
+                <mxCell id="load" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;메모리 진행 상태 생성 및 SSE 발행&lt;/b&gt;&lt;br&gt;프롬프트와 최신 사건 컨텍스트 읽기" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="638" as="geometry"/>
+                </mxCell>
+                <mxCell id="engine" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#f3effb;strokeColor=#a68cbe;fontColor=#17354e;" value="&lt;b&gt;Engine 실행 → 3쪽&lt;/b&gt;&lt;br&gt;엔진 미확보 시 엔진 없음 코드로 FAILED → 6쪽" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="770" as="geometry"/>
+                </mxCell>
+                <mxCell id="cleanup" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#f3effb;strokeColor=#a68cbe;fontColor=#17354e;" value="&lt;b&gt;작업 finally&lt;/b&gt;&lt;br&gt;submittedRunIds에서 ID 제거" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="638" as="geometry"/>
+                </mxCell>
+                <mxCell id="e0" edge="1" parent="1" source="recover" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" target="event" value="기동 / 주기">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" edge="1" parent="1" source="event" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="dedup" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" edge="1" parent="1" source="dedup" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" target="skip" value="아니요">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e3" edge="1" parent="1" source="dedup" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="submit" value="예">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e4" edge="1" parent="1" source="submit" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" target="reject" value="거절">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e5" edge="1" parent="1" source="submit" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="claim" value="작업 시작">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e6" edge="1" parent="1" source="claim" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" target="no" value="아니요">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e7" edge="1" parent="1" source="claim" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="load" value="예">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e8" edge="1" parent="1" source="load" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="engine" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="model" name="3. 엔진 준비와 모델 반복">
+        <mxGraphModel dx="1740" dy="790" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1430" pageHeight="1022" math="0" shadow="0" adaptiveColors="auto">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=28;fontColor=#18334e;" value="&lt;b&gt;3. 엔진 준비와 모델 반복&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px&quot;&gt;사전 이미지 분석 → Responses API → 등록된 도구 실행&lt;/span&gt;" vertex="1">
+                    <mxGeometry height="65" width="1410" x="42" y="20" as="geometry"/>
+                </mxCell>
+                <mxCell id="init" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;상태 검증 · 소유자 확인&lt;/b&gt;&lt;br&gt;회신 대기 여부 설정, 진행 기록, ToolContext 구성" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="image" parent="1" style="rhombus;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=14;spacing=4;fillColor=#fff4dc;strokeColor=#b68e47;fontColor=#17354e;" value="&lt;b&gt;미분석 사진이 있는가?&lt;/b&gt;&lt;br&gt;조회 전 취소 확인" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="242" as="geometry"/>
+                </mxCell>
+                <mxCell id="images" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;사진 증빙 사전 분석&lt;/b&gt;&lt;br&gt;분석 결과 반영 후 상태 다시 검증" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="242" as="geometry"/>
+                </mxCell>
+                <mxCell id="api" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;Responses API 요청&lt;/b&gt;&lt;br&gt;라운드 최대 8회 · 요청 전후 취소 확인" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="374" as="geometry"/>
+                </mxCell>
+                <mxCell id="valid" parent="1" style="rhombus;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=14;spacing=4;fillColor=#fff4dc;strokeColor=#b68e47;fontColor=#17354e;" value="&lt;b&gt;completed 응답 및 output 리스트?&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="506" as="geometry"/>
+                </mxCell>
+                <mxCell id="bad" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#fff0ef;strokeColor=#be8080;fontColor=#17354e;" value="&lt;b&gt;실행 예외 → 6쪽&lt;/b&gt;&lt;br&gt;API 실패, 미완료 응답 또는 출력 누락" vertex="1">
+                    <mxGeometry height="82" width="370" x="58" y="506" as="geometry"/>
+                </mxCell>
+                <mxCell id="call" parent="1" style="rhombus;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=14;spacing=4;fillColor=#fff4dc;strokeColor=#b68e47;fontColor=#17354e;" value="&lt;b&gt;function_call이 있는가?&lt;/b&gt;&lt;br&gt;응답 output을 다음 입력에 추가" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="638" as="geometry"/>
+                </mxCell>
+                <mxCell id="tool" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;등록 도구를 호출 순서대로 실행&lt;/b&gt;&lt;br&gt;사건 검토 · 정책 검토 · 이미지 분석&lt;br&gt;호출 전후 취소 확인 · call_id별 결과 추가" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="638" as="geometry"/>
+                </mxCell>
+                <mxCell id="round" parent="1" style="rhombus;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=14;spacing=4;fillColor=#fff4dc;strokeColor=#b68e47;fontColor=#17354e;" value="&lt;b&gt;다음 라운드가 남았는가?&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="770" as="geometry"/>
+                </mxCell>
+                <mxCell id="limit" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#fff0ef;strokeColor=#be8080;fontColor=#17354e;" value="&lt;b&gt;도구 한도 초과 → 6쪽&lt;/b&gt;&lt;br&gt;미등록 도구나 도구 예외도 Worker에 전파" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="902" as="geometry"/>
+                </mxCell>
+                <mxCell id="json" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;output_text에서 최종 판단 변환&lt;/b&gt;&lt;br&gt;JSON 변환 실패 → AI_RESPONSE_INVALID" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="770" as="geometry"/>
+                </mxCell>
+                <mxCell id="next" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#f3effb;strokeColor=#a68cbe;fontColor=#17354e;" value="&lt;b&gt;판단 검증 및 초안 분기 → 4쪽&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="902" as="geometry"/>
+                </mxCell>
+                <mxCell id="e0" edge="1" parent="1" source="init" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="image" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" edge="1" parent="1" source="image" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" target="images" value="예">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" edge="1" parent="1" source="image" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="api" value="아니요">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e3" edge="1" parent="1" source="images" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="api" value="분석 후">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1157" y="349"/>
+                            <mxPoint x="700" y="349"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e4" edge="1" parent="1" source="api" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="valid" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e5" edge="1" parent="1" source="valid" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" target="bad" value="아니요">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e6" edge="1" parent="1" source="valid" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="call" value="예">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e7" edge="1" parent="1" source="call" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" target="tool" value="예">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e8" edge="1" parent="1" source="call" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="json" value="아니요">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e9" edge="1" parent="1" source="tool" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="round" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e10" edge="1" parent="1" source="round" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=1;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" target="api" value="예">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1418" y="811"/>
+                            <mxPoint x="1418" y="415"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e11" edge="1" parent="1" source="round" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="limit" value="아니요">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e12" edge="1" parent="1" source="json" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="next" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="decision" name="4. 판단 검증과 이메일 초안">
+        <mxGraphModel dx="2242" dy="1018" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1430" pageHeight="1022" math="0" shadow="0" adaptiveColors="auto">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=28;fontColor=#18334e;" value="&lt;b&gt;4. 판단 검증과 이메일 초안&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px&quot;&gt;최종 판단이 허용된 다음 행동인지 확인&lt;/span&gt;" vertex="1">
+                    <mxGeometry height="65" width="1410" x="42" y="20" as="geometry"/>
+                </mxCell>
+                <mxCell id="decision" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;사건 검토 결과와 최종 판단 검증&lt;/b&gt;&lt;br&gt;검토 실패 시 허용 코드 보존 또는 CASE_REVIEW_FAILED&lt;br&gt;행동·근거·인용 증빙 검증" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="wait" parent="1" style="rhombus;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=14;spacing=4;fillColor=#fff4dc;strokeColor=#b68e47;fontColor=#17354e;" value="&lt;b&gt;DRAFT_EMAIL이고 회신 대기 중인가?&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="242" as="geometry"/>
+                </mxCell>
+                <mxCell id="rewrite" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;WAIT_FOR_SELLER_REPLY로 보정&lt;/b&gt;&lt;br&gt;추가 질문 비우기 · 회신 대기 사유 기록" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="242" as="geometry"/>
+                </mxCell>
+                <mxCell id="rules" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;검토 결과와 행동 조건 확인&lt;/b&gt;&lt;br&gt;DRAFT_EMAIL 외 draftPurpose 제거&lt;br&gt;정책 FAILED 또는 FINISH_RUN의 검토 누락은 예외" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="374" as="geometry"/>
+                </mxCell>
+                <mxCell id="draft" parent="1" style="rhombus;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=14;spacing=4;fillColor=#fff4dc;strokeColor=#b68e47;fontColor=#17354e;" value="&lt;b&gt;최종 행동이 DRAFT_EMAIL인가?&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="506" as="geometry"/>
+                </mxCell>
+                <mxCell id="generate" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;이메일 초안 생성&lt;/b&gt;&lt;br&gt;사건·정책 결과 및 허용 목적 확인&lt;br&gt;판매자 주소·첨부 ID로 요청, 실행 전후 취소 확인" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="506" as="geometry"/>
+                </mxCell>
+                <mxCell id="draftOk" parent="1" style="rhombus;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=14;spacing=4;fillColor=#fff4dc;strokeColor=#b68e47;fontColor=#17354e;" value="&lt;b&gt;COMPLETED 초안이며 재질문 불필요?&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="638" as="geometry"/>
+                </mxCell>
+                <mxCell id="fail" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#fff0ef;strokeColor=#be8080;fontColor=#17354e;" value="&lt;b&gt;초안 실패 → 6쪽&lt;/b&gt;&lt;br&gt;EMAIL_DRAFT_GENERATION_FAILED 또는 분류된 코드" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="770" as="geometry"/>
+                </mxCell>
+                <mxCell id="finish" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;결과와 질문 목록 반영&lt;/b&gt;&lt;br&gt;지휘자 COMPLETED 단계 기록 및 결과 반환" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="770" as="geometry"/>
+                </mxCell>
+                <mxCell id="tx" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#f3effb;strokeColor=#a68cbe;fontColor=#17354e;" value="&lt;b&gt;완료 트랜잭션 → 5쪽&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="902" as="geometry"/>
+                </mxCell>
+                <mxCell id="e0" edge="1" parent="1" source="decision" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="wait" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" edge="1" parent="1" source="wait" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" target="rewrite" value="예">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" edge="1" parent="1" source="wait" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="rules" value="아니요">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e3" edge="1" parent="1" source="rewrite" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="rules" value="보정 후">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1157" y="349"/>
+                            <mxPoint x="700" y="349"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e4" edge="1" parent="1" source="rules" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="draft" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e5" edge="1" parent="1" source="draft" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" target="generate" value="예">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e6" edge="1" parent="1" source="generate" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="draftOk" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e7" edge="1" parent="1" source="draftOk" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="fail" value="아니요">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e8" edge="1" parent="1" source="draftOk" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="finish" value="예">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="700" y="679"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e9" edge="1" parent="1" source="draft" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="finish" value="아니요">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e10" edge="1" parent="1" source="finish" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="tx" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="complete" name="5. 완료 트랜잭션과 사건 상태">
+        <mxGraphModel dx="2242" dy="1018" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1430" pageHeight="1022" math="0" shadow="0" adaptiveColors="auto">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=28;fontColor=#18334e;" value="&lt;b&gt;5. 완료 트랜잭션과 사건 상태&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px&quot;&gt;Run 완료 저장과 사건의 후속 대기 상태를 같은 트랜잭션에 반영&lt;/span&gt;" vertex="1">
+                    <mxGeometry height="65" width="1410" x="42" y="20" as="geometry"/>
+                </mxCell>
+                <mxCell id="lock" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;결과 스냅샷 파싱 · 사건 → Run 잠금&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="active" parent="1" style="rhombus;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=14;spacing=4;fillColor=#fff4dc;strokeColor=#b68e47;fontColor=#17354e;" value="&lt;b&gt;Run이 PROCESSING인가?&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="242" as="geometry"/>
+                </mxCell>
+                <mxCell id="skip" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#f3effb;strokeColor=#a68cbe;fontColor=#17354e;" value="&lt;b&gt;완료 반영 생략 → 6쪽&lt;/b&gt;&lt;br&gt;Worker finally에서 현재 상태 발행" vertex="1">
+                    <mxGeometry height="82" width="370" x="58" y="242" as="geometry"/>
+                </mxCell>
+                <mxCell id="closed" parent="1" style="rhombus;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=14;spacing=4;fillColor=#fff4dc;strokeColor=#b68e47;fontColor=#17354e;" value="&lt;b&gt;사건이 CLOSED / RESOLVED인가?&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="374" as="geometry"/>
+                </mxCell>
+                <mxCell id="fail" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#fff0ef;strokeColor=#be8080;fontColor=#17354e;" value="&lt;b&gt;예외 · 트랜잭션 롤백 → 6쪽&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="374" as="geometry"/>
+                </mxCell>
+                <mxCell id="action" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;nextAction에 따라 사건 상태 반영&lt;/b&gt;&lt;br&gt;질문은 REQUEST_USER_INFO일 때만 허용" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="506" as="geometry"/>
+                </mxCell>
+                <mxCell id="q" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;REQUEST_USER_INFO&lt;/b&gt;&lt;br&gt;질문 1개 검증·저장 → NEED_USER_INFO" vertex="1">
+                    <mxGeometry height="82" width="370" x="58" y="638" as="geometry"/>
+                </mxCell>
+                <mxCell id="draft" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;DRAFT_EMAIL&lt;/b&gt;&lt;br&gt;사건 ID·수신자 확인, 초안 저장&lt;br&gt;draftId 반영 → WAITING_APPROVAL" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="638" as="geometry"/>
+                </mxCell>
+                <mxCell id="other" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;그 외 행동&lt;/b&gt;&lt;br&gt;ANALYZING일 때 환불 확인 → WAITING_REFUND&lt;br&gt;FINISH_RUN / 회신 대기 → IN_PROGRESS" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="638" as="geometry"/>
+                </mxCell>
+                <mxCell id="done" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;markCompleted() · 갱신 1건 후 커밋&lt;/b&gt;&lt;br&gt;steps · result · requiredInformation 저장&lt;br&gt;검증 실패 또는 갱신 실패 → 6쪽" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="770" as="geometry"/>
+                </mxCell>
+                <mxCell id="final" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#f3effb;strokeColor=#a68cbe;fontColor=#17354e;" value="&lt;b&gt;Worker finally → 6쪽&lt;/b&gt;&lt;br&gt;Run 종료는 사건 종료와 별개" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="902" as="geometry"/>
+                </mxCell>
+                <mxCell id="e0" edge="1" parent="1" source="lock" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="active" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" edge="1" parent="1" source="active" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" target="skip" value="아니요">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" edge="1" parent="1" source="active" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="closed" value="예">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e3" edge="1" parent="1" source="closed" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" target="fail" value="예">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e4" edge="1" parent="1" source="closed" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="action" value="아니요">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e5" edge="1" parent="1" source="action" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="q" value="">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="700" y="613"/>
+                            <mxPoint x="243" y="613"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e6" edge="1" parent="1" source="action" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="draft" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e7" edge="1" parent="1" source="action" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="other" value="">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="700" y="613"/>
+                            <mxPoint x="1157" y="613"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e8" edge="1" parent="1" source="q" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="done" value="">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="243" y="745"/>
+                            <mxPoint x="700" y="745"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e9" edge="1" parent="1" source="draft" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="done" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e10" edge="1" parent="1" source="other" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="done" value="">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1157" y="745"/>
+                            <mxPoint x="700" y="745"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e11" edge="1" parent="1" source="done" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="final" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="failure" name="6. 진행 저장, 실패·취소와 재실행">
+        <mxGraphModel dx="1654" dy="751" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1430" pageHeight="758" math="0" shadow="0" adaptiveColors="auto">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=28;fontColor=#18334e;" value="&lt;b&gt;6. 진행 저장, 실패·취소와 재실행&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px&quot;&gt;실패 처리 이후에도 Worker finally에서 현재 DB 상태 발행&lt;/span&gt;" vertex="1">
+                    <mxGeometry height="65" width="1410" x="42" y="20" as="geometry"/>
+                </mxCell>
+                <mxCell id="progress" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;단계 진행 콜백&lt;/b&gt;&lt;br&gt;취소 확인 → 메모리 갱신 → PROCESSING 행 저장" vertex="1">
+                    <mxGeometry height="82" width="370" x="58" y="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="saved" parent="1" style="rhombus;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=14;spacing=4;fillColor=#fff4dc;strokeColor=#b68e47;fontColor=#17354e;" value="&lt;b&gt;DB 갱신이 1건인가?&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="58" y="242" as="geometry"/>
+                </mxCell>
+                <mxCell id="emit" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#eaf7ef;strokeColor=#75a487;fontColor=#17354e;" value="&lt;b&gt;진행 SSE 발행 · 실행 계속&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="58" y="374" as="geometry"/>
+                </mxCell>
+                <mxCell id="saveFail" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#fff0ef;strokeColor=#be8080;fontColor=#17354e;" value="&lt;b&gt;저장 실패&lt;/b&gt;&lt;br&gt;갱신 건수 불일치 시 취소 재확인 후 실행 예외 처리" vertex="1">
+                    <mxGeometry height="82" width="370" x="58" y="506" as="geometry"/>
+                </mxCell>
+                <mxCell id="catch" parent="1" style="rhombus;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=14;spacing=4;fillColor=#fff4dc;strokeColor=#b68e47;fontColor=#17354e;" value="&lt;b&gt;Worker가 취소 예외를 받았는가?&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="cancel" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#eaf7ef;strokeColor=#75a487;fontColor=#17354e;" value="&lt;b&gt;정상 중단 로그&lt;/b&gt;&lt;br&gt;이전 Run 교체로 이미 취소됨 · Worker finally" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="classify" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;기타 예외를 안전 코드로 분류&lt;/b&gt;&lt;br&gt;AI_REQUEST_FAILED / AI_RESPONSE_INVALID&lt;br&gt;또는 명시 코드 / ORCHESTRATOR_EXECUTION_FAILED" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="242" as="geometry"/>
+                </mxCell>
+                <mxCell id="cancelled" parent="1" style="rhombus;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=14;spacing=4;fillColor=#fff4dc;strokeColor=#b68e47;fontColor=#17354e;" value="&lt;b&gt;DB가 이미 CANCELLED인가?&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="374" as="geometry"/>
+                </mxCell>
+                <mxCell id="mark" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;실패 스냅샷 기록 시도&lt;/b&gt;&lt;br&gt;finally에서 PROCESSING 행만 markFailed()" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="506" as="geometry"/>
+                </mxCell>
+                <mxCell id="cleanup" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#f3effb;strokeColor=#a68cbe;fontColor=#17354e;" value="&lt;b&gt;Worker finally&lt;/b&gt;&lt;br&gt;메모리 단계 제거 후 현재 상태 발행 → 7쪽" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="638" as="geometry"/>
+                </mxCell>
+                <mxCell id="retry" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#f3effb;strokeColor=#a68cbe;fontColor=#17354e;" value="&lt;b&gt;별도 API · 실패 Run 재실행&lt;/b&gt;&lt;br&gt;최신 FAILED + 허용 AI 오류 + 활성 사건&lt;br&gt;동일 요청의 최신 재실행 Run은 재사용" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="374" as="geometry"/>
+                </mxCell>
+                <mxCell id="new" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#f3effb;strokeColor=#a68cbe;fontColor=#17354e;" value="&lt;b&gt;새 Run 등록 → 1쪽&lt;/b&gt;&lt;br&gt;실패 원본 유지 · 조건 불충족 409" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="506" as="geometry"/>
+                </mxCell>
+                <mxCell id="e0" edge="1" parent="1" source="progress" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="saved" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" edge="1" parent="1" source="saved" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="emit" value="예">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" edge="1" parent="1" source="saved" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" target="saveFail" value="아니요">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="30" y="283"/>
+                            <mxPoint x="30" y="547"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e3" edge="1" parent="1" source="catch" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" target="cancel" value="예">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e4" edge="1" parent="1" source="catch" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="classify" value="아니요">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e5" edge="1" parent="1" source="classify" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="cancelled" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e6" edge="1" parent="1" source="cancelled" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="mark" value="아니요">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e7" edge="1" parent="1" source="mark" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="cleanup" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e8" edge="1" parent="1" source="retry" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="new" value="조건 충족">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e9" edge="1" parent="1" source="cancelled" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=1;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" target="cleanup" value="예 · 기록 생략">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="930" y="415"/>
+                            <mxPoint x="930" y="679"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="events" name="7. SSE 통지와 사건의 후속 처리">
+        <mxGraphModel dx="1740" dy="790" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1430" pageHeight="1022" math="0" shadow="0" adaptiveColors="auto">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=28;fontColor=#18334e;" value="&lt;b&gt;7. SSE 통지와 사건의 후속 처리&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px&quot;&gt;Run 종료 후 프론트의 관찰과 다음 업무 요청&lt;/span&gt;" vertex="1">
+                    <mxGeometry height="65" width="1410" x="42" y="20" as="geometry"/>
+                </mxCell>
+                <mxCell id="sub" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;GET 상태 조회 또는 SSE 연결&lt;/b&gt;&lt;br&gt;유효한 Run ID와 사용자 소유권 검증" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="send" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;현재 Run 상태와 진행 스냅샷 전달&lt;/b&gt;&lt;br&gt;SSE 구독 시 즉시 전달, 이후 publish로 갱신&lt;br&gt;활성 구독에 15초 keepalive" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="242" as="geometry"/>
+                </mxCell>
+                <mxCell id="terminal" parent="1" style="rhombus;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=14;spacing=4;fillColor=#fff4dc;strokeColor=#b68e47;fontColor=#17354e;" value="&lt;b&gt;Run이 COMPLETED / FAILED / CANCELLED인가?&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="374" as="geometry"/>
+                </mxCell>
+                <mxCell id="watch" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#f3effb;strokeColor=#a68cbe;fontColor=#17354e;" value="&lt;b&gt;상태 계속 추적&lt;/b&gt;&lt;br&gt;전송·조회 오류 시 SSE 연결 정리" vertex="1">
+                    <mxGeometry height="82" width="370" x="58" y="374" as="geometry"/>
+                </mxCell>
+                <mxCell id="end" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;이번 Run 종료 · SSE 연결 종료&lt;/b&gt;&lt;br&gt;다음 행동과 현재 사건 상태 확인" vertex="1">
+                    <mxGeometry height="82" width="370" x="515" y="506" as="geometry"/>
+                </mxCell>
+                <mxCell id="follow" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#f3effb;strokeColor=#a68cbe;fontColor=#17354e;" value="&lt;b&gt;사건 후속 요청 → 1쪽&lt;/b&gt;&lt;br&gt;질문 답변 · 요구사항 수정 · 판매자 회신 분석&lt;br&gt;재실행은 6쪽의 조건 적용" vertex="1">
+                    <mxGeometry height="82" width="370" x="58" y="638" as="geometry"/>
+                </mxCell>
+                <mxCell id="refund" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;별도 환불 확인 요청&lt;/b&gt;&lt;br&gt;IN_PROGRESS / WAITING_REFUND 허용&lt;br&gt;미환불이면 상태 유지 · 이력 기록" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="638" as="geometry"/>
+                </mxCell>
+                <mxCell id="resolved" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#edf5ff;strokeColor=#749aca;fontColor=#17354e;" value="&lt;b&gt;환불 확인 → RESOLVED&lt;/b&gt;&lt;br&gt;이후 별도 종료 요청으로 CLOSED" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="770" as="geometry"/>
+                </mxCell>
+                <mxCell id="closed" parent="1" style="rounded=1;arcSize=13;html=1;whiteSpace=wrap;align=center;verticalAlign=middle;fontSize=15;spacing=4;fillColor=#eaf7ef;strokeColor=#75a487;fontColor=#17354e;" value="&lt;b&gt;사건 종료 · CLOSED&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="82" width="370" x="972" y="902" as="geometry"/>
+                </mxCell>
+                <mxCell id="e0" edge="1" parent="1" source="sub" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="send" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" edge="1" parent="1" source="send" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="terminal" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" edge="1" parent="1" source="terminal" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;exitPerimeter=0;entryPerimeter=0;" target="watch" value="아니요">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e3" edge="1" parent="1" source="terminal" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="end" value="예">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e4" edge="1" parent="1" source="end" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="follow" value="후속 Run 필요">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="700" y="613"/>
+                            <mxPoint x="243" y="613"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e5" edge="1" parent="1" source="end" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="refund" value="실제 환불 여부 확인">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1157" y="547"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e6" edge="1" parent="1" source="refund" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="resolved" value="환불됨">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e7" edge="1" parent="1" source="resolved" style="noEdgeStyle=1;rounded=1;html=1;defaultLabelBackgroundColor=page;fontSize=12;strokeColor=#4b6887;strokeWidth=1.5;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=0;entryPerimeter=0;" target="closed" value="종료 요청">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>
